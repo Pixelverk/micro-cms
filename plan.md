@@ -41,6 +41,10 @@ These are not up for renegotiation inside a phase:
 * **F — taxonomies** (one general concept; a theme declares any number, the CMS
   ships Category and Tag, each content type lists the ones it offers). Phases
   F1–F6, in the track at the end of this file. Planned; decisions confirmed.
+* **G — visual page editor** (the rendered page as the editing canvas, a
+  contextual sidebar, drag ordering and a design tab, modelled on the Laravel
+  Pixelverk editor). Phases G1–G6, in the track at the end of this file.
+  Planned; decisions confirmed.
 
 ## Rules every phase follows
 
@@ -82,8 +86,8 @@ whole-site backup download.
 meta fields — a content type can declare its own meta keys under `'fields'`;
 and component field widths — a component schema field can declare
 `'span' => 'full' | 'half' | 'third'`.
-See both below. What is left is in the Backlog, which is unscheduled: confirm an
-item before starting it.
+See both below. What is left is **Track G**, planned at the end of this file,
+and the Backlog, which is unscheduled: confirm an item before starting it.
 
 ---
 
@@ -1158,6 +1162,539 @@ the sitemap, and old `/admin/category` redirecting to the new page.
 
 ---
 
+# Track G — visual page editor
+
+**Status:** planned. Decisions confirmed at the end of the track.
+
+### Why
+
+The content editor is a long form: component cards stacked in one column, page
+settings in another, and **Preview** opens a separate tab. An editor cannot see
+the page they are shaping, cannot select the section they mean, and gets no
+feedback between saves.
+
+The two Pixelverk builds already prove the interaction. The Laravel build is the
+model: one **Save**, a canvas showing the rendered page, a sidebar that switches
+to the selected section's fields, and a preview that follows edits. The Go build
+confirms the same canvas, device switcher and drag ordering with a different
+save model (block autosave). This track takes the Laravel interaction model; it
+does **not** take its Livewire, Blade, Tailwind or Hugo architecture.
+
+The pieces Micro CMS needs already exist: a PHP renderer that returns the whole
+document, a token preview, a component editor that owns the form state, and
+native drag-and-drop. The core new work is one server endpoint, an editor render
+mode and a canvas/sidebar layer; the design tab is the one content-model
+addition.
+
+### What stays the same
+
+* **The stored body keeps its shape.** A component node is still
+  `{type, props, children}`, plus optional design keys (`variant`, `class`,
+  `html_id`) on top-level nodes only. Paths (`0`, `0-1`) identify sections;
+  existing content needs no migration.
+* **One save path.** The form still posts to `admin/content/save.php`; the
+  publish checklist, slug/taxonomy validation, versions and the one-minute
+  autosave version stay. There is no per-block autosave.
+* **Rich-text content types use the same shell, with one field.** `blog_post`
+  and `portfolio_item` keep their one rich-text component; the canvas shows the
+  real layout and the sidebar hosts the field in an **Innehåll** panel. They get
+  no section list, add button, drag ordering or Design tab.
+* **Public output is unchanged** unless a design field (variant, class, id) is
+  set. The editor wrapper exists only in editor mode.
+* **No new dependency, framework, bundler or build step.** The canvas and
+  sidebar are plain JavaScript in `admin/assets/`.
+
+### Compatibility notes
+
+Checked against the current systems; these are the adjustments the track
+depends on:
+
+* **Admin shell.** Keep the shared header. `main.js` binds `#light-mode`,
+  `#dark-mode`, `#sidebar-collapse` and `#sidebar-expand` without null checks;
+  only the navigation sidebar is hidden.
+* **CSRF and sessions.** Every admin POST is already CSRF-checked in
+  `serve_admin()`. The preview fetch sends `X-Requested-With` so a failed check
+  returns JSON, and the endpoint releases the session lock before rendering.
+* **Render path.** `render_layout()` fills an unset path from `REQUEST_URI`; the
+  preview builder sets the real path or canonical and active-nav output would
+  point at `/admin/content/preview`.
+* **Module direction.** `render` must not call `admin_asset()`; the admin
+  endpoint passes the stamped editor stylesheet URL. `content-editor.js` is a
+  module, so the canvas gets a narrow `window.cmsEditor` API. The new content
+  file is registered in `bootstrap_core()`.
+* **Preview is not a page.** No capability-map entry, sidebar link or
+  `$pageHelp`; it returns a short 403/404 on failure.
+* **Design is additive.** `variant`, `class` and `html_id` are optional
+  top-level node keys; existing bodies stay valid and public output is
+  unchanged when they are absent.
+* **Rich-text field.** The one body field is built by `initRichTextField()` and
+  posts as `components[0][props][<field>]`. Host `#rich-text-container` in the
+  **Innehåll** panel and keep that name; `content_rich_text_body()` remains the
+  save normalization.
+
+### The model
+
+**Editor render mode.** `render_page()` accepts an editor context. In it, each
+top-level component is wrapped once:
+
+```html
+<div class="cms-editor-section"
+     data-component-path="0"
+     data-component-label="Hero Section">
+  ...the component's own markup...
+</div>
+```
+
+The wrapper is neutral in layout (`position: relative` only) and is the target
+for selection outlines, labels and the section toolbar. A depth counter in
+`render_components()` makes sure nested components are not wrapped. Editor mode
+also loads `admin/assets/editor-canvas.css` into the document and skips the
+site's raw header/footer scripts, so analytics snippets do not run on every
+keystroke.
+
+**The preview endpoint.** `admin/content/preview.php` is a POST-only endpoint.
+It runs the same request-to-content builder as `save.php`, but **writes
+nothing**. It checks the session, CSRF, `content.preview`, and
+`can_edit_content()`/`content.create`, then renders the page and returns the
+whole document with `Cache-Control: no-store` and
+`X-Robots-Tag: noindex, nofollow`. `save.php` keeps permissions, autosave, the
+checklist and persistence; the shared builder moves into
+`core/modules/content/` so the two cannot drift.
+
+**The canvas.** A same-origin iframe. The first render loads the document from
+the preview endpoint; later edits debounce for about 500 ms, abort any in-flight
+request, and write the new document into the iframe. Scroll position, the
+selected section and the device/zoom settings are restored. Device widths are
+1120 / 768 / 390 px; the scale is Auto, 50, 75, 100, 125 or 150 %. If the
+document rewrite proves visibly janky, the fallback is to patch the body from
+the same endpoint rather than add another mechanism.
+
+**The shell.** Either editor mode sets `$editorShell = true`. The layout keeps
+its shared header — help, theme switch, View site and the account menu — and
+hides only the navigation sidebar. `admin/assets/main.js` binds the theme and sidebar
+controls without null guards, so removing the header would throw at load and
+take the rest of the admin's JavaScript with it. The header gets an
+editor-actions slot for Preview and Save; the editor's own toolbar carries
+back, the unsaved state and device/zoom. The editor content is a full-height
+two-pane layout: a left sidebar and the canvas. Toasts and the shared confirm
+dialog stay.
+
+**The sidebar.** It has panels, not a second form:
+
+* **Sida** — title, slug, parent, status/schedule, layout/header/footer, the
+  content type's meta fields and images (excerpt, author, featured image,
+  gallery, project link) and the checklist.
+* **SEO** — the existing search/social fields and previews.
+* **Versioner** — a link to the existing versions page with its count (the
+  inline revision list is not part of this track).
+* **Sektioner** — assembled pages only: the ordered top-level section list and
+  **Lägg till sektion**.
+* **Innehåll** — rich-text types only: the one Quill field, hosted in this
+  panel instead of a section.
+* **Section** — assembled pages only: when a section is selected, the page
+  panels are replaced by that section's fields. The existing component container
+  is hosted in this panel and only the selected top-level card is shown, so
+  every card stays in the form in order, and names, Quill, media pickers,
+  children and field state survive. **Tillbaka** returns to the page panel.
+
+Nested components stay inside their parent's section panel exactly as they do
+today. The canvas selects and reorders top-level sections only.
+
+**Rich-text mode.** A content type with `editor => rich-text` uses the same
+shell and canvas but a different sidebar: **Sida**, **SEO**, **Versioner** and
+**Innehåll**. The canvas shows the real blog or portfolio layout — title,
+author, featured image and the rendered body — so edits to the page meta update
+it. There is one top-level component (the rich-text body); clicking it opens
+**Innehåll**. The section list, add button, drag handles and Design tab are
+absent, and the editor root carries `data-editor-mode="rich-text"` so the
+canvas script does not render them.
+
+**Ordering.** Assembled pages only. Native HTML5 drag-and-drop, no library. The
+canvas toolbar and the **Sektioner** list both move the corresponding component
+card in the form, call `renumberComponents()`, and refresh the preview. Delete
+and duplicate reuse the existing component actions, including the confirm
+dialog. Up/down buttons remain as the keyboard-accessible path. Rich-text types
+hide the section list, add button and drag tools; their one body field cannot be
+reordered or duplicated.
+
+**The Design tab.** A component definition may declare variants:
+
+```php
+'variants' => [
+    'dark'  => 'Dark band',
+    'light' => 'Light band',
+],
+```
+
+An empty value is the theme's own default and adds no class.
+
+A top-level component node may carry `variant`, `class` and `html_id`. The
+Design tab edits those three; **Innehåll** keeps the schema fields. It appears
+on assembled pages only — a rich-text type has one body field and no section to
+design. The values are validated on save (declared variant only, class tokens,
+a safe id unique across the page) and rendered on the public wrapper only when
+set. The tab follows the existing edit permission: every role that can edit the
+page can use it, because Micro CMS has no external client role and authors can
+already choose the layout, header and footer. There is no new capability.
+Variants get `cms-variant-<key>` plus a `data-variant` attribute on the wrapper;
+a theme styles them. This is the only content-model change in the track.
+
+### Fixed constraints for this track
+
+* No new dependency, library, framework or build step; no inline `<style>` in
+  admin markup. Canvas-only CSS lives in `admin/assets/editor-canvas.css`.
+* One explicit Save. The existing minute autosave (a version, not the live row)
+  stays; per-block autosave does not.
+* The preview endpoint never writes content, activity or cache.
+* Paths, not stored ids, identify sections. The design keys are additive and
+  optional; existing nodes stay valid without migration.
+* Only top-level components are selectable, droppable and design-editable.
+* Rich-text types share the shell and canvas but have one non-droppable content
+  field and no Design tab.
+* Every new admin string exists in both `admin/lang/en.php` and
+  `admin/lang/sv.php`; every class used in admin markup exists in
+  `admin/assets/style.css`; every editor page keeps its `$pageHelp` block.
+* New files are world-readable (`644`); `storage/` stays writable.
+* All interactions must have a non-pointer path: section select, reorder,
+  duplicate, delete and add are reachable by keyboard.
+
+### Phase table
+
+| Phase | Delivers | Size |
+| --- | --- | --- |
+| **G1** | Editor render mode, top-level component wrappers, shared content builder, preview endpoint. No visible change. | M |
+| **G2** | Dedicated editor shell, live canvas, device/zoom, save/preview refresh, for assembled **and** rich-text types. Cards/fields stay in the sidebar for now. | L |
+| **G3** | Canvas selection, section overlay/toolbar, contextual sidebar panels, section list, add-section panel, rich-text **Innehåll** panel. | L |
+| **G4** | Assembled-page drag ordering, insert/duplicate/delete sync, keyboard ordering. | M |
+| **G5** | Design tab (assembled pages): variants declaration, `variant`/`class`/`html_id`, public wrapper. | M |
+| **G6** | Responsive/keyboard/dark polish, docs, dead-code cleanup, final verification. | M |
+
+### G1 — Editor render mode and preview endpoint
+
+**Changes**
+
+* Add the editor context to `render_page()` / `render_components()`: top-level
+  wrapper with path and label, depth guard and no raw site scripts. The admin
+  endpoint passes the stamped editor stylesheet URL; render only prints it, so
+  the render module does not call `admin_asset()`.
+* Add `admin/assets/editor-canvas.css` for the wrapper, outlines and toolbar
+  (even though the toolbar is injected in G3).
+* Move the request-to-content parsing out of `admin/content/save.php` into a
+  shared function in `core/modules/content/` (register the new file in
+  `bootstrap_core()`; there is no autoloader). `save.php` keeps permissions,
+  autosave, checklist and persistence; the function returns the built content,
+  selected taxonomy ids and validation errors without writing. Normalization
+  and validation stay separate: the preview renders best-effort, while save
+  keeps the strict errors.
+* Build the preview `$page` with `id`, `type`, `slug`, `path`, `status`,
+  `layout`/`header`/`footer`, `meta`, `components`, `taxonomies` and
+  `updated_at`. The path must be set explicitly: `render_layout()` otherwise
+  falls back to `REQUEST_URI` and the canonical URL and active nav would be
+  `/admin/content/preview`.
+* Resolve the posted taxonomy ids into the page's `taxonomies` /
+  `categories` / `tags` shape, so blog and portfolio layouts render the same
+  badges in the canvas that save would store.
+* Add `admin/content/preview.php`: POST only, CSRF, `content.preview` plus
+  ownership/create capability, no writes, editor render mode, no-store/noindex.
+  It is an endpoint, not an admin page, so it gets no sidebar entry. Failures
+  return a short 403/404 response, not the admin shell. After the permission
+  checks, call `session_write_close()` before rendering so debounced previews do
+  not serialize on the session lock or block the autosave POST.
+* Keep the public render path byte-identical; editor-only markup never reaches
+  it.
+
+**Verify**
+
+* `php tests/run.php` passes; existing save, preview-token, versions and
+  content tests are unchanged.
+* New `tests/editor.test.php`: editor mode wraps only top-level components;
+  public mode has no wrapper; labels/paths match; nested components are not
+  wrapped; a rich-text body is one wrapped top-level component and the
+  `content_rich_text_body()` normalization is unchanged.
+* New `tests/editor-http.test.php` (same child-server pattern as `http`):
+  anonymous and wrong-user requests are refused; a valid request returns the
+  posted title/body; a blog post's single rich-text body and its category/tag
+  badges preview; CSRF is required; `content.updated_at`, `activity_log` and
+  the cache directory are unchanged after a preview; headers are no-store and
+  noindex; the canonical URL uses the page path, not the preview endpoint.
+* Manual curl/server check that a draft, a new page and a blog post all render.
+
+### G2 — Editor shell and live canvas
+
+**Changes**
+
+* Add the `$editorShell` flag for **both** editor modes: assembled and
+  rich-text. Hide the admin navigation sidebar, keep the shared header
+  (help/theme/account) and add a `$headerActions` slot for Preview/Save. Do not
+  remove the header controls `main.js` expects. Hide the sidebar collapse/expand
+  and mobile-menu buttons in the editor shell but leave them in the DOM.
+* Widen and unpad `.main-container` for the editor and add the editor toolbar
+  (back, unsaved state, device/zoom).
+* Restructure the editor page into a sidebar + canvas region. Keep the existing
+  page settings and the existing field source in the sidebar for this phase:
+  component cards for assembled pages, the one rich-text field for written
+  types. Put `data-editor-mode="components"|"rich-text"` on the editor root so
+  the canvas script can branch.
+* Add `admin/assets/editor-canvas.js`: fetch the preview endpoint with
+  `X-Requested-With: XMLHttpRequest` (so a CSRF failure is JSON, not a redirect
+  page), render into a same-origin iframe, debounce input/change at ~500 ms,
+  abort stale requests, restore scroll and selection, and show loading/error
+  state. A session expiry or non-HTML response must leave the last good canvas
+  in place and tell the editor to reload. The endpoint URL comes from
+  `url('admin/content/preview')` on the editor root, never a hardcoded
+  `/admin/...` path, so subfolder installs keep working. Load the script after
+  `content-editor.js`.
+* Add device switching (1120/768/390), scale (Auto/50/75/100/125/150 %), Preview
+  link and refresh after save.
+* Add the language keys and admin CSS the shell needs.
+
+**Verify**
+
+* `php tests/run.php` passes; `design` sees every new class/key.
+* Local server: edit title, a text field and an image; the canvas follows
+  without saving. Save persists and the canvas reloads. Preview opens the token
+  URL. Device widths and zoom behave. No console errors.
+* Same check on a blog post and a portfolio item: the canvas shows their real
+  layout and the one rich-text field still edits and saves.
+* Draft, archived and new pages preview; a draft is not visible publicly.
+* Screenshots at 1440 px and 1024 px; dark mode; no lost form state.
+
+### G3 — Selection and contextual sidebar
+
+**Changes**
+
+* Inject a hover label, selected outline and section toolbar (edit, up, down,
+  duplicate, delete) into the iframe; click a section to select it; Escape
+  returns to the page panel. In rich-text mode, clicking the body opens
+  **Innehåll** and the toolbar has no ordering, duplicate or delete actions.
+* Add the section rail (dots) for jumping between sections, with the active dot
+  following scroll. Rich-text mode has no rail.
+* Add the sidebar panel system: **Sida**, **SEO**, **Versioner**, **Sektioner**,
+  **Lägg till sektion**, the section panel and the rich-text **Innehåll**
+  panel. Only the panels that apply to the editor mode are shown.
+* Host the existing page settings, content-type meta fields/images and SEO
+  fields and previews in **Sida**/**SEO**; keep their input names so
+  `save.php` is unchanged.
+* Host the existing component container in the section panel and show only the
+  selected top-level card; the other cards stay in the form, hidden. Keep the
+  container in form order so renumbering and saving are unchanged. Re-measure
+  Quill when a hidden card becomes visible.
+* For rich-text types, host `#rich-text-container` in **Innehåll** and make it
+  the default panel; the hidden `components[0]` input keeps its current name and
+  the save path is unchanged.
+* Expose a narrow `window.cmsEditor` API from `content-editor.js` (select,
+  move, duplicate, remove, add, renumber, refresh preview) for the separate
+  canvas module; its functions are module-scoped today, not global.
+* Reuse the component picker data/preview tiles in the add-section panel and
+  remove the modal from the assembled-page editor. Remove or guard the old
+  `component-picker` DOM bindings in `content-editor.js`; they assume the
+  dialog exists.
+
+**Verify**
+
+* Select sections from the canvas and the list; fields match the section; edits
+  update the preview; switching sections loses nothing.
+* Quill, image/icon pickers, nested child cards and the remove confirm all work
+  in the narrower panel.
+* Blog post and portfolio item: **Innehåll** is the default panel, there is no
+  section list/add/rail, clicking the body opens the field, and its edits reach
+  the canvas and save.
+* Sida/SEO/Versioner panels keep their fields and values; checklist state is
+  unchanged. The shared header's help, theme and account controls still work
+  and the console is clean.
+* Keyboard: tab to the canvas, select a section, reach every toolbar action.
+* Mobile/tablet fallback remains usable.
+
+### G4 — Drag ordering
+
+**Changes**
+
+* Add drag handles to the canvas toolbar and the **Sektioner** list; drag a
+  top-level section with a drop line, edge auto-scroll and a clear insert
+  position. Rich-text mode has none of these controls.
+* On drop, move the form card, call `renumberComponents()`, update selection and
+  refresh the preview.
+* Add insert-at-position for new sections, plus duplicate/delete from the
+  toolbar with the existing confirm.
+* Keep up/down buttons and the list as keyboard alternatives.
+
+**Verify**
+
+* Reorder from canvas and list; save, reload, and confirm both the editor and
+  the public page use the new order.
+* Nested children travel with their parent; paths stay unique; add/duplicate/
+  delete produce the expected body.
+* Dropping outside the canvas or on itself is a no-op; Escape cancels.
+* `php tests/run.php` passes; no new console errors.
+
+### G5 — Design tab (assembled pages)
+
+**Changes**
+
+* Show the Design tab only for assembled pages; a rich-text type has one body
+  field and no section to design. Its editor root has no Design panel.
+* Add optional `variants` to component definitions (key → label) and document
+  the contract in `THEME_DEVELOPERS.md`. Include them in the editor's
+  `availableComponents` payload so the Design tab can render the select.
+* Store `variant`, `class`, `html_id` on the top-level component node. The
+  shared builder validates them: declared variant, safe class tokens, a safe id
+  unique across the page; a missing value stays empty.
+* Carry those three through `initialComponents`, `createComponent`,
+  `extractComponentData`, `renumberComponents` and `set_nested_component`.
+  Duplicate must copy them. Keep them out of `props` so component schemas are
+  unchanged; scope `extractComponentData()` to `.component-fields` so the
+  node-level hidden inputs are not copied as props.
+* Add the Design tab (variant select, CSS classes, HTML id), with the same
+  counters/hints as other fields. It follows the existing edit permission; no
+  new capability. The fields are normal form fields, so reorder and duplicate
+  keep them.
+* Render the public wrapper only when a design value is set:
+  `cms-variant-<key>`, the custom classes and the id, all escaped.
+* Add one or two variants to the shipped theme and the CSS that demonstrates
+  them.
+
+**Verify**
+
+* `tests/content` and `tests/editor` cover validation, escaping, permission and
+  public rendering; `tests/design` covers keys/classes. Duplicate and save tests
+  assert the three design fields survive.
+* Invalid variant/class/id is rejected with a validation message; an author can
+  set design values on their own draft, and the same validation applies.
+* Public pages show the wrapper/variant only when set; existing pages are
+  unchanged; every layout still renders correctly.
+* A blog post or portfolio item shows no Design tab and no section tooling.
+* Clear a design field and confirm the wrapper disappears.
+
+### G6 — Polish, docs and cleanup
+
+**Changes**
+
+* Responsive behavior below 1024 px: canvas collapses or becomes a toggle, the
+  sidebar becomes a drawer, controls keep touch-sized targets.
+* Focus rings, iframe title, Escape/back behavior, reduced motion, dark mode.
+* Update `DEVELOPERS.md`, `USERS.md`, `THEME_DEVELOPERS.md`, `AGENTS.md`,
+  `README.md` and the in-app help for the new editor — assembled and rich-text
+  — the preview endpoint and design fields.
+* Remove CSS/JS/templates the new editor made obsolete, including the old
+  rich-text-only editor branch.
+* Final screenshots of an assembled page, a selected section, the add panel, a
+  blog post and a mobile width.
+
+**Verify**
+
+* Full suite; `find admin core theme *.php -type f ! -perm -o=r` prints nothing.
+* All eight layouts render publicly and in the canvas; a saved page is visually
+  identical whether opened normally or through the editor. A blog post and a
+  portfolio item save and render identically through the new rich-text panel.
+* Keyboard-only pass, 1024/1440 widths and dark mode.
+* No cache files written by preview, no activity rows, no unsaved warning lost.
+
+## Test updates
+
+The PHP suite stays dependency-free. Add `tests/editor.test.php` for render
+mode and design behavior, and `tests/editor-http.test.php` for the preview
+endpoint, following the existing `http.test.php` child-server pattern. Cover a
+blog post (one rich-text body, category/tag badges) as well as an assembled
+page. Extend `content`, `theme`, `design`, `admin` and `http` only where the
+behavior moves. Anything the suite cannot see — the iframe, drag-and-drop,
+sidebar panels, device switching — is verified through the local server with
+Chrome, and a screenshot is attached to the phase report.
+
+Do not add Playwright, Puppeteer or another browser harness to the repository;
+a temporary local script for verification is enough, as with the existing
+screenshot work.
+
+## Risks and checks
+
+* **Wrapper layout.** A wrapper around every top-level component could change
+  spacing in a theme. Check all eight layouts before G2; if one breaks, the
+  fallback is to add the wrapper only in editor mode and apply design attributes
+  through a narrower contract, not to rewrite the theme.
+* **Admin header contract.** `main.js` assumes `#light-mode`, `#dark-mode`,
+  `#sidebar-collapse` and `#sidebar-expand` exist and binds them without null
+  checks. Keep the shared header (the plan now does) or guard `main.js` in the
+  same phase; never remove the controls and leave the script as-is.
+* **Render/module direction.** `admin_asset()` lives in the admin module. Pass
+  the stamped editor stylesheet URL from the admin endpoint instead of calling
+  it from render.
+* **Preview URL in the SEO head.** Without an explicit page path, canonical,
+  Open Graph and active-nav output use the admin endpoint URL. Set `path`, and
+  keep the preview response out of search engines.
+* **Design-field plumbing.** `extractComponentData()` and
+  `set_nested_component()` only know `type`, `props` and `children` today.
+  Duplicate, reorder and save will silently drop `variant`/`class`/`html_id`
+  until they are carried through; this is part of G5, not an afterthought.
+* **Removed variants.** Existing content may hold a variant the theme no longer
+  declares. Render it as default (no variant class) rather than fatal; the
+  editor shows the stored value as unavailable, and saving clears it unless a
+  declared variant is chosen.
+* **Quill and nested cards in a narrow panel.** Host the existing component
+  container; never clone the fields. Test rich-text fields, media pickers and
+  child cards before declaring G3 done.
+* **Rich-text layout.** The body sits inside the blog/portfolio article header;
+  the wrapper covers only the body. Title, author and featured image come from
+  the page meta and update through the Sida/SEO panels, and clicking them does
+  not select the body. That is expected, not a missing feature.
+* **Validation feedback.** Save errors still follow the current toast-and-
+  redirect path; this track does not add per-field error UI. Design and
+  component validation use the same path.
+* **Preview cost and flicker.** Full-document rendering on every debounce is
+  the simple first version. If it flickers, patch the body instead; do not add
+  a client-side renderer.
+* **Preview/save drift.** Both must call the same builder. The G1 tests assert
+  the previewed body equals the saved body for the same POST.
+* **Draft fidelity.** The preview builds the page from the posted state; it
+  does not read the stored row. An unsaved new page must preview too.
+* **Security.** Preview is an authenticated write-shaped POST that performs no
+  write. It still needs CSRF, capability and ownership checks, and no-store
+  headers. When the CSP backlog item is picked up, it must allow the
+  same-origin canvas iframe and the preview fetch.
+* **Same-origin trust.** The canvas document runs with the admin origin, so
+  content HTML and theme/component JavaScript can reach the parent. That matches
+  the existing token preview (same origin, trusted editors and theme code); do
+  not render untrusted HTML in it. A sandboxed canvas would need a
+  `postMessage` bridge and is out of scope.
+
+## Non-goals
+
+* **Section tooling on rich-text types** — they have one body field; no add,
+  reorder, duplicate, delete or Design tab.
+* **Selecting or dragging nested children on the canvas** — children stay in
+  their parent's sidebar panel.
+* **Inline text editing** (contenteditable in the iframe) — clicking selects a
+  section; fields stay in the sidebar.
+* **Per-block autosave** — one Save remains the model.
+* **Undo/redo beyond the version history** — revisions are the recovery path.
+* **Design fields on nested components** — top-level sections only.
+* **A freeform/Webflow-style builder**, arbitrary absolute positioning,
+  multi-select, or drag from the palette into an arbitrary page position.
+* **An inline revision list** — Versioner links to the existing page.
+* **Theme switching, live style editing, or new theme APIs beyond `variants`.**
+* **A browser-test dependency in the repo.**
+
+## Decisions (confirmed)
+
+1. **Laravel interaction model** — live preview, one Save, contextual sidebar.
+   Confirmed.
+2. **Live preview from unsaved form state**, via a POST endpoint. Confirmed.
+3. **Dedicated full-height editor shell**, admin navigation hidden. Confirmed.
+4. **All content types use the shell and canvas**; rich-text types get one
+   **Innehåll** panel and no section list, ordering or Design tab. Confirmed.
+5. **Top-level sections on the canvas**, nested children in the sidebar.
+   Confirmed.
+6. **Design tab included for every role that can edit the page**; variants
+   declared by the component definition. No new capability, and no stable ids
+   or signed design tokens. This is the simple option chosen during the
+   compatibility review: authors already control layout/header/footer. If
+   design is ever restricted to administrators, revisit this with stable
+   per-section ids.
+7. **Paths identify sections**; no stored ids or body migration. Confirmed.
+8. **One save path**; the existing autosave version stays, per-block autosave
+   does not. Confirmed.
+9. **Preview never writes**; it uses the same builder as save. Confirmed.
+
+---
+
 # Backlog
 
 Confirm each before starting; none is scheduled.
@@ -1166,8 +1703,6 @@ Confirm each before starting; none is scheduled.
   nonces for the admin's inline scripts and the deliberate raw header/footer
   snippets. The whole reason it was deferred is that a useful policy needs one of
   those two. Might just leave this out. No CDN loads, and output is always escaped with e().
-* **Editor live preview** — an iframe over the existing token preview URL, so an
-  editor sees the rendered page without leaving the editor.
 * **Theme developer guide outside the app** — publish the in-app guide as a
   standalone document for theme authors.
 * **More admin languages** — a language file plus its strings; no mechanism work.
