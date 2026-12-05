@@ -4,6 +4,13 @@
 
 const t = (key, fallback) => window.adminTranslations?.[key] || fallback;
 
+// Value changes made by a picker or Quill do not emit a native event. The
+// canvas (and the unsaved-state indicator) listens for one, so announce it.
+function notifyEditorChange(input) {
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
 const container = document.getElementById('components-container');
 const availableComponents = window.availableComponents || {};
 const initialComponents = window.initialComponents || [];
@@ -273,6 +280,7 @@ function bootstrapQuillEditors(root = document) {
 
         quill.on('text-change', () => {
             hiddenInput.value = quill.root.innerHTML;
+            notifyEditorChange(hiddenInput);
         });
     });
 }
@@ -632,6 +640,7 @@ function renderImageGrid(images) {
 
             currentImageField.value = img.id; // save DB id
             showImagePickerPreview(currentImageField);
+            notifyEditorChange(currentImageField);
 
             closeImagePicker();
         };
@@ -711,6 +720,7 @@ function showImagePickerPreview(input) {
 function clearImagePicker(input) {
     input.value = '';
     showImagePickerPreview(input);
+    notifyEditorChange(input);
 }
 
 // helper to get preview URL
@@ -759,6 +769,7 @@ function chooseIcon(name) {
 
     currentIconField.value = name;
     showIconPreview(currentIconField);
+    notifyEditorChange(currentIconField);
     closeDialog(iconPickerModal);
     currentIconField = null;
 }
@@ -766,6 +777,7 @@ function chooseIcon(name) {
 function clearIconPicker(input) {
     input.value = '';
     showIconPreview(input);
+    notifyEditorChange(input);
 }
 
 // Paint the stored icon, or say so when there is none. A name the theme does not

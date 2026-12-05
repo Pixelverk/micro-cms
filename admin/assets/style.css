@@ -3824,3 +3824,213 @@ body.sidebar-collapsed .sidebar-icon {
     body.sidebar-collapsed .sidebar { width: var(--sidebar-width); }
     body.sidebar-collapsed .sidebar-link { font-size: inherit; justify-content: flex-start; }
 }
+
+/*   7.3 Content editor shell and canvas
+   The editor hides the admin navigation but keeps the shared header (main.js
+   binds its theme and sidebar controls). The existing form stays in the left
+   panel for this phase; the canvas is the rendered page. */
+
+body.editor-shell .sidebar { display: none; }
+
+body.editor-shell #sidebar-collapse,
+body.editor-shell #sidebar-expand,
+body.editor-shell #mobile-menu { display: none !important; }
+
+body.editor-shell .main-container {
+    max-width: none;
+    padding: 0;
+    height: calc(100vh - var(--header-height));
+}
+
+.header-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.editor-workspace {
+    display: grid;
+    grid-template-columns: minmax(19rem, 25rem) minmax(0, 1fr);
+    height: 100%;
+    min-height: 36rem;
+    background: var(--bg);
+}
+
+.editor-panel {
+    min-width: 0;
+    overflow-y: auto;
+    border-right: 1px solid var(--border);
+    padding: 1rem;
+}
+
+.editor-panel .content-editor-form,
+.editor-panel .editor-columns {
+    display: block;
+}
+
+.editor-panel .editor-main,
+.editor-panel .sidebar-container {
+    width: 100%;
+    max-width: none;
+}
+
+.editor-toolbar {
+    position: sticky;
+    top: -1rem;
+    z-index: 2;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin: -1rem -1rem 0.75rem;
+    padding: 0.75rem 1rem;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+}
+
+.editor-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    font-size: 0.85rem;
+    white-space: nowrap;
+}
+
+.editor-toolbar-title {
+    display: flex;
+    flex: 1 1 12rem;
+    min-width: 0;
+    flex-direction: column;
+    gap: 0.15rem;
+}
+
+.editor-toolbar-title strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.9rem;
+}
+
+.editor-toolbar-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    font-size: 0.8rem;
+}
+
+.editor-save-state {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    white-space: nowrap;
+}
+
+.editor-save-state.is-dirty { color: var(--warning); }
+
+.editor-view-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 0.75rem;
+}
+
+.editor-devices {
+    display: inline-flex;
+    overflow: hidden;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+}
+
+.editor-devices button {
+    border: 0;
+    border-right: 1px solid var(--border);
+    border-radius: 0;
+    padding: 0.35rem 0.55rem;
+    background: transparent;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 0.8rem;
+    cursor: pointer;
+}
+
+.editor-devices button:last-child { border-right: 0; }
+
+.editor-devices button[aria-pressed="true"] {
+    background: var(--primary-soft);
+    color: var(--primary);
+    font-weight: var(--font-weight-semibold);
+}
+
+.editor-scale select {
+    min-width: 0;
+    padding: 0.35rem 0.45rem;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    font-size: 0.8rem;
+}
+
+.editor-canvas {
+    display: flex;
+    min-width: 0;
+    min-height: 0;
+    flex-direction: column;
+    background: var(--surface-muted);
+}
+
+.editor-canvas-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.5rem 1rem;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    font-size: 0.78rem;
+    color: var(--text-muted);
+}
+
+.editor-preview-status.is-error { color: var(--danger); }
+.editor-preview-status.is-ready { color: var(--success); }
+
+.editor-canvas-hint { text-align: right; }
+
+.editor-canvas-viewport {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.editor-canvas-frame {
+    display: block;
+    border: 0;
+    background: #fff;
+    transform-origin: top left;
+}
+
+@media (max-width: 1100px) {
+    body.editor-shell .main-container {
+        height: auto;
+    }
+
+    .editor-workspace {
+        grid-template-columns: minmax(0, 1fr);
+        height: auto;
+        min-height: 0;
+    }
+
+    .editor-panel {
+        max-height: 55vh;
+        border-right: 0;
+        border-bottom: 1px solid var(--border);
+    }
+
+    .editor-canvas {
+        height: 70vh;
+    }
+}

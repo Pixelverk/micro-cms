@@ -10,6 +10,10 @@
 // The signed-in editor, for the account block on the right.
 $editorName = function_exists('current_username') ? (string) current_username() : '';
 $editorInitial = $editorName !== '' ? mb_strtoupper(mb_substr($editorName, 0, 1)) : '?';
+
+// A page may provide its own actions (the content editor does). It is trusted
+// markup built by that page, not user input.
+$headerActions = $headerActions ?? '';
 ?>
 <header>
     <div class="header-left">
@@ -21,6 +25,7 @@ $editorInitial = $editorName !== '' ? mb_strtoupper(mb_substr($editorName, 0, 1)
     </div>
 
     <div class="header-right">
+        <?= $headerActions ?>
         <?php include __DIR__ . '/help.php'; ?>
 
         <button type="button" id="light-mode" class="header-icon" aria-label="<?= e(admin_trans('nav_aria_light')) ?>"><?= icon('sun-light', 20) ?></button>

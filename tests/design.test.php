@@ -348,13 +348,14 @@ t('the content editor keeps the sidebar beside the main column', function () {
 
 t('the editor is properly nested markup', function () {
     $form = (string) file_get_contents(CMS_PATH . '/admin/content/edit.php');
-    $form = substr($form, (int) strpos($form, 'content-editor-form'));
+    $form = substr($form, (int) strpos($form, '<div class="editor-workspace"'));
 
     // The columns close before the form does. This is the one the browser hid:
     // `</form>` implicitly closes an open element, so a missing `</div>` never
     // showed up as a broken page.
+    $formStart  = strpos($form, 'content-editor-form');
     $columnsEnd = strpos($form, '<!-- /editor-columns -->');
-    $formEnd    = strpos($form, '</form>');
+    $formEnd    = $formStart !== false ? strpos($form, '</form>', $formStart) : false;
 
     assert_true($columnsEnd !== false && $formEnd !== false && $columnsEnd < $formEnd, 'the columns close inside the form');
     assert_contains("    </div>\n    <!-- /editor-columns -->", $form, 'the columns div itself is closed');

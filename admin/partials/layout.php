@@ -31,7 +31,7 @@ $pageScripts = $pageScripts ?? [];
         </script>
     </head>
 
-    <body class="no-transitions">
+    <body class="no-transitions<?= !empty($editorShell) ? ' editor-shell' : '' ?>">
 
         <a class="skip-link" href="#main-content"><?= e(admin_trans('nav_skip_to_content')) ?></a>
 

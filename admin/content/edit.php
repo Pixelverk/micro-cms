@@ -377,45 +377,84 @@ if ($needsQuill) {
     $pageScripts[] = ['src' => 'admin/assets/vendor/quill/quill.js'];
 }
 
+// ----------------------------
+// Editor shell
+// ----------------------------
+// Both editor modes use the canvas shell. The existing field source stays in
+// the sidebar for this phase: component cards for assembled pages, the one
+// rich-text field for written types. G3 turns these into panels.
+$editorShell = true;
+$editorMode  = $richTextEditor === null ? 'components' : 'rich-text';
+
+$editorVisitUrl   = $isEdit ? url($slug === $homepageSlug ? '' : $url) : '';
+$editorPreviewUrl = $isEdit ? preview_url($editorVisitUrl) : '';
+$historyCount     = $isEdit ? count_content_versions((int) $contentData['id']) : 0;
+
+$headerActions = '<div class="header-actions">';
+
+if ($isEdit) {
+    $headerActions .= '<a class="btn-small btn-preview" href="' . e($editorPreviewUrl) . '" target="_blank" rel="noopener" title="'
+        . e(admin_trans('editor_preview_title')) . '">' . e(admin_trans('common_preview')) . '</a>';
+}
+
+$headerActions .= '<button class="btn-primary" type="submit" form="save">'
+    . e(admin_trans('editor_save', ['type' => $typeLabel])) . '</button>';
+$headerActions .= '</div>';
+
 ob_start();
 ?>
-<div class="page-header">
-    <div class="page-title">        
-        <?php if ($isEdit): ?>
-            <h2><?= e(admin_trans('editor_editing', ['type' => $typeLabel, 'title' => $title])) ?></h2>
-        <?php else: ?>
-            <h2><?= e(admin_trans('editor_create', ['type' => $typeLabel])) ?></h2>
-        <?php endif; ?>
-    </div>
-
-    <div class="page-actions">
-        <?php if ($isEdit): ?>
-            <a class="no-underline mr-md"
-                href="<?= url($slug === $homepageSlug ? '' : $url) ?>"
-                target="_blank">
-                <?= e(admin_trans('editor_visit', ['type' => $typeLabel])) ?>
+<div class="editor-workspace"
+     data-editor-root
+     data-editor-mode="<?= e($editorMode) ?>"
+     data-preview-url="<?= e(url('admin/content/preview')) ?>"
+     data-preview-loading="<?= e(admin_trans('editor_preview_loading')) ?>"
+     data-preview-updating="<?= e(admin_trans('editor_preview_updating')) ?>"
+     data-preview-ready="<?= e(admin_trans('editor_preview_ready')) ?>"
+     data-preview-failed="<?= e(admin_trans('editor_preview_failed')) ?>"
+     data-save-state-saved="<?= e(admin_trans('editor_save_state_saved')) ?>"
+     data-save-state-dirty="<?= e(admin_trans('editor_save_state_dirty')) ?>">
+    <aside class="editor-panel">
+        <div class="editor-toolbar">
+            <a class="editor-back" href="<?= e(url('content') . '?type=' . urlencode($type)) ?>">
+                <span aria-hidden="true">&larr;</span>
+                <?= e(admin_trans('editor_back')) ?>
             </a>
 
-            <a class="btn-small btn-preview mr-md"
-                href="<?= e(preview_url(url($slug === $homepageSlug ? '' : $url))) ?>"
-                target="_blank"
-                title="<?= e(admin_trans('editor_preview_title')) ?>">
-                <?= e(admin_trans('common_preview')) ?>
-            </a>
+            <div class="editor-toolbar-title">
+                <strong><?= e($isEdit
+                    ? admin_trans('editor_editing', ['type' => $typeLabel, 'title' => $title])
+                    : admin_trans('editor_create', ['type' => $typeLabel])) ?></strong>
 
-            <?php $historyCount = count_content_versions((int) $contentData['id']); ?>
-            <a class="btn-small mr-md"
-                href="<?= url('admin/content/versions') ?>?type=<?= urlencode($type) ?>&id=<?= (int) $contentData['id'] ?>"
-                title="<?= e(admin_trans('versions_help')) ?>">
-                <?= e(admin_trans('versions_history')) ?> (<?= (int) $historyCount ?>)
-            </a>
-        <?php endif; ?>
+                <?php if ($isEdit): ?>
+                    <span class="editor-toolbar-links">
+                        <a href="<?= e($editorVisitUrl) ?>" target="_blank" rel="noopener"><?= e(admin_trans('editor_visit', ['type' => $typeLabel])) ?></a>
+                        <a href="<?= e(url('admin/content/versions') . '?type=' . urlencode($type) . '&id=' . (int) $contentData['id']) ?>"><?= e(admin_trans('versions_history')) ?> (<?= (int) $historyCount ?>)</a>
+                    </span>
+                <?php endif; ?>
+            </div>
 
-        <button type="submit" form="save">
-            <?= e(admin_trans('editor_save', ['type' => $typeLabel])) ?>
-        </button>
-    </div>
-</div>
+            <span class="editor-save-state" data-editor-save-state><?= e(admin_trans('editor_save_state_saved')) ?></span>
+        </div>
+
+        <div class="editor-view-controls">
+            <div class="editor-devices" role="group" aria-label="<?= e(admin_trans('editor_device_group')) ?>">
+                <button type="button" data-editor-device="desktop" aria-pressed="true"><?= e(admin_trans('editor_device_desktop')) ?></button>
+                <button type="button" data-editor-device="tablet" aria-pressed="false"><?= e(admin_trans('editor_device_tablet')) ?></button>
+                <button type="button" data-editor-device="mobile" aria-pressed="false"><?= e(admin_trans('editor_device_mobile')) ?></button>
+            </div>
+
+            <label class="editor-scale">
+                <span class="off-screen"><?= e(admin_trans('editor_scale')) ?></span>
+                <select data-editor-scale>
+                    <option value="auto">Auto</option>
+                    <option value="50">50 %</option>
+                    <option value="75">75 %</option>
+                    <option value="100">100 %</option>
+                    <option value="125">125 %</option>
+                    <option value="150">150 %</option>
+                </select>
+            </label>
+        </div>
 
 <?php if ($restoringAutosave): ?>
     <div class="notice notice-info autosave-notice">
@@ -867,6 +906,21 @@ $seoPreviewAttrs = 'data-seo-preview'
 
 </form>
 
+    </aside>
+
+    <section class="editor-canvas" aria-label="<?= e(admin_trans('editor_canvas_title')) ?>">
+        <div class="editor-canvas-bar">
+            <span class="editor-preview-status" data-editor-preview-status role="status" aria-live="polite"><?= e(admin_trans('editor_preview_waiting')) ?></span>
+            <span class="editor-canvas-hint"><?= e(admin_trans('editor_canvas_hint')) ?></span>
+        </div>
+
+        <div class="editor-canvas-viewport" data-editor-viewport>
+            <iframe class="editor-canvas-frame" data-editor-frame title="<?= e(admin_trans('editor_canvas_title')) ?>"></iframe>
+        </div>
+    </section>
+</div>
+<!-- /editor-workspace -->
+
 <script>
 window.availableComponents = <?= json_encode($availableComponents) ?>;
 window.initialComponents   = <?= json_encode($components) ?>;
@@ -885,6 +939,7 @@ window.csrfToken = <?= json_encode(csrf_token()) ?>;
 <?php include CMS_PATH . '/admin/partials/icon-picker.php'; ?>
 <?php include CMS_PATH . '/admin/partials/content-editor-templates.php'; ?>
 <script type="module" src="<?= admin_asset('admin/assets/content-editor.js') ?>"></script>
+<script type="module" src="<?= admin_asset('admin/assets/editor-canvas.js') ?>"></script>
 
 <?php
 $content = ob_get_clean();

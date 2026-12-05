@@ -1175,7 +1175,7 @@ the sitemap, and old `/admin/category` redirecting to the new page.
 
 # Track G — visual page editor
 
-**Status:** G1 shipped; G2 next. Decisions confirmed at the end of the track.
+**Status:** G1 and G2 shipped; G3 next. Decisions confirmed at the end of the track.
 
 ### Progress
 
@@ -1186,6 +1186,14 @@ the sitemap, and old `/admin/category` redirecting to the new page.
   taxonomy shape, writes nothing, skips raw site scripts, and renders both an
   assembled page and a rich-text post. Covered by `tests/editor.test.php` and
   `tests/editor-http.test.php`.
+* **G2 shipped** — the editor shell for both modes: the admin navigation is
+  hidden while the shared header (and its `main.js` controls) stays, Preview
+  and Save move into a header-actions slot, and the page is a sidebar + canvas
+  workspace. `admin/assets/editor-canvas.js` posts the form to the preview
+  endpoint at a 500 ms debounce, loads the response into a same-origin iframe,
+  restores scroll, and provides Desktop/Tablet/Mobile widths plus Auto/50–150 %
+  scaling. The existing field source (component cards or the one rich-text
+  field) remains in the sidebar for G3.
 
 ### Why
 
@@ -1384,7 +1392,7 @@ a theme styles them. This is the only content-model change in the track.
 | Phase | Delivers | Size |
 | --- | --- | --- |
 | **G1** | Editor render mode, top-level component wrappers, shared content builder, preview endpoint. No visible change. **Shipped.** | M |
-| **G2** | Dedicated editor shell, live canvas, device/zoom, save/preview refresh, for assembled **and** rich-text types. Cards/fields stay in the sidebar for now. | L |
+| **G2** | Dedicated editor shell, live canvas, device/zoom, save/preview refresh, for assembled **and** rich-text types. Cards/fields stay in the sidebar for now. **Shipped.** | L |
 | **G3** | Canvas selection, section overlay/toolbar, contextual sidebar panels, section list, add-section panel, rich-text **Innehåll** panel. | L |
 | **G4** | Assembled-page drag ordering, insert/duplicate/delete sync, keyboard ordering. | M |
 | **G5** | Design tab (assembled pages): variants declaration, `variant`/`class`/`html_id`, public wrapper. | M |
