@@ -65,6 +65,21 @@ session_boot();
 require __DIR__ . '/helpers.php';
 
 /**
+ * Remove a database and its WAL sidecars.
+ *
+ * Replacing data.sqlite while an old -wal/-shm survives can apply the old
+ * journal to the new file. Every replacement removes all three.
+ */
+function test_remove_database(string $dbPath): void
+{
+    foreach ([$dbPath, $dbPath . '-wal', $dbPath . '-shm'] as $file) {
+        if (is_file($file)) {
+            unlink($file);
+        }
+    }
+}
+
+/**
  * Restore the seeded demo database.
  *
  * The installer runs once per schema revision, into a template file; every
@@ -91,9 +106,7 @@ function test_fresh_database(): void
         return;
     }
 
-    if (is_file($dbPath)) {
-        unlink($dbPath);
-    }
+    test_remove_database($dbPath);
 
     if (!copy($templatePath, $dbPath)) {
         throw new RuntimeException('Could not restore the seeded test database.');
@@ -108,9 +121,7 @@ function test_build_seed_template(string $templatePath): void
 {
     $dbPath = STORAGE_PATH . '/data.sqlite';
 
-    if (is_file($dbPath)) {
-        unlink($dbPath);
-    }
+    test_remove_database($dbPath);
 
     $code = <<<'PHP'
 require %s . '/tests/bootstrap.php';
@@ -129,6 +140,17 @@ PHP;
             "Could not seed the test database.\n" . implode("\n", $output)
         );
     }
+
+    // The installer enables WAL. The subprocess has closed, so checkpoint the
+    // remaining frames into the main file before taking the single-file seed.
+    if (is_file($dbPath . '-wal')) {
+        $pdo = new PDO('sqlite:' . $dbPath);
+        $pdo->exec('PRAGMA wal_checkpoint(TRUNCATE)');
+        $pdo = null;
+    }
+
+    @unlink($dbPath . '-wal');
+    @unlink($dbPath . '-shm');
 
     if (!copy($dbPath, $templatePath)) {
         throw new RuntimeException('Could not store the seed template.');

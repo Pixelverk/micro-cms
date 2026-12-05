@@ -269,6 +269,16 @@ CREATE TABLE password_resets (
 
 $pdo->exec("CREATE INDEX IF NOT EXISTS idx_password_resets_user ON password_resets (user_id)");
 
+// WAL lets a reader continue while another connection writes, the normal
+// PHP-FPM shape. Best effort: a filesystem that refuses it keeps the rollback
+// journal and the site stays usable.
+try {
+    $pdo->query('PRAGMA journal_mode = WAL')->fetchColumn();
+} catch (Throwable $exception) {
+    // The helper set is not loaded yet at this point; error_log is always there.
+    error_log('WAL not enabled: ' . $exception->getMessage());
+}
+
 // what time is it?
 $now = time();
 
@@ -396,9 +406,9 @@ function update_config_value(string $key, mixed $value): bool
         return false;
     }
 
-    $configFile = CMS_PATH . '/config.php';
+    $configFile = config_file_path();
 
-    if (!is_writable($configFile)) {
+    if (!is_file($configFile) || !is_writable($configFile)) {
         return false;
     }
 
@@ -420,10 +430,29 @@ function update_config_value(string $key, mixed $value): bool
         return false; // key not found or ambiguous
     }
 
-    return file_put_contents($configFile, $updated, LOCK_EX) !== false;
+    if (file_put_contents($configFile, $updated, LOCK_EX) === false) {
+        return false;
+    }
+
+    // The file is required at the top of the request, so OPcache may still hold
+    // the old bytecode. Invalidate it before reading the value back.
+    if (function_exists('opcache_invalidate')) {
+        @opcache_invalidate($configFile, true);
+    }
+
+    $loaded = require $configFile;
+
+    return is_array($loaded)
+        && array_key_exists($key, $loaded)
+        && $loaded[$key] === $value;
 }
 
-update_config_value('setup_completed', true);
+$configUpdated = update_config_value('setup_completed', true);
+
+if (!$configUpdated && !(defined('CMS_SETUP_READONLY') && CMS_SETUP_READONLY)) {
+    echo 'Setup completed, but the loaded config file could not be updated. Set "setup_completed" to true in it, then reload.';
+    exit;
+}
 
 /*
 |--------------------------------------------------------------------------

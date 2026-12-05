@@ -230,6 +230,18 @@ function migrate_registry(): array
             migrate_drop_column($pdo, 'media', 'title');
         },
 
+        // WAL lets a reader continue while another connection writes, which is
+        // the normal PHP-FPM shape. A filesystem that refuses it (some network
+        // mounts) keeps the rollback journal; the setting is best-effort, not a
+        // schema requirement, so it must not fail the migration.
+        '2026_12_05_000018_sqlite_wal' => function (PDO $pdo): void {
+            try {
+                $pdo->query('PRAGMA journal_mode = WAL')->fetchColumn();
+            } catch (Throwable $exception) {
+                debug_log('WAL not enabled: ' . $exception->getMessage());
+            }
+        },
+
     ];
 }
 

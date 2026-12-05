@@ -42,6 +42,10 @@ function db(): PDO
     $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
     $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
 
+    // PHP-FPM serves several requests at once against one SQLite file. Wait for
+    // a writer instead of failing the request with "database is locked".
+    $pdo->exec('PRAGMA busy_timeout = 5000');
+
     // Self-healing schema additions. A brand-new or partially initialised
     // database has none of these tables yet, so every step is optional and
     // must never fatal — the installer owns the first real schema.

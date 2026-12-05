@@ -13,15 +13,35 @@ if (function_exists('config')) {
 |--------------------------------------------------------------------------
 */
 
+/**
+ * The config file to load.
+ *
+ * CMS_CONFIG_FILE lets tests and alternate environments point at their own
+ * config. It must be absolute, so the web entry point, config() and the CLI
+ * resolve the same file regardless of the working directory.
+ */
+function config_file_path(): string
+{
+    $path = getenv('CMS_CONFIG_FILE');
+
+    if ($path === false || $path === '') {
+        return CMS_PATH . '/config.php';
+    }
+
+    if (!preg_match('#^(?:/|[A-Za-z]:[\\\\/])#', $path)) {
+        throw new RuntimeException('CMS_CONFIG_FILE must be an absolute path.');
+    }
+
+    return $path;
+}
+
+
 function config(string $key, mixed $default = null): mixed
 {
     static $config = null;
 
     if ($config === null) {
-        // CMS_CONFIG_FILE lets test runs point at their own config without
-        // touching the tracked config.php. Falls back to the real one.
-        $configFile = getenv('CMS_CONFIG_FILE') ?: CMS_PATH . '/config.php';
-        $config = require $configFile;
+        $config = require config_file_path();
     }
 
     $segments = explode('.', $key);

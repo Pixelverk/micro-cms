@@ -8,54 +8,86 @@ define('CORE_PATH', CMS_PATH . '/core');
 // decide timezone
 date_default_timezone_set('UTC');
 
+// The platform bootstrap only defines functions, so it can be loaded before the
+// config is chosen. config_file_path() is the single rule for CMS_CONFIG_FILE,
+// shared with config(); it requires an absolute path.
+require_once CORE_PATH . '/modules/platform/bootstrap.php';
+
 // get some info
-// CMS_CONFIG_FILE lets tooling (tests, alternate environments) point at its own
-// config; everything else keeps using ./config.php. A config may also relocate
-// storage, which keeps test runs out of the real storage/ directory.
-$configFile = getenv('CMS_CONFIG_FILE') ?: 'config.php';
+// A config may also relocate storage, which keeps test runs out of the real
+// storage/ directory.
+$configFile = config_file_path();
 $config = require $configFile;
 
 define('STORAGE_PATH', $config['storage_path'] ?? CMS_PATH . '/storage');
 
-// The security baseline goes out before anything can echo. The platform
-// bootstrap is loaded here because it is required on every response path
-// already; doing it now means the cache firebreak, media, redirects and error
-// pages carry the headers too, not just the fully booted front end and admin.
-require_once CORE_PATH . '/modules/platform/bootstrap.php';
+// The security baseline goes out before anything can echo. Loading the
+// bootstrap above means the cache firebreak, media, redirects and error pages
+// carry the headers too, not just the fully booted front end and admin.
 send_security_headers();
 
 $logging = ($config['perf_logging'] ?? false) === true;
 $dbPath = STORAGE_PATH . '/data.sqlite';
 
-function database_is_ready(string $path): bool
+/**
+ * What is on disk at the database path?
+ *
+ * missing    no file
+ * empty      a zero-byte file
+ * partial    a file with none of the core tables (a failed install)
+ * stale      the core tables exist but the expected columns do not, or the
+ *            file cannot be read (a lock, permissions, corruption)
+ * ready      the core tables and columns are present
+ *
+ * "stale" is deliberately not evidence that the file should be deleted: the
+ * normal migration path owns an existing database. Only "missing", "empty" and
+ * "partial" can be replaced.
+ */
+function database_file_state(string $path): string
 {
-    if (!is_file($path) || filesize($path) === 0) {
-        return false;
+    if (!is_file($path)) {
+        return 'missing';
+    }
+
+    if (filesize($path) === 0) {
+        return 'empty';
     }
 
     try {
         $pdo = new PDO('sqlite:' . $path);
+        $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+        $pdo->exec('PRAGMA busy_timeout = 2000');
+
         $tables = $pdo->query("SELECT name FROM sqlite_master WHERE type = 'table'")
-            ->fetchAll(PDO::FETCH_COLUMN);
-        if (count(array_intersect(['content', 'settings', 'users', 'menus'], $tables)) !== 4) {
-            return false;
+            ->fetchAll(PDO::FETCH_COLUMN) ?: [];
+        $core   = array_intersect(['content', 'settings', 'users', 'menus'], $tables);
+
+        if (!$core) {
+            return 'partial';
+        }
+
+        if (count($core) !== 4) {
+            return 'stale';
         }
 
         $requiredColumns = [
-            'content' => ['id', 'type', 'slug', 'published_at', 'body'],
+            'content'  => ['id', 'type', 'slug', 'published_at', 'body'],
             'settings' => ['key', 'value'],
-            'menus' => ['label', 'slug', 'items'],
+            'menus'    => ['label', 'slug', 'items'],
         ];
+
         foreach ($requiredColumns as $table => $columns) {
             $actual = $pdo->query("PRAGMA table_info({$table})")->fetchAll(PDO::FETCH_COLUMN, 1);
             if (count(array_diff($columns, $actual)) > 0) {
-                return false;
+                return 'stale';
             }
         }
 
-        return true;
+        return 'ready';
     } catch (Throwable $exception) {
-        return false;
+        // A lock, a permissions problem or a damaged file must not turn into a
+        // delete. Let the normal upgrade path report it.
+        return 'stale';
     }
 }
 
@@ -127,17 +159,36 @@ if (!str_starts_with($path, '/admin')
 }
 
 // First-run installer and the database sanity check.
-$databaseNeedsSetup = !database_is_ready($dbPath);
-$doSetup = ($config['setup_completed'] ?? false) !== true || $databaseNeedsSetup;
+$dbState       = database_file_state($dbPath);
+$setupComplete = ($config['setup_completed'] ?? false) === true;
+$needsInstall  = in_array($dbState, ['missing', 'empty', 'partial'], true);
+$production    = ($config['env'] ?? 'production') === 'production';
 
-// A zero-byte or partial database cannot be repaired by the installer because
-// setup.php intentionally refuses to overwrite an existing database file.
-if ($databaseNeedsSetup && is_file($dbPath)) {
-    unlink($dbPath);
+// A production request never installs, deletes or repairs the database. The
+// app provisions the site and flips setup_completed through the CLI; until that
+// has happened (or when the file is missing/empty/partial), this is a 503. A
+// stale database continues below so migrate_before_read()/migrate_run() can
+// upgrade it or show the database-problem page.
+if ($production && (!$setupComplete || $needsInstall)) {
+    http_response_code(503);
+    header('Retry-After: 60');
+    header('Content-Type: text/plain; charset=utf-8');
+    echo 'Service temporarily unavailable.';
+    exit;
+}
+
+// Local/demo: a failed or empty install can be replaced. A database with any
+// core table is never deleted; it belongs to the migration path.
+if (!$production && $needsInstall && is_file($dbPath)) {
+    foreach ([$dbPath, $dbPath . '-wal', $dbPath . '-shm'] as $file) {
+        if (is_file($file)) {
+            @unlink($file);
+        }
+    }
 }
 
 // check for first run setup
-if ($doSetup) {
+if ($needsInstall || !$setupComplete) {
     require CORE_PATH . '/bootstrap/setup.php';
 }
 

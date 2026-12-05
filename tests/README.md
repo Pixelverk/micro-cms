@@ -26,7 +26,7 @@ The suite name is the area under test; `php tests/run.php <name>` runs one.
 | Content | `content`, `trash`, `duplicate`, `versions`, `menus`, `redirects`, `search`, `pagination`, `pagination-http` |
 | Media and SEO | `media`, `seo`, `scripts` |
 | Forms | `forms`, `forms-http` |
-| Site and rendering | `theme`, `design`, `http` |
+| Site and rendering | `theme`, `design`, `http`, `guard` |
 | Operations | `activity`, `analytics`, `backup`, `export`, `health`, `migrate` |
 
 ## How isolation works
