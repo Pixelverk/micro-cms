@@ -1175,7 +1175,17 @@ the sitemap, and old `/admin/category` redirecting to the new page.
 
 # Track G — visual page editor
 
-**Status:** planned. Decisions confirmed at the end of the track.
+**Status:** G1 shipped; G2 next. Decisions confirmed at the end of the track.
+
+### Progress
+
+* **G1 shipped** — editor render mode (`render_page()` / `render_components()`),
+  top-level component wrappers, `admin/assets/editor-canvas.css`, the shared
+  request-to-content builder in `core/modules/content/editor.php`, and the
+  POST-only `admin/content/preview.php` endpoint. It builds the public path and
+  taxonomy shape, writes nothing, skips raw site scripts, and renders both an
+  assembled page and a rich-text post. Covered by `tests/editor.test.php` and
+  `tests/editor-http.test.php`.
 
 ### Why
 
@@ -1373,7 +1383,7 @@ a theme styles them. This is the only content-model change in the track.
 
 | Phase | Delivers | Size |
 | --- | --- | --- |
-| **G1** | Editor render mode, top-level component wrappers, shared content builder, preview endpoint. No visible change. | M |
+| **G1** | Editor render mode, top-level component wrappers, shared content builder, preview endpoint. No visible change. **Shipped.** | M |
 | **G2** | Dedicated editor shell, live canvas, device/zoom, save/preview refresh, for assembled **and** rich-text types. Cards/fields stay in the sidebar for now. | L |
 | **G3** | Canvas selection, section overlay/toolbar, contextual sidebar panels, section list, add-section panel, rich-text **Innehåll** panel. | L |
 | **G4** | Assembled-page drag ordering, insert/duplicate/delete sync, keyboard ordering. | M |
@@ -1551,7 +1561,7 @@ a theme styles them. This is the only content-model change in the track.
   shared builder validates them: declared variant, safe class tokens, a safe id
   unique across the page; a missing value stays empty.
 * Carry those three through `initialComponents`, `createComponent`,
-  `extractComponentData`, `renumberComponents` and `set_nested_component`.
+  `extractComponentData`, `renumberComponents` and `content_editor_set_component()`.
   Duplicate must copy them. Keep them out of `props` so component schemas are
   unchanged; scope `extractComponentData()` to `.component-fields` so the
   node-level hidden inputs are not copied as props.
@@ -1632,7 +1642,7 @@ screenshot work.
   Open Graph and active-nav output use the admin endpoint URL. Set `path`, and
   keep the preview response out of search engines.
 * **Design-field plumbing.** `extractComponentData()` and
-  `set_nested_component()` only know `type`, `props` and `children` today.
+  `content_editor_set_component()` only knows `type`, `props` and `children` today.
   Duplicate, reorder and save will silently drop `variant`/`class`/`html_id`
   until they are carried through; this is part of G5, not an afterthought.
 * **Removed variants.** Existing content may hold a variant the theme no longer

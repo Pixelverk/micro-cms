@@ -1,0 +1,38 @@
+/*
+ * Editor canvas styles.
+ *
+ * Loaded only inside the admin editor's preview document, after the theme and
+ * component styles. The wrapper is emitted by render_components() in editor
+ * mode; it carries the component path and label. Keep this file free of theme
+ * tokens: the preview document loads the tenant's CSS, not the admin's.
+ */
+
+.cms-editor-section {
+    position: relative;
+}
+
+.cms-editor-section:hover {
+    outline: 2px dashed rgba(0, 121, 107, 0.55);
+    outline-offset: -2px;
+    cursor: pointer;
+}
+
+.cms-editor-section[data-editor-selected] {
+    outline: 2px solid #00796b;
+    outline-offset: -2px;
+}
+
+.cms-editor-section:hover::before {
+    content: attr(data-component-label);
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 2147483000;
+    padding: 0.15rem 0.45rem;
+    border-radius: 0 0 0.35rem 0;
+    background: #00796b;
+    color: #fff;
+    font: 600 11px/1.4 ui-sans-serif, system-ui, sans-serif;
+    letter-spacing: 0.03em;
+    pointer-events: none;
+}

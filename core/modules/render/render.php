@@ -92,6 +92,15 @@ function render_page(array $page): array
         $head .= "<style>\n" . $customCss . "\n</style>\n";
     }
 
+    // The editor canvas stylesheet is supplied by the admin endpoint, which owns
+    // the admin asset URL. Render only prints it, so this module never reaches
+    // upward into the admin module.
+    $editorCss = trim((string) ($page['editor_css'] ?? ''));
+
+    if ($editorCss !== '') {
+        $head .= "<link rel='stylesheet' href='" . e($editorCss) . "'>\n";
+    }
+
     // Component JS
     if ($collectedJs) {
         $head .= "<script>\n";
@@ -104,7 +113,11 @@ function render_page(array $page): array
 
     $html = "<!DOCTYPE html>\n<html lang='" . e(get_setting('site_language', 'en')) . "'>\n<head>\n{$head}</head>\n<body>\n";
     $html .= render_skip_link();
-    $html .= render_preview_bar($page);
+
+    if (empty($page['editor'])) {
+        $html .= render_preview_bar($page);
+    }
+
     $html .= $bodyContent;
     $html .= "</body>\n</html>";
 
@@ -114,8 +127,12 @@ function render_page(array $page): array
     }
 
     // Administrator-supplied code goes in last so the minifier never rewrites
-    // it. It is raw, trusted input (settings.manage), not escaped output.
-    $html = inject_site_scripts($html);
+    // it. It is raw, trusted input (settings.manage), not escaped output. The
+    // editor canvas skips it so analytics and chat snippets do not fire on
+    // every keystroke.
+    if (empty($page['editor'])) {
+        $html = inject_site_scripts($html);
+    }
 
     return [
         'status'  => ($page['status'] ?? '') === '404' ? 404 : 200,
@@ -322,18 +339,43 @@ function render_layout(string $layout, array $page, array &$collectedJs = [], ar
 */
 function render_components(array $components, array $page, array &$collectedJs = [], array &$collectedCss = []): void
 {
-    foreach ($components as $comp) {
-        $name = $comp['type'] ?? null;
-        if (!$name) continue;
+    // Top-level components get an editor wrapper; a component's children do
+    // not. The static depth follows the recursion through component().
+    static $depth = 0;
 
-        $props = $comp['props'] ?? [];
+    $depth++;
+    $editor   = !empty($page['editor']);
+    $topLevel = $depth === 1;
 
-        // Merge children into props
-        if (!empty($comp['children'])) {
-            $props['children'] = $comp['children'];
+    try {
+        foreach ($components as $index => $comp) {
+            $name = $comp['type'] ?? null;
+            if (!$name) continue;
+
+            $props = $comp['props'] ?? [];
+
+            // Merge children into props
+            if (!empty($comp['children'])) {
+                $props['children'] = $comp['children'];
+            }
+
+            if ($editor && $topLevel) {
+                $definition = content_component_definition((string) $name);
+                $label      = (string) ($definition['label'] ?? $name);
+
+                echo '<div class="cms-editor-section"'
+                    . ' data-component-path="' . e((string) $index) . '"'
+                    . ' data-component-label="' . e($label) . '">';
+            }
+
+            component($name, $props, $page, $collectedJs, $collectedCss);
+
+            if ($editor && $topLevel) {
+                echo '</div>';
+            }
         }
-
-        component($name, $props, $page, $collectedJs, $collectedCss);
+    } finally {
+        $depth--;
     }
 }
 

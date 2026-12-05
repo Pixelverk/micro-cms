@@ -230,6 +230,7 @@ function bootstrap_core(): void
     require_once CORE_PATH . '/modules/content/search.php';
     require_once CORE_PATH . '/modules/content/redirects.php';
     require_once CORE_PATH . '/modules/content/menus.php';
+    require_once CORE_PATH . '/modules/content/editor.php';
 
     // render
     require_once CORE_PATH . '/modules/render/images.php';
