@@ -189,7 +189,7 @@ if ($demo) {
     $staffMail  = trim((string) $options['staff-email']);
     $contact    = trim((string) ($options['contact-email'] ?? $staffMail));
 
-    if (!preg_match('#^https?://[a-z0-9.\-]+(:\d+)?$#i', $siteUrl)) {
+    if (!validate_site_url($siteUrl)) {
         install_fail('--site-url must be an absolute origin such as https://example.com');
     }
 

@@ -171,12 +171,13 @@ function redirect_with_toast(
  * The site's canonical origin, e.g. https://example.com (no trailing slash).
  *
  * Prefers the `site_url` setting, then the CMS `url` config, then the request.
+ * Pass true after writing site_url in the same request: the value is memoised.
  */
-function site_origin(): string
+function site_origin(bool $refresh = false): string
 {
     static $cached = null;
 
-    if (is_string($cached)) {
+    if (!$refresh && is_string($cached)) {
         return $cached;
     }
 

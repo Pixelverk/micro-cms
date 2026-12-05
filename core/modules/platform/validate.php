@@ -84,6 +84,22 @@ function validate_email(string $email, bool $allowEmpty = false): bool
 }
 
 /**
+ * A canonical origin: an http(s) origin with no path, query or fragment.
+ * Blank is allowed when $allowEmpty (Settings treat blank as "work it out
+ * from the request").
+ */
+function validate_site_url(string $url, bool $allowEmpty = false): bool
+{
+    $url = trim($url);
+
+    if ($url === '') {
+        return $allowEmpty;
+    }
+
+    return (bool) preg_match('#^https?://[a-z0-9.\-]+(:\d+)?$#i', $url);
+}
+
+/**
  * A comma-separated list of email addresses. Blank is allowed when $allowEmpty.
  */
 function validate_email_list(string $value, bool $allowEmpty = true): bool

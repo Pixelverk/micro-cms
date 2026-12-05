@@ -372,7 +372,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($key === 'site_url') {
             // Blank means "work it out from the request"; otherwise it must be
             // an absolute origin so canonical URLs are trustworthy.
-            if ($value !== '' && !preg_match('#^https?://[a-z0-9.\-]+(:\d+)?$#i', (string) $value)) {
+            if (!validate_site_url((string) $value, true)) {
                 $errors[$key] = admin_trans('settings_error_site_url');
                 continue;
             }
@@ -469,8 +469,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $newValues['content_prefixes'] = $newPrefixes;
     }
 
+    $siteUrlChanged = array_key_exists('site_url', $newValues)
+        && setting_value_changed($oldValues['site_url'] ?? null, $newValues['site_url']);
+
     try {
         save_settings($newValues);
+
+        // The sitemap embeds absolute URLs; refresh it with the canonical
+        // origin now that the setting is saved.
+        if ($siteUrlChanged) {
+            site_origin(true);
+            save_sitemap();
+        }
 
         if ($changedKeys !== '') {
             log_activity('settings.updated', 'settings', null, $changedKeys, []);
