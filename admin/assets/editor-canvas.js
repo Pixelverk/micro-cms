@@ -117,7 +117,10 @@ if (root) {
 
             const top = section.getBoundingClientRect().top + (doc.defaultView?.scrollY ?? 0);
 
-            doc.defaultView?.scrollTo({ top, behavior: 'smooth' });
+            doc.defaultView?.scrollTo({
+                top,
+                behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+            });
         };
 
         const updateRailActive = () => {

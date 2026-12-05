@@ -1175,7 +1175,7 @@ the sitemap, and old `/admin/category` redirecting to the new page.
 
 # Track G — visual page editor
 
-**Status:** G1–G5 shipped; G6 next. Decisions confirmed at the end of the track.
+**Status:** G1–G6 shipped. Track G complete. Decisions confirmed at the end of the track.
 
 ### Progress
 
@@ -1216,6 +1216,14 @@ the sitemap, and old `/admin/category` redirecting to the new page.
   keep the variant and classes but clear the id; an undeclared stored variant
   renders as the theme default and clears on the next save. Documented in
   `THEME_DEVELOPERS.md`.
+* **G6 shipped** — below 1100 px the sidebar and canvas stack instead of
+  squeezing; on phones the shared header keeps Save and the icon controls and
+  drops the title/preview, while the panel toolbar still names the page. Coarse
+  pointers get larger tabs, rows and canvas tools; focus rings, reduced motion
+  and dark mode were checked. The old add zone and its insert-on-click
+  bindings are gone; the picker partial is kept for Track I. `USERS.md`,
+  `DEVELOPERS.md`, `THEME_DEVELOPERS.md`, `AGENTS.md`, `README.md` and the
+  in-app help describe the new editor, preview endpoint and design values.
 
 ### Why
 
@@ -1418,7 +1426,7 @@ a theme styles them. This is the only content-model change in the track.
 | **G3** | Canvas selection, section overlay/toolbar, contextual sidebar panels, section list, add-section panel, rich-text **Innehåll** panel. **Shipped.** | L |
 | **G4** | Assembled-page drag ordering, insert/duplicate/delete sync, keyboard ordering. **Shipped.** | M |
 | **G5** | Design tab (assembled pages): variants declaration, `variant`/`class`/`html_id`, public wrapper. **Shipped.** | M |
-| **G6** | Responsive/keyboard/dark polish, docs, dead-code cleanup, final verification. | M |
+| **G6** | Responsive/keyboard/dark polish, docs, dead-code cleanup, final verification. **Shipped.** | M |
 
 ### G1 — Editor render mode and preview endpoint
 
@@ -1621,14 +1629,15 @@ a theme styles them. This is the only content-model change in the track.
 
 **Changes**
 
-* Responsive behavior below 1024 px: canvas collapses or becomes a toggle, the
-  sidebar becomes a drawer, controls keep touch-sized targets.
+* Responsive behavior below 1100 px: the sidebar and canvas stack; on phones
+  the shared header keeps Save and the icon controls, and controls keep
+  touch-sized targets. A drawer/toggle was not needed for the stacked layout.
 * Focus rings, iframe title, Escape/back behavior, reduced motion, dark mode.
 * Update `DEVELOPERS.md`, `USERS.md`, `THEME_DEVELOPERS.md`, `AGENTS.md`,
   `README.md` and the in-app help for the new editor — assembled and rich-text
   — the preview endpoint and design fields.
-* Remove CSS/JS/templates the new editor made obsolete, including the old
-  rich-text-only editor branch.
+* Remove the obsolete add zone and its bindings. Keep the component-picker
+  partial for the Track I add dialog.
 * Final screenshots of an assembled page, a selected section, the add panel, a
   blog post and a mobile width.
 
@@ -1672,10 +1681,9 @@ screenshot work.
 * **Preview URL in the SEO head.** Without an explicit page path, canonical,
   Open Graph and active-nav output use the admin endpoint URL. Set `path`, and
   keep the preview response out of search engines.
-* **Design-field plumbing.** `extractComponentData()` and
-  `content_editor_set_component()` only knows `type`, `props` and `children` today.
-  Duplicate, reorder and save will silently drop `variant`/`class`/`html_id`
-  until they are carried through; this is part of G5, not an afterthought.
+* **Design-field plumbing (resolved in G5).** `extractComponentData()` and
+  `content_editor_set_component()` carried `variant`/`class`/`html_id`; duplicate
+  and reorder keep them, and duplicate clears the id.
 * **Removed variants.** Existing content may hold a variant the theme no longer
   declares. Render it as default (no variant class) rather than fatal; the
   editor shows the stored value as unavailable, and saving clears it unless a
@@ -2310,6 +2318,120 @@ All six decisions are confirmed.
    `tests/`, `config.php`, `config.example.php`, dotfiles (except
    `/.well-known/` on Apache) and `.php` under assets. Dropping Apache is a
    separate product decision.
+
+---
+
+# Track I — Laravel-style editor sidebar
+
+**Status:** proposed; no code changed yet. Track G shipped the canvas and panels,
+but a side-by-side review of the Laravel builder shows that the sidebar
+information architecture is still the weak part: a permanent tab strip mixes
+navigation with actions, and **Add section** is a peer tab that inserts on one
+click. Track I reworks the sidebar and add flow only; the canvas, preview
+endpoint, content model and theme stay as they are.
+
+## Scope
+
+Assembled pages get a root menu and pushed panels. Rich-text pages keep the
+existing shell, open on **Content**, and have no sections or add action. The
+add dialog lists **sections only** — no Layout or Block tabs, because the CMS
+only inserts complete sections.
+
+## Phases
+
+| Phase | Work | Size |
+| --- | --- | --- |
+| **I1** | Root sidebar menu, pushed Page/SEO/Sections/detail panels, section list, panel footer and back paths. | M |
+| **I2** | Add-section modal with search, preview grid, explicit selection and Add action, placement hint. | M |
+| **I3** | Mobile drawer, focus/Escape/touch polish, CSS/JS cleanup, tests, docs and browser verification. | M |
+
+### I1 — Root menu and pushed panels
+
+* The sidebar opens on a **menu**, not the Page fields and not a tab strip:
+  - compact page card: title, path, status badge and preview link;
+  - rows: **Page**, **SEO**, **Versions**, **Sections**;
+  - one primary **Add section** button.
+* Remove the horizontal Page/SEO/Sections/Add/Versions bar. Only one panel is
+  visible at a time.
+* **Sections** is its own panel: count, drag handles, labels with occurrence
+  numbers, per-row edit/design actions, and Add section at the bottom.
+* Selecting a row opens the **section detail** panel: content/design segmented
+  control, fields and remove at the bottom.
+* Page and SEO become pushed panels with a footer back action to the menu.
+  Versions remains a link to the existing history page, not a rebuilt panel.
+* Rich text: open on Content as today; the menu is still reachable from the
+  panel back/footer. No Sections or Add there.
+* Keep the existing `data-editor-group` field hosts and the component container;
+  this is a sidebar shell change, not a field rewrite.
+
+### I2 — Add-section modal
+
+* Replace the Add section panel with a modal dialog that evolves
+  `admin/partials/component-picker.php`, using the existing admin dialog
+  conventions (focus trap, Escape, backdrop close, focus returned to the opener,
+  mobile sheet).
+* No tabs. The dialog is one list of sections with:
+  - search;
+  - preview, label and description per card;
+  - a selected state;
+  - placement hint: “Added after <section>” or “Added last on the page”;
+  - an explicit **Add section** footer button, disabled until a card is
+    selected.
+* Clicking a card only selects it. Nothing is inserted until the Add button is
+  pressed. The new section is inserted after the currently selected section, or
+  at the end when none is selected, then selected and previewed.
+* Closing or Escape makes no change; reopening keeps no stale card selection.
+* Remove the Add panel, its tile markup and the insert-on-click handler.
+
+### I3 — Responsive, cleanup and verification
+
+* Below 900 px the sidebar becomes an off-canvas drawer with overlay and a
+  header toggle; the canvas takes the full width. Replaces the current stacked
+  panel/canvas layout.
+* The add dialog becomes a full-height sheet on phones; touch targets and focus
+  rings cover the new rows, tiles and footer.
+* Remove obsolete tab CSS/markup, add the new panel/modal strings to both
+  languages, and update `USERS.md`, `DEVELOPERS.md`, `README.md` and the in-app
+  editor help.
+* Final screenshots at 1440, 1024 and 390: menu, sections list, section detail,
+  design, add modal before/after selection, mobile drawer.
+
+## Verification
+
+* Full suite and design suite pass; static checks require the new CSS classes
+  and translation keys.
+* Browser: menu opens first; each row opens exactly one panel; back returns to
+  the menu or list; section selection survives moving between panels.
+* Add modal: search filters; card click does not insert; Add is disabled until
+  selection; placement is correct after a selected section and at the end;
+  Escape/backdrop leaves the page unchanged; focus returns to the opener.
+* Section list drag, row selection, design toggle, remove confirm and preview
+  refresh still work; rich text has no Sections/Add.
+* 1440/1024/390 and dark mode; no console errors; preview performs no writes.
+
+## Decisions
+
+1. **Root menu, not tabs.** The tab strip is what makes Add look like a peer of
+   Page and SEO. The menu separates navigation from the Add action.
+2. **Two-step insertion.** Select a card, then press **Add section**. This is a
+   deliberate improvement over the reference, which still inserts on one card
+   click.
+3. **Sections only.** No Layout or Block tabs. The CMS adds complete sections to
+   pages; child components remain inside their parent section.
+4. **Add after the selected section**, otherwise at the end. The dialog always
+   says which one applies.
+5. **Rich text stays simple.** It opens on Content and gets no sections,
+   add action or design.
+6. **Drawer on phones.** The current stacked layout is usable but does not match
+   the reference; a drawer gives the canvas the full width.
+
+## Non-goals
+
+* No Layout/Block insertion, no reusable block library, no new component types.
+* No Livewire, Alpine or a new frontend dependency; keep the plain JS and
+  server-rendered fieldsets.
+* No URL changes for editor panels; panel state stays client-side.
+* No redesign of the canvas toolbar, preview endpoint, content model or theme.
 
 ---
 

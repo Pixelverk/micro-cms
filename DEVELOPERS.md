@@ -521,18 +521,35 @@ cannot be removed.
 
 ### Editing content
 
-`admin/content/edit.php` is the big one. A type with `'editor' => 'rich-text'`
-shows a single rich-text field; every other type shows the component editor
-(drag to reorder/nest, duplicate, remove, plus the Add-component dialog). The
-body is saved in the same shape either way, so the front end, search, versions,
-media usage and export do not care which editor was used.
+`admin/content/edit.php` is the big one, and both editor modes use the same
+shell: a sidebar of panels beside a same-origin iframe of the rendered page.
 
-Also in the editor: per-type Details fields, the Images card, the SEO cards,
-the publish checklist, autosave, and token-based preview.
+* `admin/assets/editor-panels.js` moves the server-rendered groups into the
+  Page, SEO, Sections, Add-section and rich-text Content panels. The section
+  panel hosts the real component container and shows only the selected card.
+* `admin/assets/editor-canvas.js` posts the form to
+  `admin/content/preview.php` after a 500 ms debounce, loads the response into
+  the iframe, and owns device/zoom, section selection, the toolbar, the rail
+  and drag ordering.
+* `admin/assets/content-editor.js` builds component cards, Quill fields,
+  pickers, autosave and the narrow `window.cmsEditor` API the canvas uses.
 
-`admin/content/save.php` rebuilds the body from the posted components, applies
-`resolve_content_status()`, records a version, reindexes search text and
-invalidates the cache.
+A type with `'editor' => 'rich-text'` shows one Content field; every other type
+shows the section list, add panel and section tabs. Assembled pages have
+**Content** and **Design** tabs: Design stores optional `variant`, `class` and
+`html_id` on the top-level node. The design values are validated in the shared
+builder and render a public `cms-section` wrapper only when set.
+
+The body is saved in the same shape either way, so the front end, search,
+versions, media usage and export do not care which editor was used. Also in the
+editor: per-type Details fields, the Images card, the SEO cards, the publish
+checklist, autosave, and token-based preview.
+
+The request-to-content builder lives in `core/modules/content/editor.php`.
+`admin/content/save.php` uses it and then applies permissions, the checklist,
+versions and persistence. `admin/content/preview.php` uses the same builder
+without writing, sets the public `path` and taxonomy shape, renders in editor
+mode and returns `no-store`, `noindex` HTML.
 
 ### Admin conventions the suite enforces
 

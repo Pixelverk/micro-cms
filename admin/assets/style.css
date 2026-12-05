@@ -2876,55 +2876,6 @@ button.sidebar-link {
     height:100%;
 }
 
-/* The Add component target: a wide area under the last component rather than a
-   button, because it is where a component is chosen from. The shape reads as a
-   drop target; the label and help say what it selects. */
-.component-add-zone {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 0.3rem;
-    width: 100%;
-    margin-top: 1rem;
-    padding: 1.75rem 1rem;
-    font-family: inherit;
-    font-size: inherit;
-    /* The bare button rule keeps labels on one line; this one wraps. */
-    white-space: normal;
-    text-align: center;
-    color: var(--text-muted);
-    background: var(--surface-muted);
-    border: 2px dashed var(--border-strong);
-    border-radius: var(--radius-md);
-    box-shadow: none;
-    cursor: pointer;
-    transition: border-color var(--transition-fast) var(--ease),
-                background-color var(--transition-fast) var(--ease),
-                color var(--transition-fast) var(--ease);
-}
-
-.component-add-zone:hover {
-    color: var(--text);
-    background: var(--primary-soft);
-    border-color: var(--primary);
-}
-
-.component-add-icon {
-    color: var(--primary);
-}
-
-.component-add-title {
-    font-weight: var(--font-weight-semibold);
-    color: var(--text);
-}
-
-.component-add-help {
-    max-width: 40rem;
-    font-size: 0.85rem;
-}
-
-/* 7.2.1 Add component dialog */
-
 .component-picker-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
@@ -2939,7 +2890,6 @@ button.sidebar-link {
     padding: 0.5rem;
     font-family: inherit;
     font-size: inherit;
-    /* The bare button rule keeps labels on one line; a tile's description wraps. */
     white-space: normal;
     text-align: left;
     color: var(--text);
@@ -2956,8 +2906,6 @@ button.sidebar-link {
     box-shadow: var(--shadow-sm);
 }
 
-/* The preview slot keeps its shape whether or not a preview file exists; with
-   none, the hatched tile is what the editor sees. */
 .component-tile-preview {
     display: block;
     aspect-ratio: 16 / 9;
@@ -2983,7 +2931,6 @@ button.sidebar-link {
     font-size: 0.85rem;
     line-height: 1.35;
 }
-
 
 /*   7.3 Version history */
 
@@ -4190,9 +4137,6 @@ body.editor-shell .main-container {
     display: block;
 }
 
-.editor-panel-view[data-editor-panel="section"] .component-add-zone {
-    display: none;
-}
 
 .editor-add-grid {
     display: grid;
@@ -4349,4 +4293,51 @@ body.editor-shell .main-container {
     margin-top: 0.25rem;
     color: var(--text-muted);
     font-size: 0.75rem;
+}
+
+/* Keep the editor header usable on a phone: the toolbar below already names
+   the page, so the shared header only keeps its actions. */
+@media (max-width: 700px) {
+    body.editor-shell header {
+        justify-content: flex-end;
+        gap: 0.35rem;
+        padding: 0 0.6rem;
+    }
+
+    body.editor-shell .header-left { display: none; }
+    body.editor-shell .header-actions { gap: 0.35rem; }
+    body.editor-shell .header-actions .btn-preview { display: none; }
+}
+
+@media (max-width: 380px) {
+    body.editor-shell .header-actions .btn-primary {
+        padding: 0.35rem 0.55rem;
+        font-size: 0.85rem;
+    }
+}
+
+@media (pointer: coarse) {
+    .editor-panel-nav button,
+    .editor-panel-nav a,
+    .editor-devices button,
+    .editor-section-tabs button {
+        min-height: 2.5rem;
+    }
+
+    .editor-section-row,
+    .editor-add-tile {
+        min-height: 2.75rem;
+    }
+
+    .editor-rail-dot {
+        width: 0.9rem;
+        height: 0.9rem;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .editor-section-rail,
+    .cms-editor-tools {
+        transition: none;
+    }
 }

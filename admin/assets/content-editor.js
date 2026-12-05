@@ -15,13 +15,10 @@ const container = document.getElementById('components-container');
 const availableComponents = window.availableComponents || {};
 const initialComponents = window.initialComponents || [];
 
-// The Add component area is the container's last child, so a new component goes
-// in above it: the area always sits under the last component. insertBefore()
-// with no reference appends, which is what happens if the area is not there.
 function appendComponent(node) {
     if (!container) return;
 
-    container.insertBefore(node, container.querySelector('.component-add-zone'));
+    container.appendChild(node);
 }
 
 // Templates
@@ -595,46 +592,6 @@ function bindSortable(el) {
 bindSortable(container);
 
 // ----------------------------
-// Add component dialog
-// ----------------------------
-// Adding is a choice from tiles (label, description, preview) rather than a
-// drag from a name-only list. The shared dialog helper owns focus, Escape and
-// returning focus to the button that opened it.
-const componentPicker = document.getElementById('component-picker');
-
-if (componentPicker) {
-    const openers = document.querySelectorAll('[data-modal="component-picker"]');
-
-    openers.forEach(opener => {
-        opener.addEventListener('click', () => openDialog(componentPicker, opener));
-    });
-
-    componentPicker.querySelectorAll('.close-modal').forEach(button => {
-        button.addEventListener('click', () => closeDialog(componentPicker));
-    });
-
-    componentPicker.addEventListener('click', event => {
-        if (event.target === componentPicker) closeDialog(componentPicker);
-    });
-
-    componentPicker.querySelectorAll('[data-component-type]').forEach(tile => {
-        tile.addEventListener('click', () => {
-            const node = createComponent(tile.dataset.componentType);
-
-            if (node.nodeType !== 1) return;
-
-            appendComponent(node);
-            renumberComponents();
-            bootstrapQuillEditors(node);
-            closeDialog(componentPicker);
-
-            // The editor is looking at the dialog, so show what it added.
-            node.scrollIntoView({ block: 'center' });
-        });
-    });
-}
-
-// ----------------------------
 // Image Picker Modal Logic
 // ----------------------------
 const imagePickerModal = document.getElementById('image-picker-modal');
@@ -1128,13 +1085,7 @@ window.cmsEditor = {
         if (reference) {
             reference.before(card);
         } else {
-            const addZone = container.querySelector('.component-add-zone');
-
-            if (addZone) {
-                container.insertBefore(card, addZone);
-            } else {
-                container.appendChild(card);
-            }
+            container.appendChild(card);
         }
 
         renumberComponents();

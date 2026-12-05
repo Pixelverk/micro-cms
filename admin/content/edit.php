@@ -355,9 +355,9 @@ if ($richTextEditor !== null) {
 // ----------------------------
 // Editor libraries are vendored locally (no CDN, no build step) and must
 // execute before the editor module at the bottom of the page. Sortable powers
-// drag-and-drop in the Add component editor, so it comes with the palette;
-// Quill comes with a rich-text field, whether that is a component's or the
-// content type's only field.
+// drag ordering in the section list and inside a parent; Quill comes with a
+// rich-text field, whether that is a component's or the content type's only
+// field.
 if ($richTextEditor === null) {
     $pageScripts[] = ['src' => 'admin/assets/vendor/sortable/Sortable.min.js'];
 }
@@ -628,17 +628,7 @@ $seoPreviewAttrs = 'data-seo-preview'
         <!-- Components -->
         <fieldset class="card components-container" data-editor-group="section">
             <legend><?= e(admin_trans('common_components')) ?></legend>
-            <div id="components-container" class="">
-                <!-- Adding is a wide target under the last component, not a drag from
-                     a name-only list: the dialog has room for what a component is for
-                     and what it looks like. It is the container's last child, so the
-                     editor appends above it. -->
-                <button type="button" class="component-add-zone" data-modal="component-picker">
-                    <?= icon('plus', 22, 'component-add-icon') ?>
-                    <span class="component-add-title"><?= e(admin_trans('editor_add_component')) ?></span>
-                    <span class="component-add-help"><?= e(admin_trans('editor_add_component_help')) ?></span>
-                </button>
-            </div>
+            <div id="components-container" class=""></div>
         </fieldset>
     <?php endif; ?>
 

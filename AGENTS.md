@@ -146,8 +146,9 @@ Beyond what tests check:
 ### Add a theme component
 
 `theme/components/<name>.php` returns an array with `label`, `description` (the
-one line the Add component library shows), `schema`, `children` (`'any'` |
-`'none'` | `'some'`), `allowed_children`, `css`, `js`, and `render`. Add the name
+one line the Add section panel shows), `schema`, optional `variants`
+(`key => label`), `children` (`'any'` | `'none'` | `'some'`),
+`allowed_children`, `css`, `js`, and `render`. Add the name
 to `theme.php` under the relevant `content_types[...]['available_components']`,
 and a preview image at `theme/assets/previews/<name>.<ext>` if the library tile
 should show one — that folder is read for core components too. Schema input types
@@ -172,6 +173,11 @@ An `available_components` change is a content-affecting change: the editor only
 hydrates components it knows, and an unknown type becomes an HTML comment that
 is dropped on the next save. Check seeded and existing content for the component
 before removing it.
+
+Top-level assembled components may also carry optional design values —
+`variant`, `class` and `html_id` — outside `props`. `core/modules/content/editor.php`
+validates them; `core/modules/render/render.php` adds the public `cms-section`
+wrapper only when one is set. Nested components never store them.
 
 **Taxonomies** are declared the same way. Core ships `category` and `tag`; the
 manifest's `taxonomies` key adds, overrides or removes (`'tag' => false`) one,
@@ -210,6 +216,10 @@ block before including the layout.
 * **Preview is token-based.** Merely being signed in must not change what a URL
   returns — only `?preview=<token>` with the matching `cms_preview` cookie
   relaxes visibility and disables caching.
+* **The visual editor has two previews.** The canvas POSTs the form to
+  `admin/content/preview.php`, which uses the same `content_editor_payload()`
+  builder as save but writes nothing; keep it that way. Both editor modes use
+  the same shell. Rich-text types have no sections, add panel or Design tab.
 * **The request contract is three files**: `.htaccess`,
   `deploy/caddy/site.caddy` and `tests/router.php`. Keep them in step. They
   block `core/`, `storage/`, `bin/`, `deploy/`, `tests/`, `config.php`,

@@ -63,24 +63,47 @@ narrow screen the sidebar becomes a drawer.
 ## 3. Creating and editing content
 
 Open **Content**, choose the type (Page, Blog Post, Portfolio Item), then
-**Add**. The editor has the content in the middle and the details on the right.
+**Add**. The editor is a live canvas of the page with a sidebar of panels:
 
-* **Title and slug.** The slug is the URL. It is suggested from the title and is
-  editable.
-* **Components.** *Add component* opens the library; each tile says what the
-  component is for and what it looks like. Drag a component by its title bar to
-  reorder it, or use its toolbar to duplicate or remove it. Some components
-  accept children — drop them into the parent's inner area.
-* **Written types.** Blog Posts and Portfolio Items are written as one rich-text
-  field, not assembled from components. Pages are assembled from components.
-* **Parent.** Nest a page under another to build a URL such as
-  `/services/consulting/`.
-* **Images.** A Blog Post has a Featured image; a Portfolio Item also has a
-  Gallery. Pick from the media library or paste a full URL. *Clear* empties the
-  slot; a section image falls back to the placeholder box. A gallery keeps the
-  order you add images in.
-* **Details.** Depending on the type, extra fields such as an excerpt or a
-  project link appear in the Details card.
+* **Page** — title, slug, parent, status and schedule, layout/header/footer,
+  the type's Details and Images, and the Pre-publish checklist.
+* **SEO** — the search/social fields and their previews.
+* **Sections** — the ordered list of sections. Select one to edit it; drag the
+  handle to reorder, or use **Add section**.
+* **Add section** — the component library. A new section is inserted after the
+  selected one.
+* **Content** — for Blog Posts and Portfolio Items, the one rich-text field.
+* **Versions** — the existing history page.
+
+The canvas updates from the form after a short pause, so you can see the real
+theme without saving. Use **Desktop / Tablet / Mobile** and the scale menu to
+check the layout.
+
+### Assembled pages
+
+Pages are assembled from sections.
+
+* **Select** a section by clicking it on the canvas or in the Sections list.
+* Its fields appear in the sidebar. **Content** edits the component fields;
+  **Design** sets an optional theme variant, extra CSS classes and an HTML id.
+* The section toolbar on the canvas has edit, move up/down, duplicate and
+  remove. Dragging the handle in that toolbar, or the handle in the Sections
+  list, reorders sections. Up/down buttons remain available for the keyboard.
+* **Add section** opens the component library; each tile shows what the
+  component is for and what it looks like. Children are added into the parent
+  section's inner area, as before.
+
+### Written types
+
+Blog Posts and Portfolio Items are one rich-text field, not a section list.
+Their editor opens on **Content**; **Page** holds the title, slug, status,
+Details and Images, and **SEO** holds the metadata.
+
+A **variant** is whatever the theme declares for that component — for example
+Light and Dark for the CTA section. CSS classes and an HTML id are optional; an
+id must be unique on the page. **Theme default** means no variant class. If a
+theme later removes a variant you used, the page renders as the default and the
+next save clears it.
 
 Save at any time. Nothing is public until the status is **Published**.
 

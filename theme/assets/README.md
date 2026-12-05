@@ -146,7 +146,7 @@ nothing.
 
 ## Component previews
 
-The editor's Add component dialog shows every component this content type offers
+The editor's **Add section** panel shows every component this content type offers
 as a tile. Two optional things make a tile useful:
 
 * `'description' => 'One line'` in the component array, next to `label`, says

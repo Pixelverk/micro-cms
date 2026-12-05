@@ -264,8 +264,9 @@ the normal password login remains the fallback. The exact token format is in
 * Content CRUD for pages, blog posts and portfolio items
 * Taxonomies (Categories and Tags by default, more declared by the theme), with archive layouts
 * Nested pages
-* Component editor: drag to reorder, nest, duplicate, clone
-* Section components for assembled pages, rich text for written content
+* Visual page editor: live rendered canvas, section selection, contextual panels, drag ordering, device/zoom
+* Assembled section pages with nested components, rich text for written content
+* Section Design tab: theme variants, extra CSS classes and an HTML id
 * User CRUD with three roles (administrator, editor, author) and capability checks
 * Login/logout, password reset by emailed link, login throttling, CSRF protection on every admin POST
 * Menu CRUD with drag-and-drop items
