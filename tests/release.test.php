@@ -89,7 +89,7 @@ t('the release contains the runtime and excludes the rest', function () {
         'index.php', 'admin', 'core', 'theme', 'bin', 'config.example.php',
         'VERSION', '.htaccess', 'bin/install.php', 'bin/set-site-url.php',
         'bin/upgrade.sh', 'theme/theme.php', 'core/bootstrap/setup.php',
-        'admin/settings.php',
+        'admin/settings.php', 'deploy/caddy/site.caddy', 'deploy/caddy/README.md',
     ] as $path) {
         assert_true(file_exists($template . '/' . $path), "release contains {$path}");
     }

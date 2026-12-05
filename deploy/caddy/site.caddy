@@ -1,0 +1,49 @@
+# Micro CMS request contract for Caddy v2.
+#
+# Import inside the app's site block, after the app sets root:
+#
+#   example.com {
+#       root * /srv/micro-cms/current
+#       import /etc/caddy/micro-cms.caddy
+#   }
+#
+# PHP_FPM_SOCKET must be in Caddy's environment, for example:
+#   PHP_FPM_SOCKET=/run/php/php8.3-fpm.sock
+#
+# The app owns hosts, TLS, root, logs and reloads. The CMS owns this contract.
+# /admin/sso is POST-only and the token travels in the body, never the URL; the
+# app keeps the path out of query-string access logging as defence in depth.
+
+route {
+    # PHP under public asset directories is never executable.
+    @asset_php path_regexp asset_php "^/(theme|admin)/assets/.*\.php$"
+    respond @asset_php 404
+
+    # Never serve these, even if a deploy leaves a file behind.
+    @blocked path /core/* /storage/* /bin/* /deploy/* /tests/* /config.php /config.example.php
+    respond @blocked 404
+
+    # Dotfiles, including .git and .env. ACME lives in the app's TLS config.
+    @dotfiles path_regexp dotfiles "(^|/)\."
+    respond @dotfiles 404
+
+    # Only /index.php is an executable PHP entry point.
+    @php_not_index {
+        path *.php
+        not path /index.php
+    }
+    respond @php_not_index 404
+
+    # Public assets only; file_server has no browse, so there are no listings.
+    @assets path /theme/assets/* /admin/assets/* /favicon.ico
+    handle @assets {
+        file_server
+    }
+
+    # Every other request is the front controller; the query string is kept.
+    rewrite * /index.php
+    php_fastcgi unix/{$PHP_FPM_SOCKET} {
+        env HTTPS on
+        resolve_root_symlink
+    }
+}

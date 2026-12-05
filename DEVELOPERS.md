@@ -14,7 +14,9 @@ The constraints are deliberate and are not an invitation to modernise:
 
 * **PHP 8.0+**, no classes, no namespaces, no autoloader, no composer.
 * **SQLite** through PDO. No ORM.
-* **Apache** with `.htaccess`; every request routes through `index.php`.
+* **Apache** with `.htaccess` and **Caddy** with
+  `deploy/caddy/site.caddy`; every request routes through `index.php`. Caddy +
+  PHP-FPM is the fleet target; Apache remains supported.
 * **No build step, no bundler, no CDN.** Assets are plain files shipped in the
   repo.
 * All functions are **global** and grouped by area. A new helper gets a
@@ -22,8 +24,8 @@ The constraints are deliberate and are not an invitation to modernise:
 * **Imagick** is a real requirement (image variants and LQIP placeholders).
   The `zip` extension is optional; a Phar fallback covers it.
 
-Target runtime is PHP 8.0+ on cheap shared hosting, deployed by `git pull` plus
-`php tests/run.php`.
+Target runtime is PHP 8.0+. Apache shared hosting is supported; the fleet runs
+Caddy + PHP-FPM from a prepared release. The suite is still `php tests/run.php`.
 
 ---
 
@@ -31,7 +33,7 @@ Target runtime is PHP 8.0+ on cheap shared hosting, deployed by `git pull` plus
 
 ```
 request
-  └─ .htaccess ──────────────────────────────► index.php
+  └─ .htaccess / deploy/caddy/site.caddy ────► index.php
        index.php: installer? cache hit? media? admin? front?
          front: route_request()  builds a $page array
                 render_page($page) → render_layout() → component()…
@@ -53,7 +55,11 @@ Two ideas carry most of the design:
 ```text
 index.php                 front controller (installer, cache firebreak, dispatch)
 config.php                env, url, session/security, cache lifetime, retention
-.htaccess                 routing contract (see §4)
+config.example.php        provisioner's full config template
+VERSION                   release version
+.htaccess                 Apache request contract (see §4)
+bin/                      install.php, set-site-url.php, upgrade.sh
+deploy/caddy/             Caddy request contract + notes
 
 core/
   router.php              route_request(), route_admin_request(), 404 fallback
@@ -121,15 +127,30 @@ there are no manifests, discovery or autoloading, so **every new file needs a
 
 ## 4. Request lifecycle
 
-### Routing contract (`.htaccess`)
+### Routing contract (`.htaccess` and `deploy/caddy/site.caddy`)
 
-* `theme/assets/` and `admin/assets/` are served directly.
-* `core/` and `storage/` are blocked outright.
+`.htaccess`, `deploy/caddy/site.caddy` and `tests/router.php` express one
+contract:
+
+* `theme/assets/`, `admin/assets/` and `/favicon.ico` are served directly, with
+  no directory listing.
+* `core/`, `storage/`, `bin/`, `deploy/`, `tests/`, `config.php`,
+  `config.example.php` and dotfiles are blocked.
+* `.php` files under the asset directories are blocked. Caddy blocks every
+  `.php` except `/index.php`; Apache rewrites the rest through `index.php`.
 * A real file under `theme/` or `admin/` is blocked (only assets are public).
-* Everything else goes to `index.php`.
+* Everything else goes to `index.php`, preserving the query string.
+
+Caddy answers blocked paths with 404, Apache with 403, and `tests/router.php`
+with 403. Apache allows `/.well-known/` for Certbot; Caddy's TLS is owned by the
+app fragment. In the fleet, the app's site block owns the host, TLS, `root`,
+logs and reloads; the imported CMS fragment owns only this contract. It sets
+`HTTPS` for PHP, keeps `REMOTE_ADDR` as Caddy provides it, and uses
+`resolve_root_symlink` for a `current` symlink. `PHP_FPM_SOCKET` is a Caddy
+environment value.
 
 `php -S` ignores `.htaccess`, so local development uses `tests/router.php`,
-which mirrors the same rules.
+which mirrors both production contracts.
 
 ### `index.php`
 

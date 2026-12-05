@@ -1,29 +1,45 @@
+# Apache half of the request contract. deploy/caddy/site.caddy is the Caddy
+# half; tests/router.php mirrors both. Keep the three lists in step.
+Options -Indexes
+
 RewriteEngine On
 
 # -------------------------------------------------
-# 1. Allow public assets
+# 1. Block PHP under public asset directories
+# -------------------------------------------------
+RewriteRule ^(?:theme|admin)/assets/.*\.php$ - [F,L]
+
+# -------------------------------------------------
+# 2. Block sensitive paths and dotfiles
+# -------------------------------------------------
+RewriteRule ^core/ - [F,L]
+RewriteRule ^storage/ - [F,L]
+RewriteRule ^bin/ - [F,L]
+RewriteRule ^deploy/ - [F,L]
+RewriteRule ^tests/ - [F,L]
+RewriteRule ^config\.php$ - [F,L]
+RewriteRule ^config\.example\.php$ - [F,L]
+RewriteRule (^|/)\.(?!well-known/) - [F,L]
+
+# Certbot's HTTP-01 challenge stays reachable on Apache.
+RewriteRule ^\.well-known/ - [L]
+
+# -------------------------------------------------
+# 3. Allow public assets
 # -------------------------------------------------
 RewriteRule ^theme/assets/ - [L]
 RewriteRule ^admin/assets/ - [L]
 
 # -------------------------------------------------
-# 2. Block direct access to sensitive files
+# 4. Block direct file access in /theme and /admin (except assets)
 # -------------------------------------------------
-
-# Core and storage: block everything (no routing needed)
-RewriteRule ^core/ - [F,L]
-RewriteRule ^storage/ - [F,L]
-
-# Block direct file access in /theme (except assets)
 RewriteCond %{REQUEST_FILENAME} -f
 RewriteRule ^theme/ - [F,L]
 
-# Block direct file access in /admin (except assets)
 RewriteCond %{REQUEST_FILENAME} -f
 RewriteRule ^admin/ - [F,L]
 
 # -------------------------------------------------
-# 3. Route everything else to index.php
+# 5. Route everything else to index.php
 # -------------------------------------------------
-
 RewriteRule ^ index.php [L,QSA]

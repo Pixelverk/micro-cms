@@ -93,15 +93,25 @@ The componentName.php basically decides:
 * Imagick module (for image conversions)
 * Zip support for the static export and backups: the `zip` extension (preferred) or `phar`
 * File write permissions for `storage/`
-* Apache for `.htaccess` rules and rewriting requests to `index.php`.
+* Apache 2.4 with `.htaccess`, or Caddy 2 + PHP-FPM. Caddy is the fleet target;
+  its request contract is `deploy/caddy/site.caddy`. In the fleet, the app's
+  Caddy site block owns hosts, TLS and `root`; the CMS fragment owns only the
+  request contract.
 
 ---
 
 ## Local Development
 
-Download the repo, have php installed, setup apache or use something like XAMPP.
+Download the repo, have php installed, and use Apache/XAMPP, Caddy, or the
+built-in server with `tests/router.php`:
 
-All requests should go through `index.php` and the .htaccess for proper handling.
+```bash
+CMS_CONFIG_FILE="$PWD/tests/config.server.php" \
+  php -S 127.0.0.1:8080 tests/router.php
+```
+
+All requests go through `index.php`; `.htaccess`, `deploy/caddy/site.caddy` and
+`tests/router.php` are the three matching request contracts.
 
 Make sure there are sufficient permissions to write files in `storage`.
 

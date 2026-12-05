@@ -6,9 +6,11 @@ this file only records what is true *here*.
 ## What this is
 
 A procedural PHP CMS. No classes, no composer, no framework, no build step, no
-bundler, no CDN, no ORM. Apache routes everything through `index.php`; the
-front end renders database content through theme components and layouts, and
-`admin/` is a separate server-rendered admin area.
+bundler, no CDN, no ORM. Apache `.htaccess` and Caddy
+`deploy/caddy/site.caddy` route everything through `index.php`; the front end
+renders database content through theme components and layouts, and `admin/` is
+a separate server-rendered admin area. Caddy + PHP-FPM is the fleet target;
+Apache remains supported.
 
 Editors manage content. Design and structure live in `theme/`.
 
@@ -36,8 +38,9 @@ CMS_CONFIG_FILE="$PWD/tests/config.server.php" \
 
 There is no linter, formatter, or asset build. Do not introduce one.
 
-Target runtime is PHP 8.0+ on Apache shared hosting. Local dev currently runs
-PHP 8.5 with `pdo_sqlite` and `imagick`; `zip` is **not** installed.
+Target runtime is PHP 8.0+. Apache shared hosting is supported; the fleet runs
+Caddy + PHP-FPM. Local dev currently runs PHP 8.5 with `pdo_sqlite` and
+`imagick`; `zip` is **not** installed.
 `pdo_sqlite` and `imagick` are real requirements — image variants and LQIP
 generation depend on Imagick.
 
@@ -189,9 +192,15 @@ block before including the layout.
 * **Preview is token-based.** Merely being signed in must not change what a URL
   returns — only `?preview=<token>` with the matching `cms_preview` cookie
   relaxes visibility and disables caching.
-* **`.htaccess` is the routing contract**: `core/` and `storage/` are blocked,
-  direct files under `admin/`/`theme/` are blocked except `*/assets/`,
-  everything else goes through `index.php`. `php -S` needs `tests/router.php`.
+* **The request contract is three files**: `.htaccess`,
+  `deploy/caddy/site.caddy` and `tests/router.php`. Keep them in step. They
+  block `core/`, `storage/`, `bin/`, `deploy/`, `tests/`, `config.php`,
+  `config.example.php`, dotfiles and `.php` under `theme/assets/` or
+  `admin/assets/`; serve `theme/assets/`, `admin/assets/` and `/favicon.ico`
+  directly; and send everything else through `index.php`. Caddy returns 404 for
+  blocked paths, Apache 403; Apache allows `/.well-known/` for Certbot. The
+  app's Caddy site block owns host, TLS and `root`; the imported CMS fragment
+  owns the request contract.
 * **A new file under the web root must be world-readable (`644`).** Apache runs
   as `www-data`, which is not the developer's user, so a file created `600`
   cannot be read and a request touching it dies with a *blank 500* — no message,
