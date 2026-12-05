@@ -4034,3 +4034,319 @@ body.editor-shell .main-container {
         height: 70vh;
     }
 }
+
+/*   7.4 Editor panels, section list and canvas rail */
+
+.editor-panel-nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+    margin: 0.75rem -0.25rem 0.75rem;
+    padding: 0.25rem;
+    border-radius: var(--radius-md);
+    background: var(--surface-muted);
+}
+
+.editor-panel-nav button,
+.editor-panel-nav a {
+    flex: 0 1 auto;
+    padding: 0.35rem 0.55rem;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 0.8rem;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.editor-panel-nav button:hover,
+.editor-panel-nav a:hover {
+    color: var(--text);
+    background: var(--surface);
+}
+
+.editor-panel-nav button.is-active {
+    background: var(--surface);
+    color: var(--text);
+    font-weight: var(--font-weight-semibold);
+    box-shadow: var(--shadow-sm);
+}
+
+.editor-panel-views {
+    min-width: 0;
+}
+
+.editor-panel-view {
+    min-width: 0;
+}
+
+.editor-panel-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 0.5rem;
+}
+
+.editor-panel-heading h2 {
+    margin: 0;
+    font-size: 0.95rem;
+}
+
+.editor-section-list-help {
+    margin: 0 0 0.5rem;
+    color: var(--text-muted);
+    font-size: 0.78rem;
+}
+
+.editor-section-list-empty {
+    color: var(--text-muted);
+    font-size: 0.85rem;
+}
+
+.editor-section-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.editor-section-row {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    width: 100%;
+    padding: 0.5rem 0.6rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    font-size: 0.85rem;
+    text-align: left;
+    cursor: pointer;
+}
+
+.editor-drag-handle {
+    flex: 0 0 auto;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    letter-spacing: -0.15em;
+    cursor: grab;
+}
+
+.editor-section-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.editor-section-row.is-dragging { opacity: 0.45; }
+
+.editor-section-row.is-drop-before {
+    box-shadow: inset 0 2px 0 var(--primary);
+}
+
+.editor-section-row.is-drop-after {
+    box-shadow: inset 0 -2px 0 var(--primary);
+}
+
+.editor-section-row:hover {
+    background: var(--surface-muted);
+}
+
+.editor-section-row.is-active {
+    border-color: var(--primary);
+    background: var(--primary-soft);
+    color: var(--primary);
+    font-weight: var(--font-weight-semibold);
+}
+
+.editor-section-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    margin-bottom: 0.75rem;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 0.8rem;
+    cursor: pointer;
+}
+
+.editor-section-back:hover { color: var(--text); }
+
+/* The section panel hosts the real component container, so every card stays in
+   the form. Only the selected top-level card is shown. */
+.editor-panel-view[data-editor-panel="section"] #components-container > .component {
+    display: none;
+}
+
+.editor-panel-view[data-editor-panel="section"] #components-container > .component.is-selected {
+    display: block;
+}
+
+.editor-panel-view[data-editor-panel="section"] .component-add-zone {
+    display: none;
+}
+
+.editor-add-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.5rem;
+}
+
+.editor-add-tile {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+        "preview label"
+        "preview description";
+    column-gap: 0.6rem;
+    align-items: center;
+    width: 100%;
+    padding: 0.55rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.editor-add-tile:hover {
+    border-color: var(--primary);
+    background: var(--primary-soft);
+}
+
+.editor-add-preview {
+    grid-area: preview;
+    width: 3rem;
+    height: 2.2rem;
+    object-fit: cover;
+    border-radius: var(--radius-sm);
+    background: var(--surface-muted);
+}
+
+.editor-add-label {
+    grid-area: label;
+    font-size: 0.85rem;
+    font-weight: var(--font-weight-semibold);
+}
+
+.editor-add-description {
+    grid-area: description;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    line-height: 1.35;
+}
+
+.editor-canvas { position: relative; }
+
+.editor-section-rail {
+    position: absolute;
+    top: 50%;
+    right: 0.5rem;
+    z-index: 5;
+    display: flex;
+    max-height: 70%;
+    transform: translateY(-50%);
+    flex-direction: column;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.4rem 0.3rem;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface);
+    box-shadow: var(--shadow-sm);
+}
+
+.editor-rail-dot {
+    width: 0.55rem;
+    height: 0.55rem;
+    padding: 0;
+    border: 1px solid var(--border-strong);
+    border-radius: 50%;
+    background: var(--surface);
+    cursor: pointer;
+}
+
+.editor-rail-dot:hover { border-color: var(--primary); }
+
+.editor-rail-dot.is-active {
+    border-color: var(--primary);
+    background: var(--primary);
+}
+
+@media (max-width: 1100px) {
+    .editor-section-rail { display: none; }
+}
+
+/* Section content/design tabs and the design block inside a component card. */
+.editor-section-tabs {
+    display: inline-flex;
+    overflow: hidden;
+    margin-bottom: 0.75rem;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+}
+
+.editor-section-tabs button {
+    padding: 0.35rem 0.7rem;
+    border: 0;
+    border-right: 1px solid var(--border);
+    background: transparent;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 0.8rem;
+    cursor: pointer;
+}
+
+.editor-section-tabs button:last-child { border-right: 0; }
+
+.editor-section-tabs button.is-active {
+    background: var(--primary-soft);
+    color: var(--primary);
+    font-weight: var(--font-weight-semibold);
+}
+
+.component-design { display: none; }
+
+.component-design .design-input {
+    width: 100%;
+    padding: 0.45rem 0.55rem;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    font-size: 0.85rem;
+}
+
+.component-design .design-variant,
+.component-design .design-class,
+.component-design .design-html-id {
+    box-sizing: border-box;
+}
+
+.editor-panel-view[data-editor-panel="section"][data-section-view="design"] #components-container > .component.is-selected > details > .component-fields,
+.editor-panel-view[data-editor-panel="section"][data-section-view="design"] #components-container > .component.is-selected > details > .children-container {
+    display: none;
+}
+
+.editor-panel-view[data-editor-panel="section"][data-section-view="design"] #components-container > .component.is-selected > details > .component-design {
+    display: block;
+}
+
+.component-design .field small {
+    display: block;
+    margin-top: 0.25rem;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+}

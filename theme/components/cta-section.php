@@ -10,6 +10,14 @@ return [
 'description' => "A full-width call to action on a dark band.",
 
 /** --------------------------------------------
+ * Optional style variants
+ * -------------------------------------------- */
+'variants' => [
+    'light' => 'Light band',
+    'dark'  => 'Dark band',
+],
+
+/** --------------------------------------------
  * CMS-Editable Schema
  * -------------------------------------------- */
 'schema' => [
@@ -80,6 +88,16 @@ return [
     color: #fff;
     text-decoration: none;
     border-radius: 4px;
+}
+
+.cms-variant-dark .cta {
+    background: #111827;
+    color: #f8fafc;
+}
+
+.cms-variant-dark .cta-button {
+    background: #f8fafc;
+    color: #111827;
 }
 CSS,
 

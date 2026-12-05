@@ -359,18 +359,65 @@ function render_components(array $components, array $page, array &$collectedJs =
                 $props['children'] = $comp['children'];
             }
 
-            if ($editor && $topLevel) {
-                $definition = content_component_definition((string) $name);
-                $label      = (string) ($definition['label'] ?? $name);
+            $variant  = is_string($comp['variant'] ?? null) ? trim($comp['variant']) : '';
+            $classes  = is_string($comp['class'] ?? null) ? trim($comp['class']) : '';
+            $htmlId   = is_string($comp['html_id'] ?? null) ? trim($comp['html_id']) : '';
 
-                echo '<div class="cms-editor-section"'
-                    . ' data-component-path="' . e((string) $index) . '"'
-                    . ' data-component-label="' . e($label) . '">';
+            $definition = [];
+
+            if ($topLevel && ($editor || $variant !== '')) {
+                $definition = content_component_definition((string) $name);
+            }
+
+            $variants   = is_array($definition['variants'] ?? null) ? $definition['variants'] : [];
+            $variantKey = $variant !== '' && array_key_exists($variant, $variants) ? $variant : '';
+
+            $hasDesign = $variantKey !== '' || $classes !== '' || $htmlId !== '';
+            $wrap      = $topLevel && ($editor || $hasDesign);
+
+            if ($wrap) {
+                $label       = (string) ($definition['label'] ?? $name);
+                $wrapperTags = [];
+
+                if ($editor) {
+                    $wrapperTags[] = 'cms-editor-section';
+                }
+
+                if ($hasDesign) {
+                    $wrapperTags[] = 'cms-section';
+
+                    if ($variantKey !== '') {
+                        $wrapperTags[] = 'cms-variant-' . $variantKey;
+                    }
+
+                    foreach (preg_split('/\s+/', $classes, -1, PREG_SPLIT_NO_EMPTY) ?: [] as $token) {
+                        if (preg_match('/^[A-Za-z_][A-Za-z0-9_-]*$/', $token)) {
+                            $wrapperTags[] = $token;
+                        }
+                    }
+                }
+
+                echo '<div class="' . e(implode(' ', $wrapperTags)) . '"';
+
+                if ($htmlId !== '') {
+                    echo ' id="' . e($htmlId) . '"';
+                }
+
+                if ($variantKey !== '') {
+                    echo ' data-variant="' . e($variantKey) . '"';
+                }
+
+                if ($editor) {
+                    echo ' data-component-path="' . e((string) $index) . '"'
+                        . ' data-component-label="' . e($label) . '"';
+                }
+
+                echo '>';
             }
 
             component($name, $props, $page, $collectedJs, $collectedCss);
 
-            if ($editor && $topLevel) {
+            if ($wrap) {
                 echo '</div>';
             }
         }

@@ -300,6 +300,7 @@ if ($richTextEditor === null) {
             'description'      => $component['description'] ?? '',
             'preview'          => component_preview_url($name),
             'schema'           => $schema,
+            'variants'         => is_array($component['variants'] ?? null) ? $component['variants'] : [],
             'children'         => $component['children'] ?? 'any',
             'allowed_children' => $component['allowed_children'] ?? [],
         ];
@@ -541,8 +542,72 @@ $seoPreviewAttrs = 'data-seo-preview'
         <input type="hidden" name="id" value="<?= (int)$contentData['id'] ?>">
     <?php endif; ?>
 
-    <!-- The two columns, with the SEO field cards in the main column and the
-         previews of what they produce in the sidebar. -->
+    <!-- The editor's own navigation. Fields stay inside this one form; the
+         panels only decide what is visible. -->
+    <nav class="editor-panel-nav" aria-label="<?= e(admin_trans('editor_panel_nav')) ?>">
+        <button type="button" data-editor-panel-target="page"><?= e(admin_trans('editor_panel_page')) ?></button>
+        <button type="button" data-editor-panel-target="seo"><?= e(admin_trans('editor_panel_seo')) ?></button>
+        <?php if ($richTextEditor === null): ?>
+            <button type="button" data-editor-panel-target="sections"><?= e(admin_trans('editor_panel_sections')) ?></button>
+            <button type="button" data-editor-panel-target="add"><?= e(admin_trans('editor_panel_add')) ?></button>
+        <?php else: ?>
+            <button type="button" data-editor-panel-target="content"><?= e(admin_trans('editor_panel_content')) ?></button>
+        <?php endif; ?>
+        <?php if ($isEdit): ?>
+            <a href="<?= e(url('admin/content/versions') . '?type=' . urlencode($type) . '&id=' . (int) $contentData['id']) ?>"><?= e(admin_trans('editor_panel_versions')) ?></a>
+        <?php endif; ?>
+    </nav>
+
+    <div class="editor-panel-views">
+        <section class="editor-panel-view" data-editor-panel="page" hidden></section>
+        <section class="editor-panel-view" data-editor-panel="seo" hidden></section>
+
+        <?php if ($richTextEditor === null): ?>
+            <section class="editor-panel-view" data-editor-panel="sections" hidden>
+                <div class="editor-panel-heading">
+                    <h2><?= e(admin_trans('editor_panel_sections')) ?></h2>
+                    <button type="button" class="btn-small" data-editor-panel-target="add"><?= e(admin_trans('editor_panel_add')) ?></button>
+                </div>
+                <p class="editor-section-list-help"><?= e(admin_trans('editor_section_list_help')) ?></p>
+                <p class="editor-section-list-empty" data-editor-section-empty><?= e(admin_trans('editor_section_list_empty')) ?></p>
+                <div class="editor-section-list" data-editor-section-list></div>
+            </section>
+
+            <section class="editor-panel-view" data-editor-panel="add" hidden>
+                <div class="editor-panel-heading">
+                    <h2><?= e(admin_trans('editor_panel_add')) ?></h2>
+                </div>
+                <div class="editor-add-grid">
+                    <?php foreach ($availableComponents as $componentName => $componentInfo): ?>
+                        <button type="button" class="editor-add-tile" data-editor-add-component="<?= e($componentName) ?>">
+                            <?php if (!empty($componentInfo['preview'])): ?>
+                                <img class="editor-add-preview" src="<?= e($componentInfo['preview']) ?>" alt="">
+                            <?php endif; ?>
+                            <span class="editor-add-label"><?= e($componentInfo['label']) ?></span>
+                            <span class="editor-add-description"><?= e($componentInfo['description']) ?></span>
+                        </button>
+                    <?php endforeach; ?>
+                </div>
+            </section>
+
+            <section class="editor-panel-view" data-editor-panel="section" data-section-view="content" hidden>
+                <button type="button" class="editor-section-back" data-editor-panel-target="sections">
+                    <span aria-hidden="true">&larr;</span>
+                    <?= e(admin_trans('editor_section_back')) ?>
+                </button>
+
+                <div class="editor-section-tabs" role="group" aria-label="<?= e(admin_trans('editor_section_tabs')) ?>">
+                    <button type="button" class="is-active" data-editor-section-view="content"><?= e(admin_trans('editor_panel_content')) ?></button>
+                    <button type="button" data-editor-section-view="design"><?= e(admin_trans('editor_design_tab')) ?></button>
+                </div>
+            </section>
+        <?php else: ?>
+            <section class="editor-panel-view" data-editor-panel="content" hidden></section>
+        <?php endif; ?>
+    </div>
+
+    <!-- The server-rendered fields. editor-panels.js moves each group into its
+         panel before content-editor.js builds the component cards. -->
     <div class="editor-columns">
 
     <!-- What the editor is working on: the body card, the content type's own
@@ -555,13 +620,13 @@ $seoPreviewAttrs = 'data-seo-preview'
              no component list and nothing to add. The field is created from
              #quill-editor-template by admin/assets/content-editor.js, which
              names the input and fills in the saved HTML. -->
-        <fieldset class="card rich-text-container">
+        <fieldset class="card rich-text-container" data-editor-group="content">
             <legend><?= e($richTextLabel) ?></legend>
             <div id="rich-text-container"></div>
         </fieldset>
     <?php else: ?>
         <!-- Components -->
-        <fieldset class="card components-container">
+        <fieldset class="card components-container" data-editor-group="section">
             <legend><?= e(admin_trans('common_components')) ?></legend>
             <div id="components-container" class="">
                 <!-- Adding is a wide target under the last component, not a drag from
@@ -579,7 +644,7 @@ $seoPreviewAttrs = 'data-seo-preview'
 
     <!-- Content-type meta fields declared by the theme -->
     <?php if ($ctMetaFields): ?>
-        <fieldset class="card">
+        <fieldset class="card" data-editor-group="page" data-editor-order="30">
             <legend><?= e(admin_trans('editor_details')) ?></legend>
 
             <div class="seo-fields">
@@ -597,7 +662,7 @@ $seoPreviewAttrs = 'data-seo-preview'
     <!-- Presentation images declared by the content type -->
     <?php $ctImageFields = is_array($ctConfig['images'] ?? null) ? $ctConfig['images'] : []; ?>
     <?php if ($ctImageFields): ?>
-        <fieldset class="card">
+        <fieldset class="card" data-editor-group="page" data-editor-order="40">
             <legend><?= e(admin_trans('editor_images')) ?></legend>
 
             <div class="seo-fields">
@@ -660,7 +725,7 @@ $seoPreviewAttrs = 'data-seo-preview'
     <!-- SEO & social fields, in the cards seo_editable_field_groups() names.
          What they produce is previewed in the sidebar. -->
     <?php foreach (seo_editable_field_groups() as $seoGroup): ?>
-        <fieldset class="card">
+        <fieldset class="card" data-editor-group="seo" data-editor-order="10">
             <legend><?= e($seoGroup['label']) ?></legend>
 
             <div class="seo-fields">
@@ -709,7 +774,7 @@ $seoPreviewAttrs = 'data-seo-preview'
     <div id="sidebar-container" class="sidebar-container">
 
         <!-- Content Info -->
-        <fieldset class="card">
+        <fieldset class="card" data-editor-group="page" data-editor-order="10">
             <legend><?= e($typeLabel) ?> <?= e(admin_trans('editor_info')) ?></legend>
 
             <label>
@@ -802,7 +867,7 @@ $seoPreviewAttrs = 'data-seo-preview'
         </fieldset>
 
         <!-- Layout -->
-        <fieldset class="card">
+        <fieldset class="card" data-editor-group="page" data-editor-order="20">
             <legend><?= e(admin_trans('editor_layout_theme')) ?></legend>
 
             <label>
@@ -841,7 +906,7 @@ $seoPreviewAttrs = 'data-seo-preview'
 
         <?php if ($publishChecklist): ?>
             <!-- Pre-publish checklist -->
-            <fieldset class="card">
+            <fieldset class="card" data-editor-group="page" data-editor-order="50">
                 <legend><?= e(admin_trans('checklist_title')) ?></legend>
                 <ul class="checklist">
                     <?php foreach ($publishChecklist as $item): ?>
@@ -864,7 +929,7 @@ $seoPreviewAttrs = 'data-seo-preview'
         <?php endif; ?>
 
         <!-- What the SEO fields produce, beside the editor rather than in it. -->
-        <fieldset class="card">
+        <fieldset class="card" data-editor-group="seo" data-editor-order="20">
             <legend><?= e(admin_trans('editor_seo_preview_search_card')) ?></legend>
 
             <div class="seo-preview" <?= $seoPreviewAttrs ?>>
@@ -876,7 +941,7 @@ $seoPreviewAttrs = 'data-seo-preview'
             </div>
         </fieldset>
 
-        <fieldset class="card">
+        <fieldset class="card" data-editor-group="seo" data-editor-order="30">
             <legend><?= e(admin_trans('editor_seo_preview_social_card')) ?></legend>
 
             <div class="seo-preview" <?= $seoPreviewAttrs ?>>
@@ -935,9 +1000,9 @@ window.csrfToken = <?= json_encode(csrf_token()) ?>;
 </script>
 
 <?php include CMS_PATH . '/admin/partials/image-picker.php'; ?>
-<?php if ($richTextEditor === null) include CMS_PATH . '/admin/partials/component-picker.php'; ?>
 <?php include CMS_PATH . '/admin/partials/icon-picker.php'; ?>
 <?php include CMS_PATH . '/admin/partials/content-editor-templates.php'; ?>
+<script type="module" src="<?= admin_asset('admin/assets/editor-panels.js') ?>"></script>
 <script type="module" src="<?= admin_asset('admin/assets/content-editor.js') ?>"></script>
 <script type="module" src="<?= admin_asset('admin/assets/editor-canvas.js') ?>"></script>
 

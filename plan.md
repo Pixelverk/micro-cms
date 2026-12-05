@@ -1175,7 +1175,7 @@ the sitemap, and old `/admin/category` redirecting to the new page.
 
 # Track G — visual page editor
 
-**Status:** G1 and G2 shipped; G3 next. Decisions confirmed at the end of the track.
+**Status:** G1–G5 shipped; G6 next. Decisions confirmed at the end of the track.
 
 ### Progress
 
@@ -1194,6 +1194,28 @@ the sitemap, and old `/admin/category` redirecting to the new page.
   restores scroll, and provides Desktop/Tablet/Mobile widths plus Auto/50–150 %
   scaling. The existing field source (component cards or the one rich-text
   field) remains in the sidebar for G3.
+* **G3 shipped** — contextual sidebar panels (Page, SEO, Sections, Add section,
+  Versions; Content for rich text) driven by `admin/assets/editor-panels.js`.
+  The section panel hosts the real component container and shows only the
+  selected card, so form order, Quill and nested children survive. The canvas
+  gains section click-to-select, a hover/selected toolbar, and a section rail.
+  The component library moved into the Add section panel; the old dialog is
+  gone. `window.cmsEditor` exposes select/move/duplicate/remove/add/renumber,
+  and selecting a disappearing card falls back to the first remaining one.
+* **G4 shipped** — drag ordering from the **Sektioner** list and the canvas
+  toolbar handle. Both use native HTML5 drag-and-drop, a drop line, and edge
+  auto-scroll in the iframe; `cmsEditor.moveTo()` moves the real card and
+  renumbers. New sections insert after the selected one instead of always at
+  the end. Up/down toolbar buttons remain the keyboard path, and duplicate and
+  remove stay on the existing confirm flow.
+* **G5 shipped** — the section **Design** tab (Content / Design) and optional
+  component `variants`. Top-level nodes carry `variant`, `class` and `html_id`;
+  the builder validates declared variants, class tokens, unique safe ids, and
+  renders a public `cms-section` wrapper only when a design value is set. The
+  CTA component ships light/dark variants as the worked example. Duplicates
+  keep the variant and classes but clear the id; an undeclared stored variant
+  renders as the theme default and clears on the next save. Documented in
+  `THEME_DEVELOPERS.md`.
 
 ### Why
 
@@ -1393,9 +1415,9 @@ a theme styles them. This is the only content-model change in the track.
 | --- | --- | --- |
 | **G1** | Editor render mode, top-level component wrappers, shared content builder, preview endpoint. No visible change. **Shipped.** | M |
 | **G2** | Dedicated editor shell, live canvas, device/zoom, save/preview refresh, for assembled **and** rich-text types. Cards/fields stay in the sidebar for now. **Shipped.** | L |
-| **G3** | Canvas selection, section overlay/toolbar, contextual sidebar panels, section list, add-section panel, rich-text **Innehåll** panel. | L |
-| **G4** | Assembled-page drag ordering, insert/duplicate/delete sync, keyboard ordering. | M |
-| **G5** | Design tab (assembled pages): variants declaration, `variant`/`class`/`html_id`, public wrapper. | M |
+| **G3** | Canvas selection, section overlay/toolbar, contextual sidebar panels, section list, add-section panel, rich-text **Innehåll** panel. **Shipped.** | L |
+| **G4** | Assembled-page drag ordering, insert/duplicate/delete sync, keyboard ordering. **Shipped.** | M |
+| **G5** | Design tab (assembled pages): variants declaration, `variant`/`class`/`html_id`, public wrapper. **Shipped.** | M |
 | **G6** | Responsive/keyboard/dark polish, docs, dead-code cleanup, final verification. | M |
 
 ### G1 — Editor render mode and preview endpoint
@@ -1570,13 +1592,14 @@ a theme styles them. This is the only content-model change in the track.
   unique across the page; a missing value stays empty.
 * Carry those three through `initialComponents`, `createComponent`,
   `extractComponentData`, `renumberComponents` and `content_editor_set_component()`.
-  Duplicate must copy them. Keep them out of `props` so component schemas are
-  unchanged; scope `extractComponentData()` to `.component-fields` so the
-  node-level hidden inputs are not copied as props.
+  Duplicate copies the variant and classes and clears the id (ids must stay
+  unique). Keep them out of `props` so component schemas are unchanged; scope
+  `extractComponentData()` to `.component-fields` so the node-level hidden
+  inputs are not copied as props.
 * Add the Design tab (variant select, CSS classes, HTML id), with the same
   counters/hints as other fields. It follows the existing edit permission; no
-  new capability. The fields are normal form fields, so reorder and duplicate
-  keep them.
+  new capability. The fields are normal form fields, so reorder keeps them and
+  duplicate keeps the variant/classes (not the id).
 * Render the public wrapper only when a design value is set:
   `cms-variant-<key>`, the custom classes and the id, all escaped.
 * Add one or two variants to the shipped theme and the CSS that demonstrates
@@ -1584,9 +1607,9 @@ a theme styles them. This is the only content-model change in the track.
 
 **Verify**
 
-* `tests/content` and `tests/editor` cover validation, escaping, permission and
-  public rendering; `tests/design` covers keys/classes. Duplicate and save tests
-  assert the three design fields survive.
+* `tests/content` and `tests/editor` cover validation, escaping and public
+  rendering; `tests/design` covers keys/classes. Duplicate keeps variant/classes
+  and clears the id; save tests assert the stored values.
 * Invalid variant/class/id is rejected with a validation message; an author can
   set design values on their own draft, and the same validation applies.
 * Public pages show the wrapper/variant only when set; existing pages are

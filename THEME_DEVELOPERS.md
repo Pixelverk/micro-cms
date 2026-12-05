@@ -221,6 +221,11 @@ return [
         'span'  => ['type' => 'text', 'label' => 'Side by side', 'span' => 'half'],
     ],
 
+    'variants' => [
+        'light' => 'Light band',
+        'dark'  => 'Dark band',
+    ],
+
     'children'         => 'none',   // 'none' | 'any' | 'some'
     'allowed_children' => [],       // only when children === 'some'
 
@@ -264,6 +269,25 @@ A field may take `label`, `help`, `default`, `required`, `max`, and:
 
 Render with `theme_icon($props['icon'] ?? '')` for an icon field: it inlines the
 SVG and returns nothing for a name the theme does not ship.
+
+### Section variants and design values
+
+A component may declare optional `variants` as `key => label`. The editor's
+**Design** tab then offers those values on every top-level section, together
+with free-text CSS classes and an HTML id. The values are stored on the
+component node, not in its schema props, and are validated on save.
+
+At render time a designed top-level section is wrapped once:
+
+```html
+<div class="cms-section cms-variant-dark my-class" id="my-id" data-variant="dark">
+    ...the component's own markup...
+</div>
+```
+
+Style variants through that wrapper, for example
+`.cms-variant-dark .cta { background: #111827; }`. Without any design value the
+public page has no wrapper, and nested components never get one.
 
 ### Previews
 

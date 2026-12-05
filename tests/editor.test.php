@@ -91,4 +91,98 @@ t('the builder reports errors without throwing or writing', function () {
     assert_true(is_array($payload['content']['body']), 'a best-effort body is still returned');
 });
 
+
+t('design values validate and stay on top-level components', function () {
+    $payload = content_editor_payload('page', [
+        'title'  => 'Design validation',
+        'slug'   => 'design-validation',
+        'status' => 'draft',
+        'components' => [
+            '0' => [
+                'type'     => 'cta-section',
+                'variant'  => 'dark',
+                'class'    => 'band band-feature',
+                'html_id'  => 'band',
+                'props'    => ['title' => 'CTA', 'text' => 'Text', 'url' => '#', 'linktext' => 'Go'],
+                'children' => [
+                    '0' => [
+                        'type'    => 'cta-section',
+                        'variant' => 'light',
+                        'props'   => ['title' => 'Child', 'text' => 'Text', 'url' => '#', 'linktext' => 'Go'],
+                    ],
+                ],
+            ],
+        ],
+    ]);
+
+    assert_eq([], $payload['errors'], 'valid design values pass');
+
+    $node = $payload['content']['body'][0];
+    assert_eq('dark', $node['variant']);
+    assert_eq('band band-feature', $node['class']);
+    assert_eq('band', $node['html_id']);
+    assert_false(isset($node['children'][0]['variant']), 'nested design values are not stored');
+});
+
+t('invalid design values are rejected', function () {
+    $base = [
+        'title'  => 'Design errors',
+        'slug'   => 'design-errors',
+        'status' => 'draft',
+        'components' => [
+            '0' => [
+                'type'    => 'cta-section',
+                'variant' => 'missing',
+                'class'   => 'bad"class',
+                'html_id' => 'duplicate-id',
+                'props'   => ['title' => 'CTA'],
+            ],
+            '1' => [
+                'type'    => 'cta-section',
+                'html_id' => 'duplicate-id',
+                'props'   => ['title' => 'CTA two'],
+            ],
+            '2' => [
+                'type'    => 'cta-section',
+                'html_id' => '1bad',
+                'props'   => ['title' => 'CTA three'],
+            ],
+        ],
+    ];
+
+    $payload = content_editor_payload('page', $base);
+
+    assert_true(isset($payload['errors']['design_variant']));
+    assert_true(isset($payload['errors']['design_class']));
+    assert_true(isset($payload['errors']['design_id']));
+    assert_true(isset($payload['errors']['design_id_duplicate']));
+});
+
+t('the public wrapper appears only when design values are set', function () {
+    $page = load_content_by_slug('about');
+    assert_true(is_array($page));
+
+    $plain = render_page($page)['body'];
+    assert_not_contains('cms-section', $plain);
+
+    $page['components'][0] = [
+        'type'     => 'cta-section',
+        'variant'  => 'dark',
+        'class'    => 'band-feature',
+        'html_id'  => 'about-band',
+        'props'    => ['title' => 'CTA', 'text' => 'Text', 'url' => '#', 'linktext' => 'Go'],
+        'children' => [],
+    ];
+
+    $designed = render_page($page)['body'];
+
+    assert_contains('class="cms-section cms-variant-dark band-feature"', $designed);
+    assert_contains('id="about-band"', $designed);
+    assert_contains('data-variant="dark"', $designed);
+    assert_eq(1, substr_count($designed, 'class="cms-section'), 'only the designed section is wrapped');
+
+    $editor = render_page($page + ['editor' => true])['body'];
+    assert_contains('class="cms-editor-section cms-section cms-variant-dark band-feature"', $editor);
+});
+
 exit(test_summary());

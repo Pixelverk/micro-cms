@@ -304,6 +304,8 @@ function content_editor_payload(string $contentType, array $post, ?array $existi
     // the stored body cannot drift apart.
     $contentData['body'] = content_rich_text_body($ctConfig, $contentData['body']);
 
+    $errors = array_merge($errors, content_editor_design_errors($contentData['body']));
+
     return [
         'type'       => $contentType,
         'config'     => $ctConfig,
@@ -351,11 +353,22 @@ function content_editor_set_component(array &$tree, array $parts, array $compone
     }
 
     if (count($parts) === 0) {
-        $tree[$index] = [
+        $node = [
             'type'     => (string) ($component['type'] ?? ''),
             'props'    => is_array($component['props'] ?? null) ? $component['props'] : [],
             'children' => [],
         ];
+
+        // Section design values live on top-level nodes only.
+        foreach (['variant', 'class', 'html_id'] as $key) {
+            $value = is_string($component[$key] ?? null) ? trim($component[$key]) : '';
+
+            if ($value !== '') {
+                $node[$key] = $value;
+            }
+        }
+
+        $tree[$index] = $node;
 
         return;
     }
@@ -381,6 +394,60 @@ function content_editor_reindex_components(array $tree): array
     }
 
     return $result;
+}
+
+/**
+ * Validate the optional design values on top-level component nodes.
+ *
+ * @param array<int, array<string, mixed>> $body
+ * @return array<string, string>
+ */
+function content_editor_design_errors(array $body): array
+{
+    $errors    = [];
+    $usedIds   = [];
+
+    foreach ($body as $component) {
+        if (!is_array($component)) {
+            continue;
+        }
+
+        $type       = (string) ($component['type'] ?? '');
+        $definition = content_component_definition($type);
+        $variants   = is_array($definition['variants'] ?? null) ? $definition['variants'] : [];
+        $variant    = is_string($component['variant'] ?? null) ? trim($component['variant']) : '';
+        $classes    = is_string($component['class'] ?? null) ? trim($component['class']) : '';
+        $htmlId     = is_string($component['html_id'] ?? null) ? trim($component['html_id']) : '';
+
+        if ($variant !== '' && !array_key_exists($variant, $variants)) {
+            $errors['design_variant'] = admin_trans('content_error_design_variant');
+        }
+
+        $tokens = preg_split('/\s+/', $classes, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+
+        if (strlen($classes) > 120 || count($tokens) > 8) {
+            $errors['design_class'] = admin_trans('content_error_design_class');
+        }
+
+        foreach ($tokens as $token) {
+            if (!preg_match('/^[A-Za-z_][A-Za-z0-9_-]*$/', $token)) {
+                $errors['design_class'] = admin_trans('content_error_design_class');
+                break;
+            }
+        }
+
+        if ($htmlId !== '') {
+            if (!preg_match('/^[A-Za-z][A-Za-z0-9_-]{0,63}$/', $htmlId)) {
+                $errors['design_id'] = admin_trans('content_error_design_id');
+            } elseif (isset($usedIds[$htmlId])) {
+                $errors['design_id_duplicate'] = admin_trans('content_error_design_id_duplicate');
+            } else {
+                $usedIds[$htmlId] = true;
+            }
+        }
+    }
+
+    return $errors;
 }
 
 /**

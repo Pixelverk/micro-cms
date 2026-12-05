@@ -73,6 +73,34 @@ function createComponent(type, data = {}) {
     const fieldSchema = schema.schema || {};
     const props = data.props || {};
 
+    // Section design values. They live on the node, not in props.
+    const design = {
+        variant: typeof data.variant === 'string' ? data.variant : '',
+        class: typeof data['class'] === 'string' ? data['class'] : '',
+        html_id: typeof data.html_id === 'string' ? data.html_id : '',
+    };
+    const variants = schema.variants || {};
+    const variantSelect = node.querySelector('.design-variant');
+    const knownVariant = Object.prototype.hasOwnProperty.call(variants, design.variant);
+    const defaultVariant = document.createElement('option');
+
+    defaultVariant.value = '';
+    defaultVariant.textContent = design.variant !== '' && !knownVariant
+        ? t('editor_design_variant_unavailable', 'Theme default (saved variant unavailable)')
+        : t('editor_design_variant_default', 'Theme default');
+    variantSelect.appendChild(defaultVariant);
+
+    Object.entries(variants).forEach(([key, label]) => {
+        const option = document.createElement('option');
+        option.value = key;
+        option.textContent = label;
+        variantSelect.appendChild(option);
+    });
+
+    variantSelect.value = knownVariant ? design.variant : '';
+    node.querySelector('.design-class').value = design.class;
+    node.querySelector('.design-html-id').value = design.html_id;
+
     // 
     for (const [name, field] of Object.entries(fieldSchema)) {
         const value = props[name] ?? field.default ?? '';
@@ -390,7 +418,7 @@ function extractComponentData(compEl) {
     const props = {};
     const children = [];
 
-    compEl.querySelectorAll('input[name], textarea[name]').forEach(input => {
+    compEl.querySelectorAll('.component-fields input[name], .component-fields textarea[name]').forEach(input => {
         const nameMatch = input.name.match(/\[([^\]]+)\]$/);
         if (!nameMatch) return;
         const propName = nameMatch[1];
@@ -406,12 +434,24 @@ function extractComponentData(compEl) {
         });
     }
 
-    return { type, props, children };
+    return {
+        type,
+        variant: compEl.querySelector('.design-variant')?.value || '',
+        class: compEl.querySelector('.design-class')?.value || '',
+        html_id: compEl.querySelector('.design-html-id')?.value || '',
+        props,
+        children,
+    };
 }
 
 function duplicateComponent(compEl) {
     const data = extractComponentData(compEl);
     const clone = createComponent(data.type, data);
+
+    // A copied section may keep its variant and classes, but an HTML id must
+    // stay unique on the page.
+    clone.querySelector('.design-html-id').value = '';
+
     compEl.after(clone);
     renumberComponents();
 }
@@ -448,6 +488,11 @@ function renumberContainer(parent, prefix) {
             if (!nameMatch) return;
             const propName = nameMatch[1];
             input.name = `components[${path}][props][${propName}]`;
+        });
+
+        // section design values
+        comp.querySelectorAll('.component-design [data-design-key]').forEach(input => {
+            input.name = `components[${path}][${input.dataset.designKey}]`;
         });
 
         // recursive children
@@ -979,4 +1024,177 @@ if (seoPreview) {
         .forEach(button => button.addEventListener('click', () => setTimeout(syncSeoPreview, 0)));
 
     syncSeoPreview();
+}
+
+// ----------------------------
+// Canvas API
+// ----------------------------
+// The canvas and the section list are separate modules. They get a narrow API
+// rather than reaching into this module's top-level functions.
+let selectedSectionPath = null;
+
+function sectionCard(path) {
+    if (!container) return null;
+
+    return Array.from(container.querySelectorAll(':scope > .component'))
+        .find(card => card.dataset.path === path) || null;
+}
+
+function selectSection(path) {
+    const card = sectionCard(path);
+
+    if (!card) return;
+
+    selectedSectionPath = path;
+
+    container.querySelectorAll(':scope > .component').forEach(candidate => {
+        candidate.classList.toggle('is-selected', candidate === card);
+    });
+
+    window.cmsEditorPanels?.show('section');
+    window.cmsEditorPanels?.setSectionView?.('content');
+    card.querySelector('details')?.setAttribute('open', '');
+    document.querySelector('.editor-panel')?.scrollTo({ top: 0 });
+    document.dispatchEvent(new CustomEvent('cms-editor:selected', { detail: { path } }));
+}
+
+function announceChange() {
+    document.dispatchEvent(new CustomEvent('cms-editor:changed'));
+}
+
+// A card can disappear while it is selected (canvas remove, delete button).
+// Keep the section panel pointing at a card that still exists.
+function reconcileSelection() {
+    if (!container || !selectedSectionPath) return;
+
+    if (container.querySelector(':scope > .component.is-selected')) return;
+
+    const first = container.querySelector(':scope > .component');
+
+    if (first) {
+        selectSection(first.dataset.path);
+        return;
+    }
+
+    selectedSectionPath = null;
+    window.cmsEditorPanels?.show('sections');
+}
+
+window.cmsEditor = {
+    mode: container ? 'components' : 'rich-text',
+
+    selected: () => selectedSectionPath,
+
+    select: selectSection,
+
+    move(path, delta) {
+        const card = sectionCard(path);
+        if (!card) return;
+
+        const siblings = Array.from(container.querySelectorAll(':scope > .component'));
+        const index = siblings.indexOf(card);
+        const target = siblings[index + delta];
+
+        if (!target) return;
+
+        if (delta < 0) {
+            target.before(card);
+        } else {
+            target.after(card);
+        }
+
+        renumberComponents();
+        selectSection(card.dataset.path);
+        announceChange();
+    },
+
+    // Insert before the card currently at `insertBefore` (or at the end when
+    // that index is past the list). The index is measured in the list as it is
+    // before the card moves, which is what both drop targets calculate.
+    moveTo(path, insertBefore) {
+        const card = sectionCard(path);
+        if (!card) return;
+
+        const cards = Array.from(container.querySelectorAll(':scope > .component'));
+        let target = Number(insertBefore);
+
+        if (!Number.isInteger(target) || target < 0) target = cards.length;
+        if (target > cards.length) target = cards.length;
+
+        const reference = cards[target] || null;
+
+        if (reference === card) return;
+
+        if (reference) {
+            reference.before(card);
+        } else {
+            const addZone = container.querySelector('.component-add-zone');
+
+            if (addZone) {
+                container.insertBefore(card, addZone);
+            } else {
+                container.appendChild(card);
+            }
+        }
+
+        renumberComponents();
+        selectSection(card.dataset.path);
+        announceChange();
+    },
+
+    duplicate(path) {
+        const card = sectionCard(path);
+        if (!card) return;
+
+        duplicateComponent(card);
+
+        const copy = card.nextElementSibling;
+
+        if (copy?.classList.contains('component')) {
+            selectSection(copy.dataset.path);
+        }
+
+        announceChange();
+    },
+
+    remove(path) {
+        const card = sectionCard(path);
+        if (!card) return;
+
+        // Reuses the component card's own confirmation flow.
+        card.querySelector('.remove-btn')?.click();
+    },
+
+    add(type, afterPath = selectedSectionPath) {
+        const node = createComponent(type);
+
+        if (!node || node.nodeType !== 1) return;
+
+        const reference = afterPath ? sectionCard(afterPath) : null;
+
+        if (reference) {
+            reference.after(node);
+        } else {
+            appendComponent(node);
+        }
+
+        renumberComponents();
+        bootstrapQuillEditors(node);
+        selectSection(node.dataset.path);
+        announceChange();
+    },
+
+    renumber() {
+        renumberComponents();
+        announceChange();
+    },
+
+    refresh: announceChange,
+};
+
+if (container) {
+    new MutationObserver(() => {
+        reconcileSelection();
+        announceChange();
+    }).observe(container, { childList: true });
 }

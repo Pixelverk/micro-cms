@@ -8,6 +8,28 @@
 
             <div class="component-fields"></div>
 
+            <!-- Section design controls. The Design tab shows this block for
+                 the selected top-level card; nested cards ignore it on save. -->
+            <div class="component-design">
+                <label class="field">
+                    <span class="field-label"><?= e(admin_trans('editor_design_variant')) ?></span>
+                    <select class="design-input design-variant" name="components[][variant]" data-design-key="variant"></select>
+                    <small><?= e(admin_trans('editor_design_variant_help')) ?></small>
+                </label>
+
+                <label class="field">
+                    <span class="field-label"><?= e(admin_trans('editor_design_class')) ?></span>
+                    <input class="design-input design-class" type="text" name="components[][class]" data-design-key="class" maxlength="120">
+                    <small><?= e(admin_trans('editor_design_class_help')) ?></small>
+                </label>
+
+                <label class="field">
+                    <span class="field-label"><?= e(admin_trans('editor_design_id')) ?></span>
+                    <input class="design-input design-html-id" type="text" name="components[][html_id]" data-design-key="html_id" maxlength="64">
+                    <small><?= e(admin_trans('editor_design_id_help')) ?></small>
+                </label>
+            </div>
+
             <div class="children-container flex gap-lg"></div>
 
             <div class="component-actions">
