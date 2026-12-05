@@ -1704,10 +1704,7 @@ screenshot work.
 
 # Track H — Caddy + PHP-FPM fleet deployment
 
-**Status:** H0–H2 shipped. H3 code/docs are in; the Caddy + PHP-FPM runtime
-matrix (`caddy validate`, live curl checks) remains a release check because
-Caddy/FPM are not installed here. H4–H5 pending. All six decisions are
-confirmed.
+**Status:** H0–H3 shipped. H4–H5 pending. All six decisions are confirmed.
 
 ## Why
 
