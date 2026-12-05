@@ -14,23 +14,35 @@ Open `/admin/`. An administrator creates your account under **Users** and tells
 you the username and password; change the password from your account menu the
 first time.
 
+A hosted site is provisioned with two accounts: the **client** account (editor,
+for the site owner) and the **staff** account (administrator, for the operator).
+The install reports their generated passwords once; change them when the site
+is handed over. A local `--demo` install or the local web installer instead
+ships the three demo users `admin`/`admin`, `editor`/`editor` and
+`author`/`author`; never keep those on a public site.
+
+If the site offers SSO, use the provider's sign-in link. It signs you into your
+**existing** CMS account, and your CMS role stays what it is — the provider
+cannot make an author an administrator. Your CMS password still works as the
+fallback if the provider is unavailable or the link has expired. An SSO failure
+never creates a session; use the normal login or ask the operator.
+
 * Forgot your password? **Forgot password** emails a one-time reset link. The
   link expires, works once, and a limited number of requests per address is
   allowed.
 * Repeated failed logins lock the account for a short while, so guessing is
   slow.
-* A fresh install ships one demo account per role — `admin`/`admin`,
-  `editor`/`editor`, `author`/`author`. Change those passwords on a real site.
 
 ### Roles at a glance
 
 | Role | Can do |
 | --- | --- |
-| **Administrator** | Everything: content, media, taxonomies, menus, forms, users, settings, activity. |
-| **Editor** | All content including publishing and deletion, plus media, taxonomies, menus and the forms inbox. |
+| **Administrator** | Everything: content, media, taxonomies, menus, forms, users, settings, activity. The fleet's `staff` account. |
+| **Editor** | All content including publishing and deletion, plus media, taxonomies, menus and the forms inbox. The fleet's `client` account. |
 | **Author** | Their own content: write, save drafts and preview. Cannot publish, delete, or manage media. |
 
-The last remaining administrator cannot be demoted or deleted.
+The last remaining administrator cannot be demoted or deleted. An SSO login
+does not change any of this: the CMS account's stored role is used unchanged.
 
 ---
 

@@ -29,6 +29,10 @@ These are not up for renegotiation inside a phase:
 * Install is hosted on cheap shared hosting and delivered by `git pull`, or
   provisioned by an external control-plane app from a prepared release. Both
   paths run `php tests/run.php`.
+* The fleet path adds a headless installer with three profiles, a prepared
+  release/upgrade, `site_url` cutover and optional POST SSO. It does not add a
+  CMS API, multi-site, theme switching, a client role or write access to the
+  app's database.
 
 ## Tracks
 
@@ -50,7 +54,7 @@ These are not up for renegotiation inside a phase:
 * **H — Caddy + PHP-FPM fleet deployment** (headless install, theme-demo profile
   with an explicit empty option, prepared release, Caddy request contract,
   `site_url` cutover and SSO for one install per client site). Phases H0–H5, in
-  the track at the end of this file. Planned; decisions confirmed.
+  the track at the end of this file. Shipped; decisions confirmed.
 
 ## Rules every phase follows
 
@@ -92,9 +96,9 @@ whole-site backup download.
 meta fields — a content type can declare its own meta keys under `'fields'`;
 and component field widths — a component schema field can declare
 `'span' => 'full' | 'half' | 'third'`.
-See both below. What is left is **Track G** and **Track H**, planned at the end
-of this file, and the Backlog, which is unscheduled: confirm an item before
-starting it.
+See both below. **Track H is shipped.** What is left is **Track G**, planned at
+the end of this file, and the Backlog, which is unscheduled: confirm an item
+before starting it.
 
 ---
 
@@ -1704,7 +1708,7 @@ screenshot work.
 
 # Track H — Caddy + PHP-FPM fleet deployment
 
-**Status:** H0–H4 shipped. H5 pending. All six decisions are confirmed.
+**Status:** H0–H5 shipped. All six decisions are confirmed.
 
 ## Why
 

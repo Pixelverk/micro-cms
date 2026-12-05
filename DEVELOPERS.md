@@ -71,7 +71,7 @@ core/
   components/             fallback components (404, quill-editor, sample)
   modules/
     platform/             foundation: bootstrap, http, db, settings, cache, auth,
-                          access (capabilities), i18n, preview, migrate,
+                          sso, access (capabilities), i18n, preview, migrate,
                           validate, throttle, csrf, activity, analytics,
                           pagination, maintenance, theme, taxonomies
                           (declarations), datetime, zip, perf
@@ -154,14 +154,16 @@ which mirrors both production contracts.
 
 ### `index.php`
 
-1. Defines `CMS_PATH`, `CORE_PATH`; loads `config.php` (override with the
-   `CMS_CONFIG_FILE` env var); defines `STORAGE_PATH`; loads the platform
-   bootstrap and sends security headers.
-2. **Installer.** `database_is_ready()` checks that the DB file exists and has
-   the core tables/columns. If `setup_completed` is false or the DB is
-   unusable, `core/bootstrap/setup.php` runs and creates the schema + demo
-   content. A zero-byte/partial DB file is deleted first (the installer refuses
-   to overwrite an existing file).
+1. Defines `CMS_PATH`, `CORE_PATH`; loads config through `config_file_path()`
+   (`CMS_CONFIG_FILE` must be absolute when set); defines `STORAGE_PATH`; loads
+   the platform bootstrap and sends security headers.
+2. **Installer / readiness.** `database_file_state()` classifies the DB as
+   `missing`, `empty`, `partial`, `stale` or `ready`. In production an
+   incomplete install is a 503 and nothing is deleted. Locally the web installer
+   (`setup_web_run()`) replaces only `missing`/`empty`/`partial` (including
+   `-wal`/`-shm`) and installs the demo; a database with core tables is `stale`
+   and goes through `migrate_before_read()` instead. The fleet never uses the
+   web installer: `bin/install.php` provisions a fresh site.
 3. **Cache firebreak.** An anonymous `GET` with no session cookie, no
    `?preview`, not `/admin` or `/media`, not search, page ≤ 1, and no publish
    check due is served straight from `storage/cache/<path>.html` if it is
@@ -172,6 +174,9 @@ which mirrors both production contracts.
 5. **`/admin`** → `core/bootstrap/admin.php`: `session_boot()`,
    `session_timeout_check()`, `migrate_run()`, `session_validate_identity()`,
    CSRF assertion on every POST except login, then `route_admin_request()`.
+   `/admin/sso` is the exception to the session and CSRF steps: it runs
+   `migrate_run()` and the handler, which starts the session only after a valid
+   token succeeds.
 6. **Front end** → `core/bootstrap/front.php`: `bootstrap_core()`, start the
    session only if the request carries a session cookie, `migrate_before_read()`,
    ingest buffered analytics, maintenance-mode check, `check_cache()`, else
@@ -185,6 +190,104 @@ Loaded once per request (guarded by `$GLOBALS['cms_boot_loaded']`). It requires
 every module file in dependency order. Tests call it too, so the two never
 drift. `perf.php` is the one file loaded on demand (only when
 `perf_logging` is on).
+
+### Installer, profiles and permissions
+
+`core/bootstrap/setup.php` is both the schema source for fresh installs and the
+implementation behind the web and CLI entry points. The shared functions are
+`setup_schema()`, `setup_settings()`, `setup_users()`, `setup_import_demo()`,
+`setup_mark_completed()`, `setup_install()` and `setup_web_run()`.
+
+* `setup_install()` takes a profile:
+  * `fleet` — the active theme's demo, then the CLI environment settings last
+    (site title/URL/language/timezone/contact/admin language, so they override
+    the demo title); two accounts: `client` (editor) and `staff` (admin).
+  * `empty` — the baseline from the theme manifest, no demo and no homepage;
+    the two accounts.
+  * `demo` — the theme demo and the three local demo users.
+* The theme demo is imported as a content package with no sitemap (a fresh
+  install has no canonical origin yet). A theme with no demo is a warning and
+  installs empty; a broken demo fails the install (exit 6) and removes the
+  database, so there is no half-install.
+* Accounts get random passwords (returned only in the CLI JSON), distinct
+  usernames/emails, and `last_login = NULL` for the fleet profile. The demo
+  profile uses the username as the password and marks them
+  `last_login = now`.
+* `setup_mark_completed()` uses the loaded config path, rewrites only the
+  `setup_completed` value, invalidates OPcache and verifies the value by
+  `require`-ing the file again. It uses `CMS_SETUP_READONLY` for the test seed.
+* The installer creates `storage/`'s directories `0775` under `umask 0002`,
+  marks `data.sqlite` and its WAL/SHM files `0664`, and keeps `config.php`
+  `0640`. PHP-FPM needs `UMask=0002` plus setgid site directories for files it
+  creates later; Health reports the modes and journal mode.
+* On a failure after the database exists, `setup_install()` closes the PDO
+  handle, removes `data.sqlite`, `-wal` and `-shm`, and rethrows. Exit codes:
+  2 usage/validation, 3 existing database, 4 config/permissions, 5
+  database/schema, 6 theme demo.
+* `bin/install.php` requires an absolute `CMS_CONFIG_FILE`, reads the existing
+  writable config, generates the passwords, calls `setup_install()`, and prints
+  one JSON object. The app owns the config/secrets and the reload; the CMS only
+  flips `setup_completed`.
+
+### Release, upgrade and cutover
+
+`deploy/build-release.sh` takes an empty/new `CMS_TEMPLATE_DIR` and copies the
+explicit manifest: `index.php`, `admin/`, `core/`, `theme/`, `bin/`,
+`config.example.php`, `VERSION`, `.htaccess` and `deploy/caddy/`. It never
+copies `tests/`, `storage/`, `config.php`, docs, references or `.git`, and
+fails if a required path is missing. `CMS_RELEASE_VERSION` may stamp the staged
+`VERSION`.
+
+`bin/upgrade.sh` rsyncs the prepared release into the site with `--delete`,
+preserving `config.php`, `storage/` and `theme/`, prints the old/new VERSION and
+does not reload Caddy/PHP-FPM. The app reloads them and updates `cms_url`.
+
+The canonical origin is `site_url`; `config.url` remains the path prefix for a
+subfolder install. `bin/set-site-url.php` validates the origin, saves the
+setting, clears the HTML cache and regenerates the sitemap; it never rewrites
+`config.php`. Settings performs the same validation and sitemap refresh. The
+app must update its own `cms_url` at the same time and set both before the
+public host is exposed.
+
+### SSO handoff
+
+A trusted provider POSTs a signed token to `/admin/sso`; the CMS does not call
+the provider.
+
+Token format, all base64url without padding:
+
+```text
+base64url(payload JSON) . "." . base64url(HMAC-SHA256(payload JSON, security.sso_secret))
+```
+
+The HMAC is over the exact JSON bytes. The payload must contain:
+
+| Claim | Rule |
+| --- | --- |
+| `sub` | The exact CMS username; 1–190 chars. No email/name matching. |
+| `exp` | Unix seconds; must be after now and at most 300 seconds ahead. |
+| `nonce` | 8–200 chars; single use. |
+
+`iat` is optional; unknown extra claims are ignored. The token is at most 4096
+characters. The provider should use a 60-second `exp`; the handoff is single-use
+and the account's stored role is authoritative (a token cannot promote an
+author).
+
+`POST /admin/sso` with `Content-Type: application/x-www-form-urlencoded` and a
+field named `token` is CSRF-exempt because the HMAC is the authenticator. The
+handler verifies the token, checks the failure-only rate limit (10 failures per
+10 minutes per IP), looks up `sub`, consumes the nonce (SHA-256 hash in
+`sso_nonces`) and calls `login_user($user, 'sso')` only on success. A GET or a
+disabled secret returns 404. Failure creates **no** session and returns a
+generic 400/403 page with `Cache-Control: no-store`, `Referrer-Policy:
+no-referrer` and `X-Robots-Tag: noindex`; success returns the same headers and
+redirects to the dashboard. HTTPS is required except on localhost. An empty or
+sub-32-character `security.sso_secret` disables the endpoint. The token is never
+logged; `/admin/sso` is logged without its query string.
+
+`login_user()` owns session regeneration, identity/fingerprint, the preview
+cookie, CSRF reset, `last_login` and the single `user.login` activity row with
+`method` (`password` or `sso`). Password login and SSO share it.
 
 ---
 
@@ -209,8 +312,9 @@ current, so a normal request does no migration work.
 | `form_submissions` | Public form entries plus workflow `status`. |
 | `media` | One row per upload: `base_path` (`YYYY/MM/random`), mime, dimensions, `formats_json` (variant paths), `sizes_json`, `lqip_base64`, alt text. |
 | `taxonomy`, `taxonomy_term_relationships` | Taxonomy terms (Categories and Tags by default) and their links to content. `taxonomy.content_type` is a retired column and is never read. |
-| `login_attempts`, `form_rate_limits` | Throttling. |
+| `login_attempts`, `form_rate_limits` | Throttling; SSO failures use `form_type = 'sso'`. |
 | `password_resets` | Hashed, expiring, single-use reset tokens. |
+| `sso_nonces` | SHA-256 hashes of consumed SSO nonces and their expiry. |
 
 ### The content `body`
 
@@ -385,9 +489,15 @@ stores and notifies. Field validation types live in
 ### Routing and layout
 
 `route_admin_request()` maps `/admin/<page>` to `admin/<page>.php` or
-`admin/<page>/index.php`. `login`, `forgot-password` and `reset-password` are
-public; everything else runs `require_login()` and then `admin_guard($page)`,
-which checks the page capability from `admin_page_capabilities()`.
+`admin/<page>/index.php`. `login`, `forgot-password`, `reset-password` and
+`sso` are public; everything else runs `require_login()` and then
+`admin_guard($page)`, which checks the page capability from
+`admin_page_capabilities()`.
+
+`/admin/sso` is special: `serve_admin()` skips session boot, timeout, identity
+validation and the central CSRF check, and dispatches to
+`admin/auth/sso.php`. That handler starts the session only after
+`login_user(..., 'sso')`.
 
 A page sets `$pageTitle`, builds `$content` in an output buffer, sets
 `$pageHelp`, then includes `admin/partials/layout.php`. The layout adds the
@@ -431,7 +541,9 @@ invalidates the cache.
 * No inline `<style>` in admin pages; classes used in markup exist in
   `admin/assets/style.css`.
 * Every page that includes the layout sets `$pageHelp`.
-* Every admin POST is CSRF-checked centrally; the login form is the exception.
+* Every admin POST is CSRF-checked centrally; the password login and
+  `/admin/sso` are the exceptions (the login has its own throttle; SSO has the
+  single-use HMAC token).
 
 ---
 
@@ -478,10 +590,15 @@ invalidates the cache.
 * Escape all output with `e()`. Raw HTML is only ever deliberate: component and
   layout render bodies, and admin-authored custom CSS / header / footer scripts.
 * CSRF: a session token for admin POSTs (`csrf_assert()`), a signed time-boxed
-  token for public forms rendered into cached pages.
-* Authorization: capabilities plus per-content ownership rules.
-* Login throttling and a per-address password-reset limit; reset tokens are
-  hashed, expiring and single-use.
+  token for public forms rendered into cached pages. Login and `/admin/sso` are
+  the two POST exceptions.
+* Authorization: capabilities plus per-content ownership rules. SSO links to an
+  existing account and never carries a role claim.
+* Login throttling, a per-address password-reset limit and a failure-only SSO
+  rate limit; reset tokens and SSO nonces are hashed, expiring and single-use.
+* SSO tokens are HMAC-SHA256, base64url, accepted for at most 300 seconds,
+  single-use, and disabled by an empty/short `security.sso_secret`. A failure
+  creates no session and reveals nothing about which check failed.
 * Security headers (nosniff, frame policy, referrer policy, HSTS over TLS) on
   every response; no CSP yet (see the backlog in `plan.md`).
 * Uploads are checked against an extension/mime allowlist and processed with
@@ -505,6 +622,11 @@ php tests/run.php content      # suites whose filename matches
 * `tests/helpers.php` has the assertions (`assert_eq`, `assert_contains`,
   `assert_count`, `t()`, `test_summary()`).
 * `tests/http.test.php` drives `index.php` end to end on a real PHP server.
+* `tests/sso.test.php` covers token verification, nonces, account/role lookup,
+  rate limiting, HTTPS, the session `login_user()` creates, and the disabled
+  endpoint.
+* `tests/sso-http.test.php` drives the real `/admin/sso` POST/GET routes,
+  CSRF exemption, replay, failure sessions and the disabled 404.
 * `tests/design.test.php` is source-level: it enforces the admin conventions in
   §8, the module direction in §3, and a few structural invariants.
 
@@ -516,8 +638,11 @@ CMS_CONFIG_FILE="$PWD/tests/config.server.php" \
   php -S 127.0.0.1:8080 tests/router.php
 ```
 
-First run: set `setup_completed => false` in `config.php`. Demo logins are
-`admin`/`admin`, `editor`/`editor`, `author`/`author`.
+First run: the fleet uses `bin/install.php` with an absolute `CMS_CONFIG_FILE`
+(theme demo + `client`/`staff`; `--empty` for no content; `--demo` for local
+work). The local web installer still runs when `setup_completed => false` and
+uses the three demo logins `admin`/`admin`, `editor`/`editor`,
+`author`/`author`.
 
 ---
 
@@ -544,7 +669,11 @@ Full steps are in `AGENTS.md`; the essentials:
   as another user; a file created `600` produces a blank 500 with no message.
   Check with `find admin core theme *.php -type f ! -perm -o=r`.
 * **`storage/` must be writable by the web server user**, or SQLite fails every
-  write ("readonly database"). Admin → Health reports it.
+  write ("readonly database"). Admin → Health reports it. The installer uses
+  `umask 0002`, directories `0775`, the database `0664` and `config.php`
+  `0640`; PHP-FPM needs `UMask=0002` and setgid site directories for WAL, cache
+  and session files it creates later. The config's other secrets belong to the
+  provisioner, not the installer.
 * **`url()` reads the global `$config`**, not `config()`. `index.php` sets it;
   prefer `config()` for new config reads.
 * **Cache decisions live in more than one place.** A new query-driven view must

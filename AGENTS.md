@@ -34,6 +34,12 @@ php tests/run.php csrf
 # Local site, using the built-in server (php -S ignores .htaccess)
 CMS_CONFIG_FILE="$PWD/tests/config.server.php" \
   php -S 127.0.0.1:8080 tests/router.php
+
+# Fleet: install, cut over, release and upgrade (CMS_CONFIG_FILE is absolute)
+CMS_CONFIG_FILE=/srv/site/config.php php bin/install.php --site-url=... ...
+CMS_CONFIG_FILE=/srv/site/config.php php bin/set-site-url.php https://example.com
+CMS_TEMPLATE_DIR=/srv/release ./deploy/build-release.sh
+CMS_TEMPLATE_DIR=/srv/release bin/upgrade.sh /srv/site
 ```
 
 There is no linter, formatter, or asset build. Do not introduce one.
@@ -44,16 +50,24 @@ Caddy + PHP-FPM. Local dev currently runs PHP 8.5 with `pdo_sqlite` and
 `pdo_sqlite` and `imagick` are real requirements — image variants and LQIP
 generation depend on Imagick.
 
-First run: `config.php` with `setup_completed => false` seeds the schema and
-demo content into `storage/` on the next request. Demo logins are `admin` / `admin`
-(administrator), `editor` / `editor` and `author` / `author`.
+First run: a fleet site is installed with `bin/install.php` (theme demo + the
+`client` editor and `staff` admin accounts; `--empty` for no content; `--demo`
+for the three local demo users). The local web installer still runs when
+`config.php` has `setup_completed => false`; it imports the theme demo and the
+three demo users `admin`/`admin`, `editor`/`editor`, `author`/`author`.
+Never use those demo passwords on a public site.
 
 ## Where things are
 
 | Path | Role |
 | --- | --- |
 | `index.php` | Single front controller: installer check, then media / admin / front |
-| `core/modules/platform/` | Foundation: config, HTTP, sessions, db, cache, settings, auth, access, i18n, migrations, validation |
+| `config.example.php` | Provisioner's full config template |
+| `VERSION` | Release version |
+| `.htaccess` / `deploy/caddy/site.caddy` | Apache and Caddy request contracts |
+| `bin/` | `install.php`, `set-site-url.php`, `upgrade.sh` |
+| `deploy/caddy/` | Caddy fragment + the PHP-FPM/manual-matrix notes |
+| `core/modules/platform/` | Foundation: config, HTTP, sessions, db, cache, settings, auth, SSO, access, i18n, migrations, validation |
 | `core/modules/media/` | Media rows, URLs, image value resolution, upload processing |
 | `core/modules/seo/` | Head metadata, manifest, sitemap, robots |
 | `core/modules/content/` | The data model: content, taxonomy, trash, versions, search, redirects, menus, checklist |
@@ -79,9 +93,11 @@ operations`); `tests/design.test.php` enforces that, so do not reach back up.
 ## Request flow
 
 1. `index.php` defines `CMS_PATH`, `CORE_PATH`, `STORAGE_PATH` and loads config
-   (`CMS_CONFIG_FILE` env var can point elsewhere).
-2. First-run installer runs when `setup_completed` is false or the DB is
-   unusable.
+   through `config_file_path()` (`CMS_CONFIG_FILE` must be absolute when set).
+   `database_file_state()` distinguishes missing/empty/partial/stale/ready.
+2. An incomplete install is 503 in production and never deleted. Locally the
+   web installer (`setup_web_run()`) creates the demo; a database with core
+   tables goes through migrations instead. The fleet uses `bin/install.php`.
 3. `/media`, `/admin`, and front-end requests take their own bootstrap.
 4. The front path boots the session, runs `migrate_before_read()`, checks the
    HTML cache, then renders fresh.
@@ -91,7 +107,9 @@ published 200 pages are written to `storage/cache/`; cached HTML is never served
 to a signed-in user, and search/taxonomy views are never cached.
 
 Every admin POST is CSRF-checked centrally in `core/bootstrap/admin.php`. The
-login form is the only exception.
+password login form and `/admin/sso` are the exceptions: login has its own
+throttle, and SSO uses the single-use HMAC token. `/admin/sso` starts no session
+until the token succeeds.
 
 ## Conventions the test suite enforces
 
@@ -228,9 +246,36 @@ block before including the layout.
   saves when it changes can use an inline `onchange="this.form.submit()"` (the
   form inbox's status select does) and needs no submit-button fallback; the
   public navigation, menus and forms may use theme scripts to work.
-* `config.php` controls `env`, `url`, `perf_logging`, `setup_completed`, session
-  timeout, security policy, `cache_lifetime`, activity-log retention, and
-  version retention (`versions.keep`).
+* `config.php` controls `env`, `url`, `storage_path`, `perf_logging`,
+  `setup_completed`, session timeout, `security.form_secret`,
+  `security.sso_secret`, password/login throttling, `cache_lifetime`,
+  activity-log retention and version retention (`versions.keep`).
+
+## Fleet notes
+
+* The provisioner writes `config.php` from `config.example.php`, including both
+  signing secrets, and keeps `CMS_CONFIG_FILE` absolute. The installer only
+  flips `setup_completed`; it does not rewrite the rest of the config.
+* The default install is the theme demo + `client` (editor) and `staff` (admin).
+  `--empty` is a deliberate headless start; `--demo` is local-only. A broken
+  theme demo fails the install; no theme demo is a warning and installs empty.
+* `deploy/build-release.sh` copies only the runtime manifest and writes
+  `VERSION`; `bin/upgrade.sh` preserves `config.php`, `storage/` and `theme/`
+  and does not reload Caddy/PHP-FPM.
+* `site_url` is the canonical origin; `config.url` is only a path prefix.
+  `bin/set-site-url.php` and Settings update the setting, clear the cache and
+  regenerate the sitemap. The app updates its own `cms_url` at the same time;
+  set both before exposing the public host.
+* SSO is optional. `/admin/sso` is POST-only, HMAC-authenticated, single-use,
+  CSRF-exempt, and sessionless until success. `sub` is an existing CMS username;
+  the stored role is authoritative. An empty or sub-32-character
+  `security.sso_secret` disables it.
+* PHP-FPM needs `UMask=0002` and setgid site directories; the installer marks
+  the database `0664`, and Health reports the database/WAL/SHM group bits and
+  the journal mode. The app owns Caddy's host/TLS/root/logs and reloads; the
+  imported `deploy/caddy/site.caddy` owns only the request contract.
+* No multi-site, theme switching, CMS API, client role or write access to the
+  app database.
 
 ## Verification bar
 
