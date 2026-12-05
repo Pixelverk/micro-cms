@@ -19,14 +19,16 @@ its dropped items and the deferred multi-language design — is kept as
 
 These are not up for renegotiation inside a phase:
 
-* Procedural PHP 8.0+, SQLite, Apache, one theme at `theme/`, Imagick; `zip`
-  optional with a Phar fallback.
+* Procedural PHP 8.0+, SQLite, one theme at `theme/`, Imagick; `zip` optional
+  with a Phar fallback. Apache shared hosting stays supported; the fleet target
+  is Caddy + PHP-FPM.
 * No composer, framework, ORM, build step, bundler, CDN dependency or test
   framework.
 * One install per client site. No multisite, no theme switching.
 * Developers own structure and design in `theme/`; editors own content.
-* Install is hosted on cheap shared hosting and delivered by `git pull` plus
-  `php tests/run.php`.
+* Install is hosted on cheap shared hosting and delivered by `git pull`, or
+  provisioned by an external control-plane app from a prepared release. Both
+  paths run `php tests/run.php`.
 
 ## Tracks
 
@@ -45,6 +47,10 @@ These are not up for renegotiation inside a phase:
   contextual sidebar, drag ordering and a design tab, modelled on the Laravel
   Pixelverk editor). Phases G1–G6, in the track at the end of this file.
   Planned; decisions confirmed.
+* **H — Caddy + PHP-FPM fleet deployment** (headless install, empty profile,
+  prepared release, Caddy request contract, `site_url` cutover and SSO for one
+  install per client site). Phases H0–H5, in the track at the end of this file.
+  Planned; decisions proposed.
 
 ## Rules every phase follows
 
@@ -86,8 +92,9 @@ whole-site backup download.
 meta fields — a content type can declare its own meta keys under `'fields'`;
 and component field widths — a component schema field can declare
 `'span' => 'full' | 'half' | 'third'`.
-See both below. What is left is **Track G**, planned at the end of this file,
-and the Backlog, which is unscheduled: confirm an item before starting it.
+See both below. What is left is **Track G** and **Track H**, planned at the end
+of this file, and the Backlog, which is unscheduled: confirm an item before
+starting it.
 
 ---
 
@@ -1695,6 +1702,481 @@ screenshot work.
 
 ---
 
+# Track H — Caddy + PHP-FPM fleet deployment
+
+**Status:** planned. The decisions at the end of this track are proposed for
+review; H0 ships first and alone.
+
+## Why
+
+The CMS is one Apache install delivered by `git pull`. An external control-plane
+app may want one Micro CMS install per client site on a VPS behind Caddy and
+PHP-FPM: the app provisions the install, writes its config, hands a signed-in
+user to an existing CMS account and owns the vhost. The CMS therefore needs a
+headless installer, an empty-install profile, a Caddy request contract, a
+prepared release, a cutover command and a generic SSO endpoint. This track adds
+that deployment target; it does not replace Apache or prescribe a particular
+control-plane.
+
+This is not a general CMS CLI or API. The only new commands are provisioning and
+cutover helpers (`bin/install.php`, `bin/set-site-url.php`); content, media and
+settings stay in the admin UI. The "no CLI" non-goal still means no
+general-purpose CLI.
+
+## SSO integration contract (any provider)
+
+SSO is a generic handoff, not a control-plane feature. Any trusted provider can
+use it by sharing a per-site secret and linking an existing CMS account; the
+provider's own user ids and roles do not enter the CMS.
+
+* Put a per-site secret in `security.sso_secret` (at least 32 characters). An
+  empty or shorter secret disables the endpoint.
+* Link an existing CMS account. The token names that account by its CMS
+  username; the endpoint never creates users.
+* Sign a short-lived token with that secret and redirect the browser to
+  `/admin/sso?token=...` over HTTPS.
+* Do not log the token, and do not put it anywhere except the request that
+  consumes it.
+* The account's stored CMS role is authoritative. The token does not carry or
+  grant a role; extra claims are ignored. A provider that needs a narrower
+  account creates it with that role, or links a different account.
+* One secret per site. A secret shared across sites would let a token from one
+  site be replayed on another.
+
+The wire format is:
+
+```text
+token   = base64url(payload_json) + "." +
+          base64url(HMAC-SHA256(secret, payload_json))
+payload = {"sub": "<cms username>", "exp": <unix seconds>, "nonce": "<random>"}
+```
+
+`base64url` is unpadded and uses `-` and `_`; the secret is used as the raw UTF-8
+bytes of the `security.sso_secret` string (generate 32+ random bytes and store
+them as text). `sub` is the exact CMS username; `nonce` is a fresh random string
+per token (16–128 URL-safe characters); `exp` is 60 seconds ahead (the CMS
+accepts up to 300). Extra claims are ignored, so a provider can add its own
+(`email`, `name`, a site id) without changing the CMS. The CMS compares `exp`
+with its own clock, so keep the provider and CMS hosts on NTP.
+
+The provisioning contract (release, config, CLI, `site_url`) is in H1–H3; it is
+independent of how a provider signs the SSO token.
+
+## Fixed constraints for this track
+
+* One install per client site; no multisite, no theme switching, no
+  client-uploaded PHP.
+* Procedural PHP 8.0+, SQLite, no composer, framework or test framework. The CLI
+  is plain PHP. A packaging shell script is not a build step.
+* Schema changes go in both `core/bootstrap/setup.php` and
+  `migrate_registry()`, and are idempotent.
+* Apache and Caddy express the same request contract. A change to one is a
+  change to both.
+* The app owns provisioning and Caddy vhosts. The CMS owns site-scoped state.
+  The app never reads or writes the CMS database; the CMS never accepts
+  configuration from a request.
+* One SSO secret per site; no global secret, no rotation UI.
+* Theme and custom code stay staff-owned. The site-owner account edits content,
+  not design or settings.
+* Every new web-root file is `644`; `storage/` stays writable by PHP-FPM.
+
+## Phase table
+
+| Phase | Delivers | Size |
+| --- | --- | --- |
+| **H0** | Database readiness and the production guard; `busy_timeout`; WAL; the config-path fix. | S |
+| **H1** | Installer functions, `bin/install.php`, empty/demo profiles, two accounts, settings, permissions. | L |
+| **H2** | `config.example.php`, `VERSION`, release/upgrade scripts, `bin/set-site-url.php`. | M |
+| **H3** | `deploy/caddy/site.caddy`, PHP-FPM contract, HTTPS/`REMOTE_ADDR` verification, docs. | M |
+| **H4** | `sso_nonces`, `login_user()`, `/admin/sso`, the handler, backup/health, tests. | L |
+| **H5** | Docs, Apache parity, final full-suite and manual Caddy verification. | M |
+
+H0 ships first. H1–H3 can be reviewed independently; H4 depends on H1 (the two
+accounts) and H2 (the config and secret). H5 is last.
+
+### H0 — Database and installer safety
+
+**Changes**
+
+* `db()` in `core/modules/platform/db.php`: `PRAGMA busy_timeout = 5000` after
+  connect. Do not change `journal_mode` on every request; set WAL at install and
+  from a migration, and let a refused WAL attempt be logged rather than fail the
+  request.
+* Add migration `2026_12_05_000018_sqlite_wal` (after `000017`) and set WAL after
+  the schema is created in the existing installer block; H1 moves that call into
+  `setup_schema()`. Migrations are not wrapped in a transaction, so the pragma is
+  safe there; a filesystem that refuses it leaves the install usable.
+* `database_is_ready()` in `index.php`: add its own `busy_timeout`, and tell
+  missing, zero-byte, partial (no core tables), present-but-stale and ready
+  apart (a small `database_file_state()` or a richer return). A lock or an I/O
+  error is not evidence that the database should be deleted.
+* `index.php`: `env` defaults to `production` (`config('env') ?? 'production'`,
+  the rule `db()` already uses). In production, if `setup_completed` is false,
+  or the database is missing/zero-byte/partial, send `503` with `Retry-After`
+  and stop. Never unlink in production. A database with core tables is never
+  sent to the installer or deleted, even when readiness fails: let the normal
+  `migrate_before_read()` path try to upgrade it (and report the existing
+  database-problem page if it cannot). In local/demo, a missing/zero-byte/partial
+  database runs the installer; a database with core tables follows the same
+  migration path.
+* The installer decision uses that file state, not raw readiness:
+  `setup_completed !== true || state is missing/zero-byte/partial`. A stale
+  database continues to the normal path.
+* The cache firebreak still runs only with `setup_completed === true` and a
+  non-empty database file. A cached page is the one path that does not re-check
+  readiness; the app never exposes an unready site, so accept that rather than
+  adding a database check to every cache hit.
+* `update_config_value()`: use
+  `getenv('CMS_CONFIG_FILE') ?: CMS_PATH . '/config.php'`; after writing,
+  `require` the file and confirm `setup_completed === true`; return false
+  otherwise. Keep `CMS_SETUP_READONLY`.
+* Remove `-wal`/`-shm` whenever a database is removed or replaced (the local
+  reset path and `test_fresh_database()`), so a stale WAL is never applied to a
+  new file.
+
+**Verify**
+
+* A temp-config test of the production 503: `setup_completed=false`, a missing
+  database and a partial database each return 503; none is deleted; a valid
+  install still serves.
+* A database with core tables but a missing column is not deleted and is not
+  sent to the installer; the migration path runs. A locked/unready database is
+  never unlinked, and a zero-byte file is still recoverable in local.
+* `php tests/run.php`.
+
+### H1 — Installer functions and CLI
+
+**Changes**
+
+* Refactor `core/bootstrap/setup.php` into functions, keeping it the schema
+  source of truth: `setup_schema(PDO)`, `setup_settings(PDO, array $profile)`,
+  `setup_users(PDO, array $profile)`, `setup_import_demo(PDO)`,
+  `setup_mark_completed(string $configFile)`,
+  `setup_install(array $profile): array`, `setup_web_run(): void`. The shared
+  functions do not `header()`, echo HTML or `exit`.
+* `index.php` calls `setup_web_run()` when the installer is needed. The web
+  installer keeps the demo profile. `tests/bootstrap.php` calls
+  `setup_install(['demo' => true])` in its seed subprocess; keep
+  `CMS_SETUP_READONLY`.
+* Empty profile settings:
+  * `site_title`, `site_url`, `site_language`, `timezone`, `contact_email`,
+    `admin_default_language` from the CLI.
+  * `default_layout`, `default_header`, `default_footer` from
+    `theme_config()['defaults']`.
+  * `content_prefixes` from each content type's `url_prefix` in
+    `theme/theme.php`.
+  * `menu_locations`: omit (the theme declares the slots;
+    `get_menu_for_location()` already falls back to a same-named menu). Do not
+    synthesize `main => main`.
+  * Keep `media_sizes`, `generate_webp`, `quality_webp`, `strip_metadata`.
+  * Do not import `theme/demo/*`; do not create demo users.
+* Empty profile users: client (`editor`) and staff (`admin`); distinct usernames
+  and emails; random passwords (`bin2hex(random_bytes(16))`); `last_login` null.
+  Validate emails case-insensitively. These labels belong to the fleet profile;
+  SSO only requires an existing account, and any account can be linked.
+* `bin/install.php`:
+  * Define `CMS_PATH`, `CORE_PATH`; load the config from `CMS_CONFIG_FILE`
+    (absolute); define `STORAGE_PATH`; load the platform bootstrap; call
+    `setup_install()`.
+  * Required: `--site-url`, `--site-title`, `--client-user`, `--client-email`,
+    `--staff-user`, `--staff-email`. Optional: `--language` (default `sv`),
+    `--timezone` (default `Europe/Stockholm`), `--contact-email` (default the
+    staff email), `--admin-language` (default the language when it is en/sv,
+    otherwise `en`), `--demo`, `--help`.
+  * `--demo` uses the demo profile (three demo users and the theme demo) and
+    does not require the account or site arguments; it still refuses an
+    existing database.
+  * Validate: an absolute origin with no path/query/fragment; language in
+    `admin_languages()` for the admin default; a two-letter site language; a
+    timezone in `timezone_identifiers_list()`; valid emails; distinct accounts;
+    usernames `[a-z0-9._-]{3,32}`; the config file exists and is writable; the
+    storage directory is writable; no existing `data.sqlite`.
+  * `umask(0002)`; create `storage/`, `cache/`, `logs/`, `sessions/`,
+    `imports/`, `media/` as `0775` (setgid where possible); database `0664`;
+    config stays `0640`.
+  * Refuse an existing `data.sqlite` with exit 3; usage errors exit 2;
+    config/write failures exit 4; database/schema failures exit 5. Success
+    prints one JSON object to stdout with `ok`, `site_url`, `users` (including
+    the generated passwords) and `version`; errors go to stderr.
+  * On failure after creating the database, close the connection and remove
+    `data.sqlite`, `-wal` and `-shm`; leave no half-install. The app removes the
+    folder on failure.
+  * The app's worker passes `CMS_CONFIG_FILE`; it does not pass the SSO secret
+    or passwords in argv.
+* `setup_mark_completed()` writes the loaded config and verifies the result.
+
+**Verify**
+
+* New `tests/install.test.php` (subprocess, temp config/storage):
+  * empty install: 2 users with the expected roles, 0 content rows, 0 demo
+    users, no theme demo settings, `setup_completed === true`, the settings
+    correct, and the repo's `config.php` unchanged.
+  * a second run refuses with exit 3 and leaves the database unchanged.
+  * missing/invalid args exit 2; duplicate emails/usernames exit 2; invalid
+    timezone/language exit 2.
+  * `CMS_CONFIG_FILE` is honored.
+  * `umask 002` leaves the database and WAL/SHM group-writable.
+  * a forced failure leaves no database file.
+  * `php tests/run.php` still seeds the demo database through the refactored
+    installer.
+* Manual: install into `tests/.tmp`, sign in at `/admin/login` with a generated
+  password, confirm `/` is a 404 and there is no demo content.
+
+### H2 — Release, config and cutover
+
+**Changes**
+
+* `config.example.php`: every key the app writes, including `env`, `url`,
+  `setup_completed`, `storage_path` if used, `security.form_secret`,
+  `security.sso_secret` (null), `session`, `security.login_*`,
+  `cache_lifetime`, `activity`, `versions`, `trash`. The app copies/renders it;
+  the repo keeps `config.php` for local development.
+* `VERSION`: one line, bumped by the release script; the app records it.
+* `deploy/build-release.sh`: produce `CMS_TEMPLATE_DIR` from an explicit
+  manifest (not a `git archive` that cannot be tested from the working tree).
+  Include `index.php`, `admin/`, `core/`, `theme/`, `bin/`, `deploy/caddy/`,
+  `config.example.php`, `VERSION` and `.htaccess`; exclude `tests/`, `storage/`,
+  `config.php`, the docs and plans, `reference*`, `.git` and the build script
+  itself. Fail if an included path is missing.
+* `bin/upgrade.sh` (POSIX sh + `rsync`): re-sync the template into a site root
+  with `--delete`, excluding `config.php`, `storage/` and `theme/`; print the
+  old/new `VERSION`. It does not reload Caddy or PHP-FPM; the app owns that. If
+  the app uses atomic releases instead, this script is not needed.
+* `bin/set-site-url.php`: load the config, validate an absolute origin with no
+  path/query/fragment, call `save_settings(['site_url' => $url])` (which clears
+  the HTML cache), call `save_sitemap()`, print JSON, exit non-zero on failure.
+  Refuse a missing/unready database. Keep it narrow; no generic
+  `set-setting.php`.
+* The app's `cms_url` and the CMS `site_url` are updated together at cutover;
+  `config.php` is not rewritten.
+
+**Verify**
+
+* New `tests/release.test.php`: build into `tests/.tmp/release`; assert the
+  included/excluded paths, `config.php` absent, `config.example.php` and
+  `VERSION` present, no `tests/`, `storage/`, docs or `.git`.
+* `bin/upgrade.sh` on a temp copy: a changed `core/` file is updated;
+  `config.php`, `storage/` and `theme/` are untouched; `VERSION` changes.
+* `bin/set-site-url.php` on a temp install: the setting changes, cached HTML is
+  cleared, `storage/sitemap.xml` contains the new origin; an invalid URL exits
+  non-zero; the real `config.php` is not rewritten.
+* `php tests/run.php`.
+
+### H3 — Caddy and PHP-FPM
+
+**Changes**
+
+* `deploy/caddy/site.caddy`: a request fragment that assumes `root` is set by
+  the app fragment and `{$PHP_FPM_SOCKET}` is in Caddy's environment. It:
+  * blocks `core/`, `storage/`, `config.php`, `config.example.php`, `bin/`,
+    `deploy/`, `tests/`, dotfiles, and direct files under `admin/` and `theme/`
+    except `admin/assets/` and `theme/assets/`;
+  * blocks every `*.php` except `/index.php`;
+  * serves `theme/assets/`, `admin/assets/` and `/favicon.ico` directly;
+  * routes everything else to `/index.php`, preserving the query string;
+  * has no directory listing;
+  * passes `HTTPS` to PHP (`env HTTPS on`, or
+    `header_up X-Forwarded-Proto {scheme}`) and leaves `REMOTE_ADDR` as Caddy
+    provides it; uses `resolve_root_symlink` when the app serves a `current`
+    symlink;
+  * documents that the app's fragment must not enable query-string access
+    logging for `/admin/sso`.
+* `deploy/caddy/README.md`: the interface (`root`, `PHP_FPM_SOCKET`), the app
+  fragment example, `caddy validate`, and the manual curl matrix.
+* `.htaccess`: add explicit blocks for `bin/`, `deploy/`, `config.php` and
+  dotfiles (except `/.well-known/` for an Apache/Certbot host), matching Caddy.
+  `tests/router.php` already refuses real non-asset files; keep its comment in
+  step.
+* Update the routing sections of `README.md`, `DEVELOPERS.md` and `AGENTS.md`:
+  Caddy is the fleet target, Apache is still supported. The app's fragment owns
+  hosts, TLS and `root`; the CMS fragment owns the request contract.
+
+**Verify**
+
+* `caddy validate --config` on a test Caddyfile that imports the fragment.
+* Manual Caddy + PHP-FPM matrix: `/` 200; `/admin/login` 200; `/admin/sso`
+  reaches PHP (not a Caddy 404); `/core/...` 404; `/storage/...` 404;
+  `/config.php` 404; `/bin/install.php` 404; `/deploy/caddy/site.caddy` 404;
+  `/.git/config` 404; `/theme/assets/...` 200; `/admin/assets/...` 200; an
+  unknown path reaches PHP; no directory listing.
+* Confirm `$_SERVER['HTTPS']` is on (the session cookie has `Secure`; canonical
+  URLs are `https`) and `REMOTE_ADDR` is the client address.
+* `php tests/run.php` unchanged.
+
+### H4 — SSO
+
+**Changes**
+
+* `login_user(array $user, string $method = 'password'): void` in
+  `core/modules/platform/auth.php`: session regeneration, identity, auth
+  fingerprint, preview token, CSRF clear, `last_login`, one `user.login` activity
+  entry with `method`. `login()` verifies the password and calls it.
+* `sso_nonces` in `setup_schema()` and migration
+  `2026_12_05_000019_sso_nonces`: `nonce_hash TEXT PRIMARY KEY`,
+  `expires_at INTEGER NOT NULL`; an index on `expires_at`.
+* `core/modules/platform/sso.php`, loaded by `bootstrap_core()`:
+  * `sso_token_verify(string $token): array` — base64url decode; HMAC-SHA256
+    with `security.sso_secret` over the raw JSON payload bytes; `hash_equals`;
+    payload `{sub, exp, nonce}` with an optional `iat`; `exp > now` and
+    `exp <= now + 300`; a maximum token length; malformed or missing fields
+    rejected. Unknown extra claims are ignored, so providers can add their own
+    (`email`, `name`, a site id) without changing the CMS.
+  * `sso_nonce_consume(string $nonce, int $expiresAt): bool` — `INSERT` a
+    SHA-256 hash; false on a duplicate; prune expired rows opportunistically.
+  * `sso_account_for(array $payload): ?array` — an exact `sub` (CMS username)
+    lookup; no role claim, no auto-creation. The account's stored role is used
+    unchanged.
+  * `sso_rate_limit_ok(): bool` — failure-only counter in `form_rate_limits`
+    with `form_type='sso'`, e.g. 10 per 10 minutes per IP.
+  * `sso_request_is_secure(): bool` — HTTPS, or local development on localhost.
+  * `sso_handle(string $token): array` — verify, rate-limit, account, nonce;
+    return the user row or a generic error code; never log the token. An empty
+    or too-short secret disables the endpoint.
+* `admin/auth/sso.php`: a thin handler. Read `$_GET['token']`; on failure set
+  `Cache-Control: no-store`, `Referrer-Policy: no-referrer` and
+  `X-Robots-Tag: noindex`, return a generic 400/403 page, create no session. On
+  success call `session_boot()`, `login_user($user, 'sso')`, set the same
+  headers and redirect to `dashboard`. A disabled endpoint returns 404, so it is
+  not advertised.
+* `core/bootstrap/admin.php`: add `admin_is_sso_request()`; for `/admin/sso`,
+  skip `session_boot()`, `session_timeout_check()`,
+  `session_validate_identity()` and the POST CSRF check, but still run
+  `migrate_run()` and `route_admin_request()`. The handler starts the session
+  only on success.
+* `core/router.php`: add `sso` to the public admin routes.
+* `perf.php`: for `/admin/sso`, log the path without the query string.
+* `backup.php`: scrub `security.sso_secret` as well as `form_secret`; read the
+  loaded config path (`CMS_CONFIG_FILE`) when it is set; update the backup
+  README text that names the removed secret.
+* `health.php`: warn when `security.sso_secret` is empty or shorter than 32
+  characters; report `journal_mode` and whether `data.sqlite`/`-wal`/`-shm` are
+  group-writable.
+* `config.example.php`: `security.sso_secret => null`; `tests/config.test.php`
+  gets a test value.
+* Language keys in both `admin/lang/en.php` and `admin/lang/sv.php` for the
+  generic failure page and any new Health strings.
+* No session, no token in activity, no redirect to login on failure.
+
+**Verify**
+
+* New `tests/sso.test.php`: valid token; expired; wrong secret; malformed
+  base64/JSON; missing/empty `sub`; over-long expiry; reused nonce; unknown
+  user; extra claims ignored; an author account stays an author after login
+  (the token cannot elevate); a disabled endpoint (empty or short secret)
+  returns 404; no session on failure; successful session (`user_id`,
+  fingerprint, preview cookie, `last_login`, activity); rate limit; HTTPS
+  enforcement.
+* New `tests/sso-http.test.php` (the `http` child-server pattern): `/admin/sso`
+  is reachable without login (an invalid token returns a generic 400/403, not a
+  login redirect); a valid token returns 302 to the dashboard with a session
+  cookie; replay fails; `/admin/dashboard` still redirects to login.
+* Extend `tests/backup.test.php`: the SSO secret is removed from the backup
+  config.
+* Extend `tests/migrate.test.php`: the `sso_nonces` migration is idempotent.
+* Extend `tests/design.test.php`: the new language keys exist in both files.
+* `php tests/run.php`; manual click-through with a locally generated token.
+
+### H5 — Docs, parity and final verification
+
+**Changes**
+
+* `README.md`: Caddy + PHP-FPM requirements, the CLI install, the
+  release/upgrade scripts, SSO, and that Apache remains supported.
+* `DEVELOPERS.md`: the Caddy request lifecycle; the installer entry and profile;
+  the exact SSO token format; the release manifest; permissions; the cutover
+  command.
+* `AGENTS.md`: target runtime, commands, routing contract and the fleet notes.
+* `USERS.md`: the fleet's two accounts are an editor and an admin; SSO is an
+  optional login for any existing account; local passwords remain a fallback.
+* `plan.md`: this track's status and the widened fixed constraints.
+* `.htaccess`/`tests/router.php`: confirm the Caddy and Apache contracts match.
+* Final checks: `php tests/run.php`;
+  `find admin core theme *.php -type f ! -perm -o=r`; the Caddy matrix; a temp
+  provisioning run; a backup/restore of a provisioned site.
+
+## Test updates
+
+* `tests/install.test.php` — install, empty profile, second run, config path,
+  permissions, failure cleanup.
+* `tests/sso.test.php` — token, nonce, account, session, rate limit, HTTPS.
+* `tests/sso-http.test.php` — public route, redirect, replay, other admin
+  routes.
+* `tests/release.test.php` — template manifest, upgrade preserve,
+  `set-site-url`.
+* `tests/backup.test.php` — both secrets scrubbed.
+* `tests/migrate.test.php` — `sso_nonces` idempotent.
+* `tests/admin.test.php` / `tests/http.test.php` — no regression in the login
+  and admin route contract.
+* `tests/design.test.php` — language keys; no new admin page without `$pageHelp`.
+* `deploy/caddy/README.md` — the manual Caddy matrix; not part of
+  `php tests/run.php`.
+
+## Risks and checks
+
+* **Token in logs.** GET puts the token in the query string. 60-second single-use
+  tokens, `perf.log` redaction and no query logging for `/admin/sso` in Caddy are
+  the mitigation. If that is not acceptable, change both sides to POST; do not
+  leave it to convention.
+* **SQLite concurrency.** `busy_timeout` does not solve a deferred transaction
+  that upgrades to a write and hits `SQLITE_BUSY`; if that appears under FPM
+  load, switch the write paths to `BEGIN IMMEDIATE`. WAL is unsupported on some
+  network filesystems; the fleet is local disk, and `db()` must not fail the
+  request if WAL is refused.
+* **File modes.** The installer's umask is not enough: PHP-FPM needs
+  `UMask=0002` and setgid site directories, or FPM-created WAL/cache/session
+  files will not be group-writable. The app sets the group; Health reports it.
+* **OPcache.** If `opcache.validate_timestamps=0`, a config written by the app
+  may not be seen by FPM until the pool is reloaded. The provisioner should
+  reload FPM or document the setting.
+* **Caddy directive order.** `php_fastcgi` will execute any existing `.php`
+  unless the block runs before it. Implement the contract as a `route` with the
+  block first, and test `/config.php` and `/bin/install.php`.
+* **Empty install.** `/` is a 404 until the app creates a homepage. That is
+  deliberate; the app's build flow must create it.
+* **Client permissions.** `editor` can publish, delete and manage media/menus.
+  If that is too much for a client, the fourth role is a separate decision, not
+  a silent change.
+* **Theme upgrades.** Preserving `theme/` means theme fixes do not ship. If a
+  site's theme is not app-owned, the upgrade script needs a separate theme
+  version.
+
+## Non-goals
+
+* No fourth `client` role; no per-client capability editor.
+* No POST SSO handoff; no SSO secret rotation UI.
+* No CMS API, no app database access, no general-purpose CLI.
+* No multi-site CMS, no theme switching, no client-uploaded PHP.
+* No Caddy reload or vhost management from the CMS; the app owns that.
+* No content import/migration from Hugo; no fleet monitoring; no Apache removal.
+* No automatic homepage creation; the app's build flow owns it.
+
+## Decisions (proposed)
+
+1. **The fleet profile's two accounts are an editor (site owner) and an admin
+   (operator).** No fourth role. An editor can publish and edit any content,
+   manage media, menus, taxonomy, redirects and forms, but cannot reach
+   settings, users, activity or utilities. That matches "the site owner owns
+   content; the developer owns design." SSO does not require these labels or
+   roles: any existing CMS account can be linked, and its stored role is what
+   applies. If the site owner must be narrower, a `client` role is a separate
+   change (roles list, labels, user UI, tests).
+2. **`config.php` stays in the site root; `CMS_CONFIG_FILE` is supported for
+   tests and alternate paths.** The app writes the whole config from
+   `config.example.php`; the installer only flips `setup_completed`. The CLI
+   reads the path from `CMS_CONFIG_FILE`, absolute.
+3. **SSO handoff is GET** at `/admin/sso?token=...`, 60-second single-use
+   tokens. Caddy access logging for `/admin/sso` is disabled or query-redacted;
+   the CMS performance log redacts the query string. POST is a later option.
+4. **An empty install has no homepage.** `/` returns the 404 fallback until the
+   first page is published and set as the homepage in Settings. The app's build
+   flow creates that page.
+5. **`site_url` is the canonical origin; `config.url` remains a path prefix.**
+   Cutover updates the setting through `bin/set-site-url.php`, not `config.php`.
+6. **Apache remains supported.** Caddy is the fleet target, but `.htaccess` and
+   `tests/router.php` stay and must match the Caddy contract.
+
+---
+
 # Backlog
 
 Confirm each before starting; none is scheduled.
@@ -1725,9 +2207,11 @@ Confirm each before starting; none is scheduled.
 * **Plugin/theme marketplace, visual builder, multisite, theme switching** — the
   product is one install, one theme; the theme's demo content and the integrity
   check cover the developer need.
-* **REST/JSON API, headless, GraphQL, SDKs, CLI** — a whole public surface to
-  secure and version; static export covers simple static hosting. No CLI by
-  design; migrations run on request and from Utilities.
+* **REST/JSON API, headless, GraphQL, SDKs, general-purpose CLI** — a whole
+  public surface to secure and version; static export covers simple static
+  hosting. No general CMS CLI by design; migrations run on request and from
+  Utilities. Track H adds only the narrow `bin/install.php` and
+  `bin/set-site-url.php` provisioning/cutover commands.
 * **E-commerce, membership, comments, front-end accounts** — a different product.
 * **External CAPTCHA** — honeypot, signed token and per-IP rate limit are the
   dependency-free answer.
@@ -1769,8 +2253,13 @@ Settle each before starting the work it belongs to.
   report-only, or report-only plus nonces for the admin's inline scripts?
 * **Track D:** schedule the multi-language work when a real client needs a second
   locale, and decide then whether per-locale menu labels are in its first version.
+* **Track H:** confirm the six proposed decisions at the end of the track, above
+  all the fleet account roles (editor for the site owner, admin for the
+  operator; no fourth role) and the config location (`config.php` in the site
+  root, `CMS_CONFIG_FILE` for alternate paths).
 
-(Track F's decisions are settled; they are recorded at the end of that track.)
+(Track F's decisions are settled; they are recorded at the end of that track.
+Track H's are proposed, not settled.)
 
 # Notes
 
