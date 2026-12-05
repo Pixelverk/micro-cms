@@ -22,11 +22,21 @@ function stop_logging(bool $hit = false): void {
     $total_used_kb = memory_get_usage(true) / 1024;
     $total_peak_kb = memory_get_peak_usage(true) / 1024;
 
+    // A GET carrying an SSO token would otherwise put it in the query string
+    // of this log. The endpoint is POST-only; logging the path alone is the
+    // defence in depth for a stray GET.
+    $requestUri  = (string) ($_SERVER['REQUEST_URI'] ?? '-');
+    $requestPath = parse_url($requestUri, PHP_URL_PATH);
+
+    if (is_string($requestPath) && rtrim($requestPath, '/') === '/admin/sso') {
+        $requestUri = $requestPath;
+    }
+
     $msg = sprintf(
         'Request %s took %.3f ms | ' .
         'Active Mem: %.0f KB / %.2f MB (peak %.0f KB / %.2f MB) | ' .
         'Allocated Mem: %.0f KB / %.2f MB (peak %.0f KB / %.2f MB)%s',
-        $_SERVER['REQUEST_URI'] ?? '-',
+        $requestUri,
         $duration * 1000,
 
         // Active memory

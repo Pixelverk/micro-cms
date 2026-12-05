@@ -278,6 +278,17 @@ function setup_schema(PDO $pdo): void
 
     $pdo->exec("CREATE INDEX IF NOT EXISTS idx_password_resets_user ON password_resets (user_id)");
 
+    // One-time SSO nonces. Only the hash is stored; the expiry bounds the table
+    // because a successful token is consumed before it can be replayed.
+    $pdo->exec("
+    CREATE TABLE sso_nonces (
+        nonce_hash TEXT PRIMARY KEY,
+        expires_at INTEGER NOT NULL
+    );
+    ");
+
+    $pdo->exec("CREATE INDEX IF NOT EXISTS idx_sso_nonces_expires ON sso_nonces (expires_at)");
+
     // WAL lets a reader continue while another connection writes, the normal
     // PHP-FPM shape. Best effort: a filesystem that refuses it keeps the
     // rollback journal and the site stays usable.

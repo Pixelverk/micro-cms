@@ -168,7 +168,7 @@ function route_admin_request(): void
 
     // Public admin routes. These render their own shell, so they are dispatched
     // before require_login() and the capability check.
-    if (in_array($page, ['login', 'forgot-password', 'reset-password'], true)) {
+    if (in_array($page, ['login', 'forgot-password', 'reset-password', 'sso'], true)) {
         require CMS_PATH . '/admin/auth/' . $page . '.php';
         return;
     }

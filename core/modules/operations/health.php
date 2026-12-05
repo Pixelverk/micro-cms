@@ -545,6 +545,44 @@ function health_checks(): array
         $checks[] = health_result('Database', 'ok', 'storage/data.sqlite is writable.');
     }
 
+    $dbPath      = STORAGE_PATH . '/data.sqlite';
+    $journalMode = 'unknown';
+
+    if (is_file($dbPath)) {
+        try {
+            $journalMode = strtolower((string) db()->query('PRAGMA journal_mode')->fetchColumn());
+        } catch (Throwable $exception) {
+            $journalMode = 'unknown';
+        }
+    }
+
+    $checks[] = health_result(
+        admin_trans('health_sqlite_journal'),
+        $journalMode === 'wal' ? 'ok' : 'warn',
+        $journalMode === 'wal'
+            ? admin_trans('health_sqlite_journal_ok')
+            : admin_trans('health_sqlite_journal_warn', ['mode' => $journalMode]),
+        $journalMode === 'wal' ? '' : admin_trans('health_sqlite_journal_fix')
+    );
+
+    $dbFiles   = [$dbPath, $dbPath . '-wal', $dbPath . '-shm'];
+    $notGroup  = [];
+
+    foreach ($dbFiles as $file) {
+        if (is_file($file) && (fileperms($file) & 0020) === 0) {
+            $notGroup[] = basename($file);
+        }
+    }
+
+    $checks[] = health_result(
+        admin_trans('health_db_group_write'),
+        $notGroup ? 'warn' : 'ok',
+        $notGroup
+            ? admin_trans('health_db_group_write_warn', ['files' => implode(', ', $notGroup)])
+            : admin_trans('health_db_group_write_ok'),
+        $notGroup ? admin_trans('health_db_group_write_fix') : ''
+    );
+
     // -------------------------------------------------------------- storage
     $directories = [
         'storage/'         => STORAGE_PATH,
@@ -655,6 +693,16 @@ function health_checks(): array
         $secret !== '' ? 'ok' : 'warn',
         $secret !== '' ? 'security.form_secret is set.' : 'No form secret; tokens fall back to a value derived from the install path.',
         $secret !== '' ? '' : 'Set security.form_secret to a random string.'
+    );
+
+    $ssoSecret = (string) (config('security.sso_secret') ?? '');
+    $ssoOk     = strlen($ssoSecret) >= 32;
+
+    $checks[] = health_result(
+        admin_trans('health_sso_secret'),
+        $ssoOk ? 'ok' : 'warn',
+        admin_trans($ssoOk ? 'health_sso_secret_ok' : 'health_sso_secret_warn'),
+        $ssoOk ? '' : admin_trans('health_sso_secret_fix')
     );
 
     $unsafe = [];

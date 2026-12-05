@@ -22,7 +22,7 @@ The suite name is the area under test; `php tests/run.php <name>` runs one.
 
 | Area | Suites |
 | --- | --- |
-| Auth and access | `auth`, `admin`, `csrf`, `validate`, `settings`, `config` |
+| Auth and access | `auth`, `admin`, `csrf`, `sso`, `sso-http`, `validate`, `settings`, `config` |
 | Content | `content`, `trash`, `duplicate`, `versions`, `menus`, `redirects`, `search`, `pagination`, `pagination-http` |
 | Media and SEO | `media`, `seo`, `scripts` |
 | Forms | `forms`, `forms-http` |

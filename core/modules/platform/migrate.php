@@ -242,6 +242,18 @@ function migrate_registry(): array
             }
         },
 
+        // One-time SSO nonces: only the hash, and the expiry lets old rows go.
+        '2026_12_05_000019_sso_nonces' => function (PDO $pdo): void {
+            $pdo->exec("
+                CREATE TABLE IF NOT EXISTS sso_nonces (
+                    nonce_hash TEXT PRIMARY KEY,
+                    expires_at INTEGER NOT NULL
+                )
+            ");
+
+            $pdo->exec("CREATE INDEX IF NOT EXISTS idx_sso_nonces_expires ON sso_nonces (expires_at)");
+        },
+
     ];
 }
 

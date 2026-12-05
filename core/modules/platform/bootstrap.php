@@ -204,6 +204,7 @@ function bootstrap_core(): void
     // checks on BOTH entry points. The front end used to omit this file, so
     // can_preview_content() could never resolve a signed-in user.
     require_once CORE_PATH . '/modules/platform/auth.php';
+    require_once CORE_PATH . '/modules/platform/sso.php';
     require_once CORE_PATH . '/modules/platform/preview.php';
     require_once CORE_PATH . '/modules/platform/access.php';
     require_once CORE_PATH . '/modules/platform/i18n.php';

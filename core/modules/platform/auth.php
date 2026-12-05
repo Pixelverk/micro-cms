@@ -115,12 +115,26 @@ function login(string $username, string $password): bool
     // A valid password clears any pending lockout counter.
     throttle_clear($username);
 
+    login_user($user, 'password');
+
+    return true;
+}
+
+/**
+ * Establish the signed-in session for an already authenticated user.
+ *
+ * Password login and the SSO handoff share this. The caller owns the
+ * authentication decision; this owns the session, preview token, last_login
+ * and the single user.login activity entry (with its method).
+ */
+function login_user(array $user, string $method = 'password'): void
+{
     // Regenerate session ID on login (important)
     session_regenerate_id(true);
 
     // Identity is the stable numeric id; the username is display/test data only.
-    $_SESSION['user_id']  = (int) $user['id'];
-    $_SESSION['username'] = $user['username'];
+    $_SESSION['user_id']    = (int) $user['id'];
+    $_SESSION['username']   = (string) $user['username'];
     $_SESSION['login_time'] = time();
 
     // Lets a later request notice that the password changed and end this
@@ -133,16 +147,15 @@ function login(string $username, string $password): bool
 
     unset($_SESSION['csrf_token']);
 
-    // Update last login
-    $stmt = $pdo->prepare("UPDATE users SET last_login = :last_login WHERE id = :id");
+    $stmt = db()->prepare("UPDATE users SET last_login = :last_login WHERE id = :id");
     $stmt->execute([
         'last_login' => time(),
-        'id'         => $user['id'],
+        'id'         => (int) $user['id'],
     ]);
 
-    log_activity('user.login', 'user', (int) $user['id'], $user['username'], []);
-
-    return true;
+    log_activity('user.login', 'user', (int) $user['id'], (string) $user['username'], [
+        'method' => $method,
+    ]);
 }
 
 function logout(): void

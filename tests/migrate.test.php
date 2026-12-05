@@ -58,6 +58,7 @@ function simulate_legacy_database(): void
     $pdo->exec("DROP TABLE IF EXISTS migrations");
     $pdo->exec("DROP TABLE IF EXISTS login_attempts");
     $pdo->exec("DROP TABLE IF EXISTS form_rate_limits");
+    $pdo->exec("DROP TABLE IF EXISTS sso_nonces");
 
     migrate_reset_marker();
 }
@@ -77,6 +78,7 @@ t('a fresh install already has every migrated schema feature', function () {
     // the migration registry instead.
     $tables = db()->query("SELECT name FROM sqlite_master WHERE type = 'table'")->fetchAll(PDO::FETCH_COLUMN);
     assert_true(in_array('login_attempts', $tables, true), 'throttle table exists');
+    assert_true(in_array('sso_nonces', $tables, true), 'SSO nonce table exists');
 });
 
 t('the runner records every registry entry and skips work via its marker', function () {
@@ -118,8 +120,26 @@ t('migrate_run() upgrades a legacy database', function () {
 
     $tables = db()->query("SELECT name FROM sqlite_master WHERE type = 'table'")->fetchAll(PDO::FETCH_COLUMN);
     assert_true(in_array('form_rate_limits', $tables, true), 'rate limit table created');
+    assert_true(in_array('sso_nonces', $tables, true), 'SSO nonce table created');
 
     assert_true(is_file(migrate_marker_path()), 'marker written');
+});
+
+t('the sso_nonces migration is idempotent', function () {
+    db()->exec("DROP TABLE IF EXISTS sso_nonces");
+    db()->exec("DELETE FROM migrations WHERE id = '2026_12_05_000019_sso_nonces'");
+    migrate_reset_marker();
+
+    migrate_run();
+
+    $tables = db()->query("SELECT name FROM sqlite_master WHERE type = 'table'")->fetchAll(PDO::FETCH_COLUMN);
+    assert_true(in_array('sso_nonces', $tables, true), 'the replayed migration recreates the table');
+
+    migrate_reset_marker();
+    migrate_run();
+
+    $tables = db()->query("SELECT name FROM sqlite_master WHERE type = 'table'")->fetchAll(PDO::FETCH_COLUMN);
+    assert_true(in_array('sso_nonces', $tables, true), 'and replaying it again is harmless');
 });
 
 t('a second run is skipped via the marker', function () {

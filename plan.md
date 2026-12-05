@@ -1704,7 +1704,7 @@ screenshot work.
 
 # Track H — Caddy + PHP-FPM fleet deployment
 
-**Status:** H0–H3 shipped. H4–H5 pending. All six decisions are confirmed.
+**Status:** H0–H4 shipped. H5 pending. All six decisions are confirmed.
 
 ## Why
 

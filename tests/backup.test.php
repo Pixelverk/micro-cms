@@ -71,22 +71,27 @@ t('the entry list is the install, without the host state', function () {
     }
 });
 
-t('config.php travels without its form secret and with nothing else changed', function () {
+t('config.php travels without its signing secrets and with nothing else changed', function () {
     $scratch = test_tmp_root() . '/backup-config';
     @mkdir($scratch, 0777, true);
 
-    // The test config's secret, written the way an install would hold it.
-    $secret = (string) config('security.form_secret');
+    // The test config's secrets, written the way an install would hold them.
+    $secret    = (string) config('security.form_secret');
+    $ssoSecret = (string) config('security.sso_secret');
+
     assert_true($secret !== '', 'the test install configures a form secret');
+    assert_true($ssoSecret !== '', 'the test install configures an SSO secret');
 
     $path = $scratch . '/config.php';
-    file_put_contents($path, "<?php\nreturn [\n    // Kept comments stay.\n    'security' => [\n        'form_secret' => '{$secret}',\n        'login_max_attempts' => 5,\n    ],\n];\n");
+    file_put_contents($path, "<?php\nreturn [\n    // Kept comments stay.\n    'security' => [\n        'form_secret' => '{$secret}',\n        'sso_secret' => '{$ssoSecret}',\n        'login_max_attempts' => 5,\n    ],\n];\n");
 
     $scrubbed = backup_config_contents($path);
 
-    assert_contains("'form_secret' => null", $scrubbed, 'the secret is replaced with null');
+    assert_contains("'form_secret' => null", $scrubbed, 'the form secret is replaced with null');
+    assert_contains("'sso_secret' => null", $scrubbed, 'the SSO secret is replaced with null');
     assert_contains('Kept comments stay', $scrubbed, 'everything else is left alone');
-    assert_not_contains($secret, $scrubbed, 'the secret is gone');
+    assert_not_contains($secret, $scrubbed, 'the form secret is gone');
+    assert_not_contains($ssoSecret, $scrubbed, 'the SSO secret is gone');
 
     // A secret that is not a literal in the file is not in the archive to begin
     // with, so the file passes through unchanged.

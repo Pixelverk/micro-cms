@@ -13,7 +13,7 @@ declare(strict_types=1);
 | snapshot, the media library, the sitemap and the migration marker. The cache
 | is excluded because it is regenerable; logs, sessions, the import stash, the
 | test suite and the planning documents are not needed on a new host. config.php
-| travels with its form secret removed, and BACKUP-README.txt explains the
+| travels with both signing secrets removed, and BACKUP-README.txt explains the
 | restore. Restore is manual — see the in-app documentation.
 |
 */
@@ -55,10 +55,15 @@ function backup_entries(string $dbSnapshot): array
         }
     }
 
-    if (is_file(CMS_PATH . '/config.php')) {
+    // The loaded config may live outside the web root (CMS_CONFIG_FILE). The
+    // archive still carries it as config.php, but the secret scrub must read
+    // the file the app actually uses.
+    $configFile = config_file_path();
+
+    if (is_file($configFile)) {
         $entries[] = [
             'name'    => 'config.php',
-            'content' => backup_config_contents(CMS_PATH . '/config.php'),
+            'content' => backup_config_contents($configFile),
         ];
     }
 
@@ -86,13 +91,13 @@ function backup_entries(string $dbSnapshot): array
 
 
 /**
- * config.php as it goes into the archive, with the form secret taken out.
+ * config.php as it goes into the archive, with the signing secrets taken out.
  *
- * An archive is a download that ends up on other people's disks, and the form
- * secret signs public form tokens. Only a literal in the file can leak: a
- * secret read from the environment or built at runtime is not in there at all.
- * If the configured secret is still in the text after the rewrite, the file is
- * refused rather than shipped.
+ * An archive is a download that ends up on other people's disks, and the
+ * secrets sign public form tokens and SSO handoffs. Only a literal in the file
+ * can leak: a secret read from the environment or built at runtime is not in
+ * there at all. If a configured secret is still in the text after the rewrite,
+ * the file is refused rather than shipped.
  *
  * @param string $path the config file to read, so the rewrite can be tested
  *                     without touching the install's own config.php
@@ -100,23 +105,33 @@ function backup_entries(string $dbSnapshot): array
 function backup_config_contents(string $path): string
 {
     $contents = (string) file_get_contents($path);
-    $secret   = config('security.form_secret');
+    $secrets  = [];
 
-    if (!is_string($secret) || $secret === '') {
+    foreach (['form_secret', 'sso_secret'] as $key) {
+        $value = config('security.' . $key);
+
+        if (is_string($value) && $value !== '') {
+            $secrets[$key] = $value;
+        }
+
+        // The key's value, whatever it was set to, becomes null.
+        $contents = (string) preg_replace(
+            "/(['\"]{$key}['\"]\s*=>\s*)(?:null|'[^']*'|\"[^\"]*\")/",
+            '$1null',
+            $contents
+        );
+    }
+
+    if (!$secrets) {
         return $contents; // Nothing configured, so nothing to remove.
     }
 
-    // The key's value, whatever it was set to, becomes null.
-    $contents = (string) preg_replace(
-        "/(['\"]form_secret['\"]\s*=>\s*)(?:null|'[^']*'|\"[^\"]*\")/",
-        '$1null',
-        $contents
-    );
-
-    if (str_contains($contents, $secret)) {
-        throw new RuntimeException(
-            'The form secret still appears in config.php in a place this backup cannot remove (a comment, or a value built from it). Remove it there, or set security.form_secret to null, and try again.'
-        );
+    foreach ($secrets as $secret) {
+        if (str_contains($contents, $secret)) {
+            throw new RuntimeException(
+                'The form secret or SSO secret still appears in config.php in a place this backup cannot remove (a comment, or a value built from it). Remove it there, or set security.form_secret and security.sso_secret to null, and try again.'
+            );
+        }
     }
 
     return $contents;
@@ -142,7 +157,8 @@ Created:  {$when}
 What is in here
   The PHP code (index.php, .htaccess, core/, admin/, theme/), the database
   (storage/data.sqlite), the media library, the sitemap and the migration
-  marker. config.php is included with security.form_secret removed.
+  marker. config.php is included with security.form_secret and
+  security.sso_secret removed.
 
 Putting it back
   1. Unzip the archive into the web root, so index.php and core/ land where the
@@ -157,10 +173,11 @@ What is not in here
   The page cache, the logs, the sessions, the import stash and the test suite.
   The cache rebuilds on the next visit; the rest belongs to the old host.
 
-The form secret
-  security.form_secret was removed, so public form tokens fall back to a value
-  derived from the install path. Set a new random secret in config.php if the
-  site's forms are in use.
+The signing secrets
+  security.form_secret and security.sso_secret were removed. Public form tokens
+  fall back to a value derived from the install path; SSO is disabled until a
+  new security.sso_secret of at least 32 characters is set. Set new random
+  secrets in config.php if forms or SSO are in use.
 TXT;
 }
 

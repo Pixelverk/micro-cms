@@ -22,6 +22,7 @@ return array_replace_recursive($base, [
 
     'security'         => [
         'form_secret'           => str_repeat('t', 32),
+        'sso_secret'            => str_repeat('s', 32),
         'login_max_attempts'    => 3,
         'login_lockout_seconds' => 60,
     ],
