@@ -1,0 +1,282 @@
+<?php
+declare(strict_types=1);
+
+/*
+|--------------------------------------------------------------------------
+| Headless installer
+|--------------------------------------------------------------------------
+|
+| php bin/install.php with CMS_CONFIG_FILE pointing at the site's config.
+|
+| Default: the active theme's demo + the two fleet accounts.
+| --empty: no demo, no homepage.
+| --demo: the demo + the three local demo users.
+|
+| Success prints one JSON object to stdout. Errors go to stderr with a
+| non-zero exit: 2 usage, 3 existing database, 4 config/write, 5 database,
+| 6 theme demo.
+|
+*/
+
+define('CMS_PATH', dirname(__DIR__));
+define('CORE_PATH', CMS_PATH . '/core');
+
+date_default_timezone_set('UTC');
+
+require_once CORE_PATH . '/modules/platform/bootstrap.php';
+
+function install_usage(): string
+{
+    return <<<TXT
+Usage:
+  php bin/install.php --site-url=URL --site-title=TITLE \\
+      --client-user=NAME --client-email=EMAIL \\
+      --staff-user=NAME --staff-email=EMAIL [options]
+
+  php bin/install.php --empty [same site and account options]
+  php bin/install.php --demo
+
+Options:
+  --site-url=URL          Canonical origin, e.g. https://example.com
+  --site-title=TITLE      Site title
+  --language=CODE         Site language (default sv)
+  --timezone=ZONE         IANA timezone (default Europe/Stockholm)
+  --contact-email=EMAIL   Contact address (default: the staff email)
+  --admin-language=CODE   Admin language: en or sv (default: the site language
+                          when it is supported, otherwise en)
+  --client-user=NAME      Site-owner account (role editor)
+  --client-email=EMAIL
+  --staff-user=NAME       Staff account (role admin)
+  --staff-email=EMAIL
+  --empty                 No theme demo; no homepage until one is set
+  --demo                  Local demo: theme demo + admin/editor/author demo
+                          users, with the local defaults
+  --help                  This text
+
+CMS_CONFIG_FILE must point at the install's config file (absolute).
+TXT;
+}
+
+function install_fail(string $message, int $code = 2): void
+{
+    fwrite(STDERR, "install: {$message}\n");
+    exit($code);
+}
+
+$options = [];
+$flags   = [];
+
+$valueOptions = [
+    'site-url', 'site-title', 'language', 'timezone', 'contact-email',
+    'client-user', 'client-email', 'staff-user', 'staff-email', 'admin-language',
+];
+$flagOptions = ['empty', 'demo', 'help'];
+
+for ($i = 1; $i < $argc; $i++) {
+    $arg = $argv[$i];
+
+    if (!str_starts_with($arg, '--')) {
+        install_fail("unexpected argument '{$arg}'");
+    }
+
+    $name  = substr($arg, 2);
+    $value = null;
+
+    if (str_contains($name, '=')) {
+        [$name, $value] = explode('=', $name, 2);
+    }
+
+    if (in_array($name, $flagOptions, true)) {
+        if ($value !== null) {
+            install_fail("--{$name} takes no value");
+        }
+
+        $flags[$name] = true;
+        continue;
+    }
+
+    if (!in_array($name, $valueOptions, true)) {
+        install_fail("unknown option --{$name}");
+    }
+
+    if ($value === null) {
+        $i++;
+
+        if ($i >= $argc) {
+            install_fail("--{$name} needs a value");
+        }
+
+        $value = $argv[$i];
+
+        if (str_starts_with($value, '--')) {
+            install_fail("--{$name} needs a value");
+        }
+    }
+
+    if (array_key_exists($name, $options)) {
+        install_fail("--{$name} was given more than once");
+    }
+
+    $options[$name] = $value;
+}
+
+if (isset($flags['help'])) {
+    echo install_usage(), "\n";
+    exit(0);
+}
+
+if (isset($flags['empty']) && isset($flags['demo'])) {
+    install_fail('--empty and --demo are mutually exclusive');
+}
+
+$demo  = isset($flags['demo']);
+$empty = isset($flags['empty']);
+
+if ($demo && $options) {
+    install_fail('--demo takes no site or account options');
+}
+
+// ------------------------------------------------------------------ config
+
+if (getenv('CMS_CONFIG_FILE') === false || getenv('CMS_CONFIG_FILE') === '') {
+    install_fail('CMS_CONFIG_FILE must point at the install config file (absolute)', 4);
+}
+
+try {
+    $configFile = config_file_path();
+} catch (Throwable $exception) {
+    install_fail($exception->getMessage(), 4);
+}
+
+if (!is_file($configFile) || !is_writable($configFile)) {
+    install_fail("the config file is missing or not writable: {$configFile}", 4);
+}
+
+try {
+    $config = require $configFile;
+} catch (Throwable $exception) {
+    install_fail('the config file could not be loaded: ' . $exception->getMessage(), 4);
+}
+
+define('STORAGE_PATH', $config['storage_path'] ?? CMS_PATH . '/storage');
+
+try {
+    bootstrap_core();
+} catch (Throwable $exception) {
+    install_fail('the module set could not be loaded: ' . $exception->getMessage(), 5);
+}
+
+require CORE_PATH . '/bootstrap/setup.php';
+
+// ------------------------------------------------------------------ profile
+
+if ($demo) {
+    $profile = setup_demo_profile();
+} else {
+    foreach (['site-url', 'site-title', 'client-user', 'client-email', 'staff-user', 'staff-email'] as $required) {
+        if (!isset($options[$required]) || trim((string) $options[$required]) === '') {
+            install_fail("--{$required} is required");
+        }
+    }
+
+    $siteUrl    = trim((string) $options['site-url']);
+    $siteTitle  = trim((string) $options['site-title']);
+    $language   = (string) ($options['language'] ?? 'sv');
+    $timezone   = (string) ($options['timezone'] ?? 'Europe/Stockholm');
+    $clientUser = trim((string) $options['client-user']);
+    $clientMail = trim((string) $options['client-email']);
+    $staffUser  = trim((string) $options['staff-user']);
+    $staffMail  = trim((string) $options['staff-email']);
+    $contact    = trim((string) ($options['contact-email'] ?? $staffMail));
+
+    if (!preg_match('#^https?://[a-z0-9.\-]+(:\d+)?$#i', $siteUrl)) {
+        install_fail('--site-url must be an absolute origin such as https://example.com');
+    }
+
+    if (!validate_language_code($language)) {
+        install_fail('--language must be a two-letter language code');
+    }
+
+    if (!in_array($timezone, timezone_identifiers_list(), true)) {
+        install_fail('--timezone must be an IANA timezone');
+    }
+
+    if (!validate_email($clientMail) || !validate_email($staffMail) || !validate_email($contact)) {
+        install_fail('the client, staff and contact emails must be valid');
+    }
+
+    if (!preg_match('/^[a-z0-9._-]{3,32}$/', $clientUser)
+        || !preg_match('/^[a-z0-9._-]{3,32}$/', $staffUser)
+    ) {
+        install_fail('usernames must be 3-32 characters of a-z, 0-9, dot, underscore or dash');
+    }
+
+    if ($clientUser === $staffUser) {
+        install_fail('the client and staff usernames must differ');
+    }
+
+    if (strtolower($clientMail) === strtolower($staffMail)) {
+        install_fail('the client and staff emails must differ');
+    }
+
+    $adminLanguage = (string) ($options['admin-language']
+        ?? (array_key_exists($language, admin_languages()) ? $language : 'en'));
+
+    if (!array_key_exists($adminLanguage, admin_languages())) {
+        install_fail('--admin-language must be en or sv');
+    }
+
+    $clientPassword = bin2hex(random_bytes(16));
+    $staffPassword  = bin2hex(random_bytes(16));
+
+    $profile = [
+        'mode'                   => $empty ? 'empty' : 'fleet',
+        'site_url'               => $siteUrl,
+        'site_title'             => $siteTitle,
+        'site_language'          => $language,
+        'timezone'               => $timezone,
+        'contact_email'          => $contact,
+        'admin_default_language' => $adminLanguage,
+        'client' => [
+            'username' => $clientUser,
+            'email'    => $clientMail,
+            'password' => $clientPassword,
+        ],
+        'staff' => [
+            'username' => $staffUser,
+            'email'    => $staffMail,
+            'password' => $staffPassword,
+        ],
+    ];
+}
+
+// ------------------------------------------------------------------ storage
+
+if (!is_dir(STORAGE_PATH) && !is_writable(dirname(STORAGE_PATH))) {
+    install_fail("the storage directory's parent is not writable: " . dirname(STORAGE_PATH), 4);
+}
+
+if (is_dir(STORAGE_PATH) && !is_writable(STORAGE_PATH)) {
+    install_fail('the storage directory is not writable: ' . STORAGE_PATH, 4);
+}
+
+if (is_file(STORAGE_PATH . '/data.sqlite')) {
+    install_fail('a database already exists at ' . STORAGE_PATH . '/data.sqlite', 3);
+}
+
+// ------------------------------------------------------------------ install
+
+try {
+    $result = setup_install($profile);
+} catch (RuntimeException $exception) {
+    $code = (int) $exception->getCode();
+
+    install_fail($exception->getMessage(), in_array($code, [2, 3, 4, 5, 6], true) ? $code : 5);
+} catch (Throwable $exception) {
+    install_fail('install failed: ' . $exception->getMessage(), 5);
+}
+
+echo json_encode(
+    $result,
+    JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT
+), "\n";

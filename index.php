@@ -190,6 +190,7 @@ if (!$production && $needsInstall && is_file($dbPath)) {
 // check for first run setup
 if ($needsInstall || !$setupComplete) {
     require CORE_PATH . '/bootstrap/setup.php';
+    setup_web_run();
 }
 
 // 2. Media

@@ -126,6 +126,7 @@ function test_build_seed_template(string $templatePath): void
     $code = <<<'PHP'
 require %s . '/tests/bootstrap.php';
 require CORE_PATH . '/bootstrap/setup.php';
+setup_install(setup_demo_profile());
 PHP;
 
     $command = escapeshellarg(PHP_BINARY)
