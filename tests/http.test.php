@@ -1661,22 +1661,38 @@ t('a content type meta field is edited and validated', function () use ($base) {
     db()->prepare("DELETE FROM content WHERE id = :id")->execute(['id' => $id]);
 });
 
-t('the editor offers the component library as an add panel', function () use ($base) {
+t('the editor offers the section library as a dialog', function () use ($base) {
     http_login($base);
 
     [$status, $editor] = http('GET', $base . '/admin/content/edit?type=page');
 
     assert_eq(200, $status);
 
-    // The Add section tab and the panel it opens.
-    assert_contains('data-editor-panel-target="add"', $editor, 'the Add section tab is present');
-    assert_contains('data-editor-panel="add"', $editor, 'the add panel is rendered');
-    assert_contains('data-editor-add-component="hero-section"', $editor, 'a tile adds its component');
-    assert_contains('The opening band: heading, text, buttons and an image.', $editor, 'the tile shows the description');
-    assert_contains('theme/assets/previews/hero-section.svg', $editor, 'the tile shows the preview');
+    // The Add section action opens the dialog rather than a sidebar panel.
+    assert_contains('data-section-picker-open', $editor, 'the Add section action is present');
+    assert_not_contains('data-editor-panel="add"', $editor, 'there is no add panel');
 
-    // The old dialog and name-only palette are gone.
-    assert_not_contains('id="component-picker"', $editor);
+    assert_contains('id="component-picker"', $editor, 'the dialog is rendered');
+    assert_contains('aria-labelledby="component-picker-title"', $editor);
+    assert_contains('data-section-picker-search', $editor, 'the dialog searches sections');
+    assert_contains('data-section-picker-card', $editor, 'section cards are selectable');
+    assert_contains('data-editor-add-component="hero-section"', $editor, 'a card selects its section');
+    assert_contains('data-section-picker-add disabled', $editor, 'Add is disabled until a card is selected');
+    assert_contains('The opening band: heading, text, buttons and an image.', $editor, 'the card shows the description');
+    assert_contains('theme/assets/previews/hero-section.svg', $editor, 'the card shows the preview');
+
+    // The sidebar is a menu/drawer, and device controls sit with the canvas.
+    assert_contains('id="editor-sidebar"', $editor, 'the pushed panels share one sidebar');
+    assert_contains('data-editor-drawer-toggle', $editor, 'the mobile drawer has an opener');
+    assert_contains('data-editor-drawer-close', $editor, 'the drawer can close');
+    assert_contains('class="editor-canvas-actions"', $editor, 'the canvas bar owns Preview and Save');
+    assert_contains('data-editor-save-state', $editor, 'the save state lives with the canvas');
+    assert_contains('form="save"', $editor, 'the canvas Save button submits the editor form');
+    assert_not_contains('editor-canvas-hint', $editor, 'the explanatory canvas hint is gone');
+    assert_contains('class="editor-menu-title"', $editor, 'the menu carries the page title');
+    assert_not_contains('class="editor-toolbar"', $editor, 'the redundant sidebar header is gone');
+
+    // The name-only palette is still gone.
     assert_not_contains('draggable-component', $editor);
 
     // The icon browser ships with the editor, one tile per icon the theme has.

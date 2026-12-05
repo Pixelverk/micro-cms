@@ -146,8 +146,8 @@ nothing.
 
 ## Component previews
 
-The editor's **Add section** panel shows every component this content type offers
-as a tile. Two optional things make a tile useful:
+The editor's **Add section** dialog shows every component this content type offers
+as a card. Two optional things make a tile useful:
 
 * `'description' => 'One line'` in the component array, next to `label`, says
   what the component is for;

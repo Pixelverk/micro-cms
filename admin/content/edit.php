@@ -391,70 +391,19 @@ $editorVisitUrl   = $isEdit ? url($slug === $homepageSlug ? '' : $url) : '';
 $editorPreviewUrl = $isEdit ? preview_url($editorVisitUrl) : '';
 $historyCount     = $isEdit ? count_content_versions((int) $contentData['id']) : 0;
 
-$headerActions = '<div class="header-actions">';
-
-if ($isEdit) {
-    $headerActions .= '<a class="btn-small btn-preview" href="' . e($editorPreviewUrl) . '" target="_blank" rel="noopener" title="'
-        . e(admin_trans('editor_preview_title')) . '">' . e(admin_trans('common_preview')) . '</a>';
-}
-
-$headerActions .= '<button class="btn-primary" type="submit" form="save">'
-    . e(admin_trans('editor_save', ['type' => $typeLabel])) . '</button>';
-$headerActions .= '</div>';
-
 ob_start();
 ?>
 <div class="editor-workspace"
      data-editor-root
      data-editor-mode="<?= e($editorMode) ?>"
      data-preview-url="<?= e(url('admin/content/preview')) ?>"
-     data-preview-loading="<?= e(admin_trans('editor_preview_loading')) ?>"
-     data-preview-updating="<?= e(admin_trans('editor_preview_updating')) ?>"
-     data-preview-ready="<?= e(admin_trans('editor_preview_ready')) ?>"
-     data-preview-failed="<?= e(admin_trans('editor_preview_failed')) ?>"
      data-save-state-saved="<?= e(admin_trans('editor_save_state_saved')) ?>"
      data-save-state-dirty="<?= e(admin_trans('editor_save_state_dirty')) ?>">
-    <aside class="editor-panel">
-        <div class="editor-toolbar">
-            <a class="editor-back" href="<?= e(url('content') . '?type=' . urlencode($type)) ?>">
-                <span aria-hidden="true">&larr;</span>
-                <?= e(admin_trans('editor_back')) ?>
-            </a>
-
-            <div class="editor-toolbar-title">
-                <strong><?= e($isEdit
-                    ? admin_trans('editor_editing', ['type' => $typeLabel, 'title' => $title])
-                    : admin_trans('editor_create', ['type' => $typeLabel])) ?></strong>
-
-                <?php if ($isEdit): ?>
-                    <span class="editor-toolbar-links">
-                        <a href="<?= e($editorVisitUrl) ?>" target="_blank" rel="noopener"><?= e(admin_trans('editor_visit', ['type' => $typeLabel])) ?></a>
-                        <a href="<?= e(url('admin/content/versions') . '?type=' . urlencode($type) . '&id=' . (int) $contentData['id']) ?>"><?= e(admin_trans('versions_history')) ?> (<?= (int) $historyCount ?>)</a>
-                    </span>
-                <?php endif; ?>
-            </div>
-
-            <span class="editor-save-state" data-editor-save-state><?= e(admin_trans('editor_save_state_saved')) ?></span>
-        </div>
-
-        <div class="editor-view-controls">
-            <div class="editor-devices" role="group" aria-label="<?= e(admin_trans('editor_device_group')) ?>">
-                <button type="button" data-editor-device="desktop" aria-pressed="true"><?= e(admin_trans('editor_device_desktop')) ?></button>
-                <button type="button" data-editor-device="tablet" aria-pressed="false"><?= e(admin_trans('editor_device_tablet')) ?></button>
-                <button type="button" data-editor-device="mobile" aria-pressed="false"><?= e(admin_trans('editor_device_mobile')) ?></button>
-            </div>
-
-            <label class="editor-scale">
-                <span class="off-screen"><?= e(admin_trans('editor_scale')) ?></span>
-                <select data-editor-scale>
-                    <option value="auto">Auto</option>
-                    <option value="50">50 %</option>
-                    <option value="75">75 %</option>
-                    <option value="100">100 %</option>
-                    <option value="125">125 %</option>
-                    <option value="150">150 %</option>
-                </select>
-            </label>
+    <aside class="editor-panel" id="editor-sidebar" aria-label="<?= e(admin_trans('editor_panel_nav')) ?>">
+        <div class="editor-drawer-bar">
+            <button type="button" class="editor-drawer-close" data-editor-drawer-close aria-label="<?= e(admin_trans('editor_drawer_close')) ?>">
+                <?= icon('xmark', 16) ?>
+            </button>
         </div>
 
 <?php if ($restoringAutosave): ?>
@@ -544,50 +493,99 @@ $seoPreviewAttrs = 'data-seo-preview'
 
     <!-- The editor's own navigation. Fields stay inside this one form; the
          panels only decide what is visible. -->
-    <nav class="editor-panel-nav" aria-label="<?= e(admin_trans('editor_panel_nav')) ?>">
-        <button type="button" data-editor-panel-target="page"><?= e(admin_trans('editor_panel_page')) ?></button>
-        <button type="button" data-editor-panel-target="seo"><?= e(admin_trans('editor_panel_seo')) ?></button>
-        <?php if ($richTextEditor === null): ?>
-            <button type="button" data-editor-panel-target="sections"><?= e(admin_trans('editor_panel_sections')) ?></button>
-            <button type="button" data-editor-panel-target="add"><?= e(admin_trans('editor_panel_add')) ?></button>
-        <?php else: ?>
-            <button type="button" data-editor-panel-target="content"><?= e(admin_trans('editor_panel_content')) ?></button>
-        <?php endif; ?>
-        <?php if ($isEdit): ?>
-            <a href="<?= e(url('admin/content/versions') . '?type=' . urlencode($type) . '&id=' . (int) $contentData['id']) ?>"><?= e(admin_trans('editor_panel_versions')) ?></a>
-        <?php endif; ?>
-    </nav>
-
     <div class="editor-panel-views">
-        <section class="editor-panel-view" data-editor-panel="page" hidden></section>
-        <section class="editor-panel-view" data-editor-panel="seo" hidden></section>
+        <section class="editor-panel-view editor-menu" data-editor-panel="menu" hidden>
+            <div class="editor-menu-title-row">
+                <strong class="editor-menu-title"><?= e($isEdit ? $title : admin_trans('editor_create', ['type' => $typeLabel])) ?></strong>
+                <?php if ($isEdit): ?>
+                    <a class="editor-menu-visit" href="<?= e($editorVisitUrl) ?>" target="_blank" rel="noopener" title="<?= e(admin_trans('editor_visit', ['type' => $typeLabel])) ?>" aria-label="<?= e(admin_trans('editor_visit', ['type' => $typeLabel])) ?>">
+                        <?= icon('open-in-browser', 16) ?>
+                    </a>
+                <?php endif; ?>
+            </div>
+            <p class="editor-menu-path"><?= e($url) ?></p>
+            <div class="editor-menu-heading">
+                <span class="editor-menu-eyebrow"><?= e($typeLabel) ?></span>
+                <span class="status status-<?= e($status) ?>"><?= e(content_status_label($status)) ?></span>
+            </div>
+
+            <nav class="editor-menu-list" aria-label="<?= e(admin_trans('editor_panel_nav')) ?>">
+                <button type="button" class="editor-menu-row" data-editor-panel-target="page">
+                    <?= icon('settings', 16) ?>
+                    <span><?= e(admin_trans('editor_panel_page')) ?></span>
+                    <span class="editor-menu-chevron" aria-hidden="true">&rsaquo;</span>
+                </button>
+                <button type="button" class="editor-menu-row" data-editor-panel-target="seo">
+                    <?= icon('search', 16) ?>
+                    <span><?= e(admin_trans('editor_panel_seo')) ?></span>
+                    <span class="editor-menu-chevron" aria-hidden="true">&rsaquo;</span>
+                </button>
+                <?php if ($isEdit): ?>
+                    <a class="editor-menu-row" href="<?= e(url('admin/content/versions') . '?type=' . urlencode($type) . '&id=' . (int) $contentData['id']) ?>">
+                        <?= icon('clock', 16) ?>
+                        <span><?= e(admin_trans('editor_panel_versions')) ?></span>
+                        <span class="editor-menu-count"><?= (int) $historyCount ?></span>
+                        <span class="editor-menu-chevron" aria-hidden="true">&rsaquo;</span>
+                    </a>
+                <?php endif; ?>
+                <?php if ($richTextEditor === null): ?>
+                    <button type="button" class="editor-menu-row" data-editor-panel-target="sections">
+                        <?= icon('view-grid', 16) ?>
+                        <span><?= e(admin_trans('editor_panel_sections')) ?></span>
+                        <span class="editor-menu-count"><?= count($components) ?></span>
+                        <span class="editor-menu-chevron" aria-hidden="true">&rsaquo;</span>
+                    </button>
+                <?php else: ?>
+                    <button type="button" class="editor-menu-row" data-editor-panel-target="content">
+                        <?= icon('post', 16) ?>
+                        <span><?= e(admin_trans('editor_panel_content')) ?></span>
+                        <span class="editor-menu-chevron" aria-hidden="true">&rsaquo;</span>
+                    </button>
+                <?php endif; ?>
+            </nav>
+
+            <?php if ($richTextEditor === null): ?>
+                <button type="button" class="editor-menu-add" data-section-picker-open>
+                    <?= icon('plus', 16) ?>
+                    <?= e(admin_trans('editor_panel_add')) ?>
+                </button>
+            <?php endif; ?>
+
+            <a class="editor-section-back" href="<?= e(url('content') . '?type=' . urlencode($type)) ?>">
+                <span aria-hidden="true">&larr;</span>
+                <?= e(admin_trans('editor_back')) ?>
+            </a>
+        </section>
+
+        <section class="editor-panel-view" data-editor-panel="page" hidden>
+            <button type="button" class="editor-section-back" data-editor-panel-target="menu">
+                <span aria-hidden="true">&larr;</span>
+                <?= e(admin_trans('editor_back_to_menu')) ?>
+            </button>
+        </section>
+        <section class="editor-panel-view" data-editor-panel="seo" hidden>
+            <button type="button" class="editor-section-back" data-editor-panel-target="menu">
+                <span aria-hidden="true">&larr;</span>
+                <?= e(admin_trans('editor_back_to_menu')) ?>
+            </button>
+        </section>
 
         <?php if ($richTextEditor === null): ?>
             <section class="editor-panel-view" data-editor-panel="sections" hidden>
+                <button type="button" class="editor-section-back" data-editor-panel-target="menu">
+                    <span aria-hidden="true">&larr;</span>
+                    <?= e(admin_trans('editor_back_to_menu')) ?>
+                </button>
                 <div class="editor-panel-heading">
                     <h2><?= e(admin_trans('editor_panel_sections')) ?></h2>
-                    <button type="button" class="btn-small" data-editor-panel-target="add"><?= e(admin_trans('editor_panel_add')) ?></button>
                 </div>
                 <p class="editor-section-list-help"><?= e(admin_trans('editor_section_list_help')) ?></p>
                 <p class="editor-section-list-empty" data-editor-section-empty><?= e(admin_trans('editor_section_list_empty')) ?></p>
                 <div class="editor-section-list" data-editor-section-list></div>
-            </section>
-
-            <section class="editor-panel-view" data-editor-panel="add" hidden>
-                <div class="editor-panel-heading">
-                    <h2><?= e(admin_trans('editor_panel_add')) ?></h2>
-                </div>
-                <div class="editor-add-grid">
-                    <?php foreach ($availableComponents as $componentName => $componentInfo): ?>
-                        <button type="button" class="editor-add-tile" data-editor-add-component="<?= e($componentName) ?>">
-                            <?php if (!empty($componentInfo['preview'])): ?>
-                                <img class="editor-add-preview" src="<?= e($componentInfo['preview']) ?>" alt="">
-                            <?php endif; ?>
-                            <span class="editor-add-label"><?= e($componentInfo['label']) ?></span>
-                            <span class="editor-add-description"><?= e($componentInfo['description']) ?></span>
-                        </button>
-                    <?php endforeach; ?>
-                </div>
+                <button type="button" class="editor-menu-add" data-section-picker-open>
+                    <?= icon('plus', 16) ?>
+                    <?= e(admin_trans('editor_panel_add')) ?>
+                </button>
             </section>
 
             <section class="editor-panel-view" data-editor-panel="section" data-section-view="content" hidden>
@@ -596,13 +594,20 @@ $seoPreviewAttrs = 'data-seo-preview'
                     <?= e(admin_trans('editor_section_back')) ?>
                 </button>
 
+                <h2 class="editor-section-heading" data-editor-section-heading></h2>
+
                 <div class="editor-section-tabs" role="group" aria-label="<?= e(admin_trans('editor_section_tabs')) ?>">
                     <button type="button" class="is-active" data-editor-section-view="content"><?= e(admin_trans('editor_panel_content')) ?></button>
                     <button type="button" data-editor-section-view="design"><?= e(admin_trans('editor_design_tab')) ?></button>
                 </div>
             </section>
         <?php else: ?>
-            <section class="editor-panel-view" data-editor-panel="content" hidden></section>
+            <section class="editor-panel-view" data-editor-panel="content" hidden>
+                <button type="button" class="editor-section-back" data-editor-panel-target="menu">
+                    <span aria-hidden="true">&larr;</span>
+                    <?= e(admin_trans('editor_back_to_menu')) ?>
+                </button>
+            </section>
         <?php endif; ?>
     </div>
 
@@ -963,10 +968,42 @@ $seoPreviewAttrs = 'data-seo-preview'
 
     </aside>
 
+    <div class="editor-drawer-backdrop" data-editor-drawer-close hidden></div>
+
     <section class="editor-canvas" aria-label="<?= e(admin_trans('editor_canvas_title')) ?>">
         <div class="editor-canvas-bar">
-            <span class="editor-preview-status" data-editor-preview-status role="status" aria-live="polite"><?= e(admin_trans('editor_preview_waiting')) ?></span>
-            <span class="editor-canvas-hint"><?= e(admin_trans('editor_canvas_hint')) ?></span>
+            <button type="button" class="editor-drawer-toggle" data-editor-drawer-toggle aria-controls="editor-sidebar" aria-expanded="false">
+                <?= icon('menu', 16) ?>
+                <?= e(admin_trans('editor_drawer_open')) ?>
+            </button>
+
+            <div class="editor-view-controls">
+                <div class="editor-devices" role="group" aria-label="<?= e(admin_trans('editor_device_group')) ?>">
+                    <button type="button" data-editor-device="desktop" aria-pressed="true"><?= e(admin_trans('editor_device_desktop')) ?></button>
+                    <button type="button" data-editor-device="tablet" aria-pressed="false"><?= e(admin_trans('editor_device_tablet')) ?></button>
+                    <button type="button" data-editor-device="mobile" aria-pressed="false"><?= e(admin_trans('editor_device_mobile')) ?></button>
+                </div>
+
+                <label class="editor-scale">
+                    <span class="off-screen"><?= e(admin_trans('editor_scale')) ?></span>
+                    <select data-editor-scale>
+                        <option value="auto">Auto</option>
+                        <option value="50">50 %</option>
+                        <option value="75">75 %</option>
+                        <option value="100">100 %</option>
+                        <option value="125">125 %</option>
+                        <option value="150">150 %</option>
+                    </select>
+                </label>
+            </div>
+
+            <div class="editor-canvas-actions">
+                <span class="editor-save-state" data-editor-save-state><?= e(admin_trans('editor_save_state_saved')) ?></span>
+                <?php if ($isEdit): ?>
+                    <a class="btn-small btn-preview" href="<?= e($editorPreviewUrl) ?>" target="_blank" rel="noopener" title="<?= e(admin_trans('editor_preview_title')) ?>"><?= e(admin_trans('common_preview')) ?></a>
+                <?php endif; ?>
+                <button class="btn-small btn-primary" type="submit" form="save"><?= e(admin_trans('editor_save', ['type' => $typeLabel])) ?></button>
+            </div>
         </div>
 
         <div class="editor-canvas-viewport" data-editor-viewport>
@@ -991,6 +1028,9 @@ window.csrfToken = <?= json_encode(csrf_token()) ?>;
 
 <?php include CMS_PATH . '/admin/partials/image-picker.php'; ?>
 <?php include CMS_PATH . '/admin/partials/icon-picker.php'; ?>
+<?php if ($richTextEditor === null): ?>
+    <?php include CMS_PATH . '/admin/partials/component-picker.php'; ?>
+<?php endif; ?>
 <?php include CMS_PATH . '/admin/partials/content-editor-templates.php'; ?>
 <script type="module" src="<?= admin_asset('admin/assets/editor-panels.js') ?>"></script>
 <script type="module" src="<?= admin_asset('admin/assets/content-editor.js') ?>"></script>

@@ -2323,7 +2323,7 @@ All six decisions are confirmed.
 
 # Track I — Laravel-style editor sidebar
 
-**Status:** proposed; no code changed yet. Track G shipped the canvas and panels,
+**Status:** I1–I3 shipped. Track I complete. Track G shipped the canvas and panels,
 but a side-by-side review of the Laravel builder shows that the sidebar
 information architecture is still the weak part: a permanent tab strip mixes
 navigation with actions, and **Add section** is a peer tab that inserts on one
@@ -2341,11 +2341,18 @@ only inserts complete sections.
 
 | Phase | Work | Size |
 | --- | --- | --- |
-| **I1** | Root sidebar menu, pushed Page/SEO/Sections/detail panels, section list, panel footer and back paths. | M |
-| **I2** | Add-section modal with search, preview grid, explicit selection and Add action, placement hint. | M |
-| **I3** | Mobile drawer, focus/Escape/touch polish, CSS/JS cleanup, tests, docs and browser verification. | M |
+| **I1** | Root sidebar menu, pushed Page/SEO/Sections/detail panels, section list, panel footer and back paths. **Shipped.** | M |
+| **I2** | Add-section modal with search, preview grid, explicit selection and Add action, placement hint. **Shipped.** | M |
+| **I3** | Mobile drawer, focus/Escape/touch polish, CSS/JS cleanup, tests, docs and browser verification. **Shipped.** | M |
 
 ### I1 — Root menu and pushed panels
+
+**Shipped.** The sidebar now opens on a Page/SEO/Versions/Sections menu with the
+page path, status badge, section count and Add section button. Page, SEO,
+Sections, Add and section detail are pushed panels with back paths; the old
+horizontal tab strip is gone. The section list has drag handles, labels and
+chevrons, with Add section below the list. Rich text opens on Content and can
+reach the menu from its back button.
 
 * The sidebar opens on a **menu**, not the Page fields and not a tab strip:
   - compact page card: title, path, status badge and preview link;
@@ -2366,6 +2373,14 @@ only inserts complete sections.
 
 ### I2 — Add-section modal
 
+**Shipped.** Add section now opens `admin/partials/component-picker.php` as a
+modal with search, preview cards and the placement hint. A card only selects;
+the footer **Add section** button stays disabled until selection. Add inserts
+after the current section or at the end, closes the dialog and focuses the
+section back action. Escape, the close button and the backdrop close without a
+change and return focus to the opener. The old Add panel and its one-click tile
+handler are gone; only sections are listed.
+
 * Replace the Add section panel with a modal dialog that evolves
   `admin/partials/component-picker.php`, using the existing admin dialog
   conventions (focus trap, Escape, backdrop close, focus returned to the opener,
@@ -2384,6 +2399,32 @@ only inserts complete sections.
 * Remove the Add panel, its tile markup and the insert-on-click handler.
 
 ### I3 — Responsive, cleanup and verification
+
+**Follow-up shipped.** The selected-section panel now shows the component fields
+directly: the Components fieldset/legend and the card summary are hidden, the
+fieldset border is removed, and a section heading sits above Content/Design.
+Every panel's back link is moved to the end of the panel in the DOM, pinned to
+the bottom of the sidebar as a full-width, button-style action, so tab order ends at it.
+
+The redundant sidebar header is gone. The menu page card now carries the title,
+path, status and visit link; Versions carries the history count. Save state
+moved to the canvas bar, and **Back to content** sits at the bottom of the menu.
+The drawer keeps only a small close bar on phones. Preview and Save moved from
+the shared header to the canvas bar's top-right; the preview-status and
+"edit in the sidebar" text are gone. The Content/Design segment is intrinsic
+width rather than a full-width bar. Canvas-bar controls share one height and
+align on their centers; the section rail was removed, and the preview viewport
+has 1rem gutters. The section hover toolbar is a tight segmented grid: no gaps,
+shared borders, and a single six-dot drag icon instead of the two-column
+`⋮⋮` text.
+
+**Shipped.** Below 900 px the sidebar is an off-canvas drawer with a backdrop
+and an **Edit page** toggle; the canvas takes the full viewport height. Device
+and zoom controls moved to the canvas bar, so they remain reachable with the
+drawer closed. The add dialog becomes a narrow sheet on phones. Drawer focus and
+Escape are explicit and do not fight the modal; modal Escape no longer closes
+the drawer underneath. Dead add-panel CSS and references are removed, and the
+user/developer/in-app docs now describe the menu, dialog and drawer.
 
 * Below 900 px the sidebar becomes an off-canvas drawer with overlay and a
   header toggle; the canvas takes the full width. Replaces the current stacked

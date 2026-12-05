@@ -146,7 +146,7 @@ Beyond what tests check:
 ### Add a theme component
 
 `theme/components/<name>.php` returns an array with `label`, `description` (the
-one line the Add section panel shows), `schema`, optional `variants`
+one line the Add section dialog shows), `schema`, optional `variants`
 (`key => label`), `children` (`'any'` | `'none'` | `'some'`),
 `allowed_children`, `css`, `js`, and `render`. Add the name
 to `theme.php` under the relevant `content_types[...]['available_components']`,
@@ -219,7 +219,7 @@ block before including the layout.
 * **The visual editor has two previews.** The canvas POSTs the form to
   `admin/content/preview.php`, which uses the same `content_editor_payload()`
   builder as save but writes nothing; keep it that way. Both editor modes use
-  the same shell. Rich-text types have no sections, add panel or Design tab.
+  the same shell. Rich-text types have no sections, add action or Design tab.
 * **The request contract is three files**: `.htaccess`,
   `deploy/caddy/site.caddy` and `tests/router.php`. Keep them in step. They
   block `core/`, `storage/`, `bin/`, `deploy/`, `tests/`, `config.php`,

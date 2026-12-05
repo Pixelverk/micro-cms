@@ -42,8 +42,10 @@ if (root) {
 
         if (name === 'section') {
             const selected = root.querySelector('#components-container > .component.is-selected');
+            const heading = root.querySelector('[data-editor-section-heading]');
 
             selected?.querySelector('details')?.setAttribute('open', '');
+            if (heading) heading.textContent = selected?.querySelector('.component-title')?.dataset.baseLabel || selected?.querySelector('.component-title')?.textContent?.trim() || '';
         }
     };
 
@@ -62,6 +64,41 @@ if (root) {
 
     sectionTabs.forEach((button) => {
         button.addEventListener('click', () => setSectionView(button.dataset.editorSectionView));
+    });
+
+    // The sidebar becomes a drawer below 900px. Keep the focus on something
+    // visible when it opens or closes.
+    const drawerToggle = root.querySelector('[data-editor-drawer-toggle]');
+    const drawerBackdrop = root.querySelector('.editor-drawer-backdrop');
+    const drawerClosers = Array.from(root.querySelectorAll('[data-editor-drawer-close]'));
+
+    const setDrawer = (open, returnFocus = false) => {
+        root.classList.toggle('is-drawer-open', open);
+        drawerToggle?.setAttribute('aria-expanded', open ? 'true' : 'false');
+
+        if (drawerBackdrop) drawerBackdrop.hidden = !open;
+
+        if (open) {
+            window.requestAnimationFrame(() => root.querySelector('[data-editor-drawer-close]')?.focus());
+        } else if (returnFocus) {
+            drawerToggle?.focus();
+        }
+    };
+
+    drawerToggle?.addEventListener('click', () => setDrawer(true));
+    drawerClosers.forEach((button) => button.addEventListener('click', () => setDrawer(false, true)));
+
+    document.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape' || !root.classList.contains('is-drawer-open')) return;
+        if (event.defaultPrevented) return;
+        if (document.querySelector('.modal-backdrop:not([hidden])')) return;
+
+        event.preventDefault();
+        setDrawer(false, true);
+    });
+
+    window.addEventListener('resize', () => {
+        if (window.innerWidth > 900) setDrawer(false);
     });
 
     window.cmsEditorPanels = {
@@ -89,17 +126,117 @@ if (root) {
 
     root.querySelector('.editor-columns')?.remove();
 
-    show(mode === 'rich-text' ? 'content' : 'page');
+    // Move each panel's back link to the end of its content so the visual
+    // order and the tab order both finish at the back action.
+    panels.forEach((panel) => {
+        const back = Array.from(panel.children).find((child) => child.classList.contains('editor-section-back'));
 
-    // Add-section tiles.
-    root.querySelectorAll('[data-editor-add-component]').forEach((tile) => {
-        tile.addEventListener('click', () => {
-            window.cmsEditor?.add(
-                tile.dataset.editorAddComponent,
-                window.cmsEditor?.selected?.() || null
-            );
-        });
+        if (back) panel.append(back);
     });
+
+    show(mode === 'rich-text' ? 'content' : 'menu');
+
+    // Add-section dialog. A card only selects; the footer button inserts.
+    const picker = document.getElementById('component-picker');
+
+    if (picker) {
+        const pickerSearch = picker.querySelector('[data-section-picker-search]');
+        const pickerCards = Array.from(picker.querySelectorAll('[data-section-picker-card]'));
+        const pickerAdd = picker.querySelector('[data-section-picker-add]');
+        const pickerPlacement = picker.querySelector('[data-section-picker-placement]');
+        const pickerEmpty = picker.querySelector('[data-section-picker-empty]');
+        let pickerType = null;
+
+        const pickerSelectedLabel = () => {
+            const path = window.cmsEditor?.selected?.();
+
+            if (!path) return '';
+
+            const card = document.querySelector(`#components-container > .component[data-path="${path}"]`);
+
+            return card?.querySelector('.component-title')?.textContent?.trim() || '';
+        };
+
+        const pickerPlacementText = () => {
+            const label = pickerSelectedLabel();
+
+            return label === ''
+                ? picker.dataset.placementEnd
+                : picker.dataset.placementAfter.replace('{section}', label);
+        };
+
+        const clearPickerSelection = () => {
+            pickerType = null;
+            pickerAdd.disabled = true;
+
+            pickerCards.forEach((card) => {
+                card.classList.remove('is-selected');
+                card.setAttribute('aria-pressed', 'false');
+            });
+        };
+
+        const filterPicker = () => {
+            const query = (pickerSearch?.value || '').trim().toLowerCase();
+            let shown = 0;
+
+            pickerCards.forEach((card) => {
+                const matches = query === '' || card.textContent.toLowerCase().includes(query);
+                card.hidden = !matches;
+                if (matches) shown++;
+            });
+
+            if (pickerEmpty) pickerEmpty.hidden = shown > 0;
+        };
+
+        const openPicker = (trigger) => {
+            clearPickerSelection();
+            if (pickerSearch) pickerSearch.value = '';
+            filterPicker();
+            if (pickerPlacement) pickerPlacement.textContent = pickerPlacementText();
+
+            openDialog(picker, trigger);
+            window.requestAnimationFrame(() => pickerSearch?.focus());
+        };
+
+        root.querySelectorAll('[data-section-picker-open]').forEach((button) => {
+            button.addEventListener('click', () => openPicker(button));
+        });
+
+        pickerCards.forEach((card) => {
+            card.addEventListener('click', () => {
+                pickerType = card.dataset.editorAddComponent;
+
+                pickerCards.forEach((candidate) => {
+                    const selected = candidate === card;
+                    candidate.classList.toggle('is-selected', selected);
+                    candidate.setAttribute('aria-pressed', selected ? 'true' : 'false');
+                });
+
+                pickerAdd.disabled = false;
+            });
+        });
+
+        pickerSearch?.addEventListener('input', filterPicker);
+
+        picker.querySelectorAll('[data-section-picker-cancel]').forEach((button) => {
+            button.addEventListener('click', () => closeDialog(picker));
+        });
+
+        picker.addEventListener('click', (event) => {
+            if (event.target === picker) closeDialog(picker);
+        });
+
+        pickerAdd?.addEventListener('click', () => {
+            if (pickerType === null) return;
+
+            const after = window.cmsEditor?.selected?.() || null;
+            window.cmsEditor?.add(pickerType, after);
+            closeDialog(picker);
+
+            const back = document.querySelector('[data-editor-panel="section"] [data-editor-panel-target="sections"]');
+            back?.focus();
+        });
+    }
 
     // The ordered section list mirrors the top-level cards. It is rebuilt when
     // the editor adds, removes, duplicates or renumbers one.
@@ -139,7 +276,12 @@ if (root) {
             text.className = 'editor-section-label';
             text.textContent = label;
 
-            button.append(handle, text);
+            const chevron = document.createElement('span');
+            chevron.className = 'editor-menu-chevron';
+            chevron.setAttribute('aria-hidden', 'true');
+            chevron.textContent = '›';
+
+            button.append(handle, text, chevron);
 
             button.addEventListener('click', () => {
                 window.cmsEditor?.select(path);
@@ -211,6 +353,13 @@ if (root) {
         list?.querySelectorAll('.editor-section-row').forEach((button) => {
             button.classList.toggle('is-active', button.dataset.sectionPath === event.detail?.path);
         });
+
+        const heading = root.querySelector('[data-editor-section-heading]');
+        const selected = root.querySelector('#components-container > .component.is-selected');
+
+        if (heading && currentPanel === 'section') {
+            heading.textContent = selected?.querySelector('.component-title')?.dataset.baseLabel || selected?.querySelector('.component-title')?.textContent?.trim() || '';
+        }
     });
 
     document.addEventListener('cms-editor:changed', renderList);

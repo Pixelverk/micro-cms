@@ -441,7 +441,7 @@ an undeclared name, and a declared taxonomy no content type offers.
 <?php
 return [
     'label'       => 'Hero',
-    'description' => 'One line the Add-component library shows.',
+    'description' => 'One line the Add section dialog shows.',
     'schema'      => [
         'title' => ['type' => 'text', 'label' => 'Title', 'default' => '', 'span' => 'full'],
         'image' => ['type' => 'image', 'label' => 'Image'],
@@ -524,21 +524,26 @@ cannot be removed.
 `admin/content/edit.php` is the big one, and both editor modes use the same
 shell: a sidebar of panels beside a same-origin iframe of the rendered page.
 
-* `admin/assets/editor-panels.js` moves the server-rendered groups into the
-  Page, SEO, Sections, Add-section and rich-text Content panels. The section
-  panel hosts the real component container and shows only the selected card.
+* `admin/assets/editor-panels.js` opens the sidebar on its root menu, moves
+  the server-rendered groups into the pushed Page, SEO, Sections and rich-text
+  Content panels, and owns the mobile drawer and the add dialog's selection
+  state. The section panel hosts the real component container and shows only
+  the selected card.
 * `admin/assets/editor-canvas.js` posts the form to
   `admin/content/preview.php` after a 500 ms debounce, loads the response into
   the iframe, and owns device/zoom, section selection, the toolbar, the rail
-  and drag ordering.
+  and drag ordering. Device/zoom, Preview and Save live in the canvas bar.
 * `admin/assets/content-editor.js` builds component cards, Quill fields,
   pickers, autosave and the narrow `window.cmsEditor` API the canvas uses.
 
 A type with `'editor' => 'rich-text'` shows one Content field; every other type
-shows the section list, add panel and section tabs. Assembled pages have
-**Content** and **Design** tabs: Design stores optional `variant`, `class` and
-`html_id` on the top-level node. The design values are validated in the shared
-builder and render a public `cms-section` wrapper only when set.
+shows the menu, section list and add action. Adding is a dialog
+(`admin/partials/component-picker.php`): a card selects, then **Add section**
+inserts after the current section or at the end. There are no layout/block tabs
+— the CMS inserts complete sections only. Assembled pages have **Content** and
+**Design** tabs: Design stores optional `variant`, `class` and `html_id` on the
+top-level node. The design values are validated in the shared builder and
+render a public `cms-section` wrapper only when set.
 
 The body is saved in the same shape either way, so the front end, search,
 versions, media usage and export do not care which editor was used. Also in the

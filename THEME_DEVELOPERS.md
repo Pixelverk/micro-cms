@@ -32,7 +32,7 @@ theme/
   partials/          shared PHP/CSS includes (form.php, pager.php, …)
   assets/            css, js, images, vendored libraries
     icons/           SVG icons the icon field and theme_icon() use
-    previews/        one image per component for the Add-component library
+    previews/        one image per component for the Add section dialog
   demo/              content.json + settings.json a fresh install imports
 ```
 
@@ -127,7 +127,7 @@ return [
 * `available_components` is the type's palette. A component not listed cannot
   be added to that type (existing content keeps rendering it).
 * `editor => 'rich-text'` makes the type one rich-text field instead of the
-  Add-component editor. The component is the first in `available_components`
+  Add section editor. The component is the first in `available_components`
   whose schema has a `quill` field; the stored body is still the usual
   one-component list, so nothing downstream changes. Absent means
   `'components'`.
@@ -292,7 +292,7 @@ public page has no wrapper, and nested components never get one.
 ### Previews
 
 Drop an image at `theme/assets/previews/<component>.<ext>` and the
-Add-component library shows it on that component's tile. Without one the tile
+Add section dialog shows it on that component's card. Without one the card
 is a neutral placeholder. The same folder is read for fallback components too.
 
 ### Nesting

@@ -63,21 +63,26 @@ narrow screen the sidebar becomes a drawer.
 ## 3. Creating and editing content
 
 Open **Content**, choose the type (Page, Blog Post, Portfolio Item), then
-**Add**. The editor is a live canvas of the page with a sidebar of panels:
+**Add**. The editor is a live canvas of the page with a sidebar menu:
 
 * **Page** — title, slug, parent, status and schedule, layout/header/footer,
   the type's Details and Images, and the Pre-publish checklist.
 * **SEO** — the search/social fields and their previews.
-* **Sections** — the ordered list of sections. Select one to edit it; drag the
-  handle to reorder, or use **Add section**.
-* **Add section** — the component library. A new section is inserted after the
-  selected one.
-* **Content** — for Blog Posts and Portfolio Items, the one rich-text field.
 * **Versions** — the existing history page.
+* **Sections** — the ordered list of sections. Select one to edit it, or drag
+  the handle to reorder.
+* **Content** — for Blog Posts and Portfolio Items, the one rich-text field.
+* **Add section** — opens the section library. A section is inserted after the
+  selected one, or last when nothing is selected.
+
+Page, SEO and Sections open as panels, with the back link at the bottom.
+
+The menu's page card shows the title, path, status and a visit link; **Versions** opens history. **Back to content** is at the bottom of the menu.
 
 The canvas updates from the form after a short pause, so you can see the real
-theme without saving. Use **Desktop / Tablet / Mobile** and the scale menu to
-check the layout.
+theme without saving. Use **Desktop / Tablet / Mobile** and the scale menu in
+the canvas bar to check the layout. On a phone, open the sidebar with
+**Edit page**; the canvas gets the full width when it is closed.
 
 ### Assembled pages
 
@@ -89,9 +94,11 @@ Pages are assembled from sections.
 * The section toolbar on the canvas has edit, move up/down, duplicate and
   remove. Dragging the handle in that toolbar, or the handle in the Sections
   list, reorders sections. Up/down buttons remain available for the keyboard.
-* **Add section** opens the component library; each tile shows what the
-  component is for and what it looks like. Children are added into the parent
-  section's inner area, as before.
+* **Add section** opens the library dialog: search, choose a card, then press
+  **Add section**. Choosing a card only selects it; it is not inserted until
+  you press Add. The dialog says whether the section goes after the selected
+  one or last on the page.
+* Children are added into the parent section's inner area, as before.
 
 ### Written types
 

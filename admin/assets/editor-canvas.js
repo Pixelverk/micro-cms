@@ -13,15 +13,10 @@ if (root) {
     const form = document.getElementById('save');
     const frame = root.querySelector('[data-editor-frame]');
     const viewport = root.querySelector('[data-editor-viewport]');
-    const status = root.querySelector('[data-editor-preview-status]');
     const saveState = root.querySelector('[data-editor-save-state]');
 
     if (form && frame && viewport) {
         const LABELS = {
-            loading: root.dataset.previewLoading || 'Loading preview…',
-            updating: root.dataset.previewUpdating || 'Updating preview…',
-            ready: root.dataset.previewReady || 'Preview updated',
-            failed: root.dataset.previewFailed || 'Preview unavailable — save and reload',
             saved: root.dataset.saveStateSaved || 'All changes saved',
             dirty: root.dataset.saveStateDirty || 'Unsaved changes',
         };
@@ -36,14 +31,6 @@ if (root) {
         let savedScroll = 0;
         let pendingScrollPath = null;
 
-        const setStatus = (text, className = '') => {
-            if (!status) return;
-
-            status.textContent = text;
-            status.classList.toggle('is-error', className === 'is-error');
-            status.classList.toggle('is-ready', className === 'is-ready');
-        };
-
         const setSaveState = (text, dirty) => {
             if (!saveState) return;
 
@@ -52,8 +39,11 @@ if (root) {
         };
 
         const layout = () => {
-            const availableWidth = viewport.clientWidth;
-            const availableHeight = viewport.clientHeight;
+            const styles = window.getComputedStyle(viewport);
+            const paddingX = (parseFloat(styles.paddingLeft) || 0) + (parseFloat(styles.paddingRight) || 0);
+            const paddingY = (parseFloat(styles.paddingTop) || 0) + (parseFloat(styles.paddingBottom) || 0);
+            const availableWidth = viewport.clientWidth - paddingX;
+            const availableHeight = viewport.clientHeight - paddingY;
 
             if (availableWidth <= 0 || availableHeight <= 0) return;
 
@@ -77,8 +67,6 @@ if (root) {
         const sectionElements = (doc) => Array.from(doc?.querySelectorAll('[data-component-path]') || []);
         const sectionByPath = (doc, path) => sectionElements(doc)
             .find((element) => element.dataset.componentPath === String(path)) || null;
-        const sectionRail = () => root.querySelector('[data-editor-rail]');
-
         const applySelection = () => {
             const doc = frame.contentDocument;
             const path = window.cmsEditor?.selected?.();
@@ -121,96 +109,6 @@ if (root) {
                 top,
                 behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
             });
-        };
-
-        const updateRailActive = () => {
-            const rail = sectionRail();
-            const doc = frame.contentDocument;
-
-            if (!rail || !doc) return;
-
-            let active = null;
-            let first = null;
-
-            sectionElements(doc).forEach((section) => {
-                const dot = Array.from(rail.querySelectorAll('[data-section-path]'))
-                    .find((candidate) => candidate.dataset.sectionPath === section.dataset.componentPath);
-
-                if (!dot) return;
-
-                first ??= dot;
-
-                if (section.getBoundingClientRect().top <= 96) {
-                    active = dot;
-                }
-            });
-
-            const root = doc.documentElement;
-
-            if (root.scrollHeight > root.clientHeight + 2
-                && root.scrollTop + root.clientHeight >= root.scrollHeight - 2) {
-                const dots = rail.querySelectorAll('[data-section-path]');
-                active = dots[dots.length - 1] || active;
-            }
-
-            active ??= first;
-
-            rail.querySelectorAll('[data-section-path]').forEach((dot) => {
-                const isActive = dot === active;
-
-                dot.classList.toggle('is-active', isActive);
-
-                if (isActive) {
-                    dot.setAttribute('aria-current', 'true');
-                } else {
-                    dot.removeAttribute('aria-current');
-                }
-            });
-        };
-
-        const buildRail = () => {
-            const canvas = root.querySelector('.editor-canvas');
-            if (!canvas) return;
-
-            let rail = sectionRail();
-
-            if (mode !== 'components') {
-                rail?.remove();
-                return;
-            }
-
-            const sections = sectionElements(frame.contentDocument);
-
-            if (!sections.length) {
-                rail?.remove();
-                return;
-            }
-
-            if (!rail) {
-                rail = document.createElement('nav');
-                rail.className = 'editor-section-rail';
-                rail.dataset.editorRail = '';
-                rail.setAttribute('aria-label', t('editor_section_rail', 'Jump to section'));
-                canvas.append(rail);
-            }
-
-            rail.innerHTML = '';
-
-            sections.forEach((section) => {
-                const label = section.dataset.componentLabel || t('editor_panel_sections', 'Section');
-                const dot = document.createElement('button');
-
-                dot.type = 'button';
-                dot.className = 'editor-rail-dot';
-                dot.dataset.sectionPath = section.dataset.componentPath || '';
-                dot.title = label;
-                dot.setAttribute('aria-label', label);
-                dot.addEventListener('click', () => scrollToSection(dot.dataset.sectionPath));
-
-                rail.append(dot);
-            });
-
-            updateRailActive();
         };
 
         let draggingPath = null;
@@ -295,7 +193,11 @@ if (root) {
                 const handle = doc.createElement('button');
                 handle.type = 'button';
                 handle.className = 'cms-editor-tool cms-editor-drag';
-                handle.textContent = '⋮⋮';
+                handle.innerHTML = '<svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">'
+                    + '<circle cx="5" cy="4" r="1.2"/><circle cx="11" cy="4" r="1.2"/>'
+                    + '<circle cx="5" cy="8" r="1.2"/><circle cx="11" cy="8" r="1.2"/>'
+                    + '<circle cx="5" cy="12" r="1.2"/><circle cx="11" cy="12" r="1.2"/>'
+                    + '</svg>';
                 handle.draggable = true;
                 handle.title = t('editor_drag_section', 'Drag to reorder');
                 handle.setAttribute('aria-label', t('editor_drag_section', 'Drag to reorder'));
@@ -405,7 +307,6 @@ if (root) {
 
             doc.addEventListener('submit', (event) => event.preventDefault(), true);
 
-            doc.defaultView?.addEventListener('scroll', updateRailActive, { passive: true });
         };
 
         const onFrameLoad = () => {
@@ -420,7 +321,6 @@ if (root) {
                 injectTools(doc);
             }
 
-            buildRail();
             applySelection();
 
             if (pendingScrollPath && sectionByPath(doc, pendingScrollPath)) {
@@ -435,7 +335,6 @@ if (root) {
             }
 
             layout();
-            updateRailActive();
         };
 
         const refresh = async () => {
@@ -447,8 +346,6 @@ if (root) {
             controller = new AbortController();
 
             const thisGeneration = ++generation;
-
-            setStatus(LABELS.updating);
 
             try {
                 const response = await fetch(previewUrl, {
@@ -479,11 +376,9 @@ if (root) {
                 frame.addEventListener('load', onFrameLoad, { once: true });
                 frame.srcdoc = html;
 
-                setStatus(LABELS.ready, 'is-ready');
             } catch (error) {
                 if (error.name === 'AbortError') return;
 
-                setStatus(LABELS.failed, 'is-error');
             }
         };
 
@@ -553,12 +448,10 @@ if (root) {
             }
 
             applySelection();
-            updateRailActive();
         });
 
         setDevice('desktop');
         setSaveState(LABELS.saved, false);
-        setStatus(LABELS.loading);
         requestAnimationFrame(refresh);
     }
 }

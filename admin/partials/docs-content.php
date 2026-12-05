@@ -27,16 +27,16 @@ function docs_content(): array
             'sections' => [
                 'Getting around' => [
                     ['p' => 'The sidebar is the map of the admin: Welcome, Content, Collections (your taxonomies — Categories and Tags by default), Forms, Site (media, menus, redirects), Reports (analytics, activity, health), System (settings, users, utilities) and Help (documentation). Anything your role cannot use is hidden, and a group disappears when it has nothing left to show.'],
-                    ['p' => 'The top bar names the page you are on. On the right are a link to the live site, the help button, the light/dark switch, and your account. Each page carries its own working buttons at the top right of the content area.'],
-                    ['p' => 'On a narrow screen the sidebar becomes a drawer and the top bar keeps only the menu and account controls.'],
+                    ['p' => 'The top bar names the page you are on. On the right are a link to the live site, the help button, the light/dark switch, and your account. In the content editor, Preview and Save sit at the top right of the canvas, above the preview.'],
+                    ['p' => 'On a narrow screen the sidebar becomes a drawer: press Edit page above the canvas to open it. Device and zoom controls sit in the canvas bar.'],
                 ],
                 'Creating and editing content' => [
                     ['p' => 'Open Content, choose the type (Page, Blog Post, Portfolio Item), then Add. The editor is a live canvas of the page with a sidebar of panels. The canvas updates as you type; nothing is written until you save.'],
                     ['ul' => [
-                        'Page, SEO, Sections, Add section and Versions are the panels for an assembled page. A written type opens Content and keeps Page, SEO and Versions.',
+                        'The sidebar opens on a menu: Page, SEO, Versions, Sections and Add section for an assembled page. The page card carries the visit link and status, and Back to content sits at the bottom. A written type opens Content; the back link at the bottom of a panel reaches Page, SEO and Versions.',
                         'Title and Slug: the slug is the URL. It is generated from the title but you can adjust it.',
                         'Sections: click a section on the canvas or in the list, then edit its fields. Drag the handle in the list or on the section toolbar to reorder it; the up/down buttons do the same from the keyboard.',
-                        'Add section opens the component library, where each tile shows what it is for and what it looks like. A new section is inserted after the selected one.',
+                        'Add section opens the library dialog. Search or browse, choose a card, then press Add section. Choosing a card only selects it; it is not inserted until you press Add. The dialog says whether it goes after the selected section or last on the page.',
                         'Content and Design: Content edits the component fields. Design sets an optional theme variant, extra CSS classes and an HTML id; ids must be unique on the page.',
                         'Nested components: some components accept children. Add them in the parent section, as before.',
                         'Taxonomies: every taxonomy the theme offers this content type appears in the Page panel, by name. One may allow several terms (Tags) and another only one (Category).',
