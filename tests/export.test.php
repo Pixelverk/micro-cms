@@ -159,6 +159,95 @@ t('warm_cache() reports pages it could not write to the cache', function () {
     }
 });
 
+t('warm cache and static export include translated and fallback locale URLs', function () {
+    $oldLocales = get_setting('locales');
+    $oldLocale  = current_locale();
+    $translationIds = [];
+
+    test_clear_cache_files();
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+    locale_set_current('en');
+
+    try {
+        $home  = load_content_by_slug('home');
+        $about = load_content_by_slug('about');
+
+        assert_true(is_array($home) && is_array($about), 'the demo pages resolve');
+
+        $translationIds[] = seed_content_translation((int) $home['id'], 'sv', [
+            'title' => 'Hem',
+            'slug'  => 'hem',
+            'meta'  => $home['meta'] ?? [],
+            'body'  => $home['components'] ?? [],
+        ]);
+        $translationIds[] = seed_content_translation((int) $about['id'], 'sv', [
+            'title' => 'Om oss',
+            'slug'  => 'om-oss',
+            'meta'  => $about['meta'] ?? [],
+            'body'  => $about['components'] ?? [],
+        ]);
+
+        test_clear_cache_files();
+
+        $paths = published_content_paths();
+        assert_true(in_array('sv/om-oss', $paths, true), 'a translated locale URL is enumerated');
+        assert_true(in_array('sv/faq', $paths, true), 'an untranslated fallback locale URL is enumerated');
+        assert_false(in_array('sv/hem', $paths, true), 'the homepage slug is not duplicated');
+
+        warm_cache();
+
+        assert_eq($oldLocale, current_locale(), 'warming restores the request locale');
+
+        $homeFile = cache_file_for('sv');
+        assert_true(is_file($homeFile), 'the locale home is cached');
+        $homeHtml = (string) file_get_contents($homeFile);
+        assert_contains("<html lang='sv'>", $homeHtml);
+        assert_contains('Hem', $homeHtml, 'the translated homepage is rendered');
+
+        $aboutFile = cache_file_for('sv/om-oss');
+        assert_true(is_file($aboutFile), 'the translated page is cached under its locale URL');
+        assert_contains('Om oss', (string) file_get_contents($aboutFile));
+
+        $fallbackFile = cache_file_for('sv/faq');
+        assert_true(is_file($fallbackFile), 'the fallback page is cached under its locale URL');
+        assert_contains("content='noindex, follow'", (string) file_get_contents($fallbackFile), 'the fallback keeps noindex');
+
+        $entries = static_export_entries();
+        $names   = array_column($entries, 'name');
+
+        assert_true(in_array('sv/index.html', $names, true), 'the locale home exports as its own index');
+        assert_true(in_array('sv/om-oss/index.html', $names, true), 'the translated page exports');
+        assert_true(in_array('sv/faq/index.html', $names, true), 'the fallback locale page exports');
+
+        foreach ($entries as $entry) {
+            if ($entry['name'] === 'sv/index.html') {
+                assert_contains("href='../theme/assets/", (string) $entry['content'], 'locale home assets are relative');
+                assert_not_contains("href='/theme/assets/", (string) $entry['content']);
+            }
+
+            if ($entry['name'] === 'sv/om-oss/index.html') {
+                assert_contains("href='../../theme/assets/", (string) $entry['content'], 'deeper locale page assets are relative');
+            }
+        }
+    } finally {
+        foreach ($translationIds as $translationId) {
+            db()->prepare("DELETE FROM content_translations WHERE id = :id")->execute(['id' => $translationId]);
+        }
+
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        locale_set_current($oldLocale);
+        test_clear_cache_files();
+    }
+});
+
 /*
 |--------------------------------------------------------------------------
 | Content package
@@ -244,7 +333,7 @@ t('a package round trip reproduces the site it came from', function () {
     $plan   = content_package_plan($merged['package']);
 
     assert_count(0, $plan['problems'], implode('; ', $plan['problems']));
-    assert_eq(1, $plan['create']['settings'], 'one setting differs before the import');
+    assert_eq(2, $plan['create']['settings'], 'the site title and effective locales differ before the import');
     assert_eq(demo_content_count(), $plan['create']['content']);
 
     $summary = content_package_import($merged['package']);
@@ -379,6 +468,257 @@ t('the two package documents stay separate', function () {
     // One button downloads one document, so neither may smuggle in the other.
     assert_false(isset($content['settings']), 'content carries no settings');
     assert_false(isset($settings['content']), 'and settings carry no content');
+});
+
+t('a package round trip carries translations and effective locales', function () {
+    $oldLocales      = get_setting('locales');
+    $oldSiteLanguage = get_setting('site_language');
+    $oldLocale       = current_locale();
+
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+    locale_set_current('en');
+
+    try {
+        $about = load_content_by_slug('about');
+        $home  = load_content_by_slug('home');
+
+        assert_true(is_array($about) && is_array($home), 'the demo pages resolve');
+
+        $translationId = seed_content_translation((int) $about['id'], 'sv', [
+            'title'      => 'Om oss',
+            'slug'       => 'om-oss',
+            'meta'       => ['description' => 'D7 translation meta'],
+            'body'       => [[
+                'type'     => 'quill-editor',
+                'props'    => ['content' => '<p>D7TranslationBodyMarker</p>'],
+                'children' => [],
+            ]],
+            'created_at' => 1_700_000_101,
+            'updated_at' => 1_700_000_102,
+        ]);
+
+        $beforeContent  = content_package_export_content();
+        $beforeSettings = content_package_export_settings();
+
+        $aboutItem = null;
+
+        foreach ($beforeContent['content'] as $item) {
+            if (($item['type'] ?? '') === 'page' && ($item['path'] ?? '') === 'about') {
+                $aboutItem = $item;
+                break;
+            }
+        }
+
+        assert_true(is_array($aboutItem), 'the page is in the content package');
+        assert_true(isset($aboutItem['translations']['sv']), 'its translation travels with it');
+        assert_eq('Om oss', $aboutItem['translations']['sv']['title'] ?? null);
+        assert_eq('om-oss', $aboutItem['translations']['sv']['slug'] ?? null);
+        assert_eq('D7 translation meta', $aboutItem['translations']['sv']['meta']['description'] ?? null);
+        assert_eq(1_700_000_101, $aboutItem['translations']['sv']['created_at'] ?? null);
+        assert_eq(1_700_000_102, $aboutItem['translations']['sv']['updated_at'] ?? null);
+        assert_eq(
+            [
+                ['code' => 'en', 'label' => 'English'],
+                ['code' => 'sv', 'label' => 'Svenska'],
+            ],
+            $beforeSettings['settings']['locales'] ?? null,
+            'the settings document carries the effective locale list'
+        );
+
+        $merged = content_package_merge([$beforeContent, $beforeSettings]);
+        $plan   = content_package_plan($merged['package']);
+
+        assert_count(0, $plan['problems'], implode('; ', $plan['problems']));
+
+        // A stale translation on the target must not survive the replacement.
+        $extraTranslationId = seed_content_translation((int) $home['id'], 'de', [
+            'title' => 'Versteckt',
+            'slug'  => 'versteckt',
+        ]);
+        set_setting('site_language', 'sv');
+        settings_cache_clear();
+
+        $summary = content_package_import($merged['package']);
+
+        assert_eq(1, $summary['translations'], 'the imported translation is counted');
+        assert_eq('en', get_setting('site_language'), 'site_language follows the imported default locale');
+
+        $importedAbout = load_content_by_slug('about', null, 'en');
+        $imported      = content_translation((int) $importedAbout['id'], 'sv');
+
+        assert_true($imported !== null, 'the translation is imported');
+        assert_eq('Om oss', $imported['title'] ?? null);
+        assert_eq('om-oss', $imported['slug'] ?? null);
+        assert_contains('D7TranslationBodyMarker', (string) ($imported['search_text'] ?? ''), 'the imported translation is indexed');
+
+        assert_eq(
+            0,
+            (int) db()->query("SELECT COUNT(*) FROM content_translations WHERE locale = 'de'")->fetchColumn(),
+            'replaced translations are deleted'
+        );
+        assert_true($extraTranslationId > 0, 'the stale translation existed before the import');
+
+        assert_eq($beforeContent, content_package_export_content(), 'content and translations survive the round trip');
+        assert_eq($beforeSettings, content_package_export_settings(), 'settings and locales survive the round trip');
+    } finally {
+        db()->prepare("DELETE FROM content_translations WHERE (locale = 'sv' AND title = 'Om oss' AND slug = 'om-oss') OR (locale = 'de' AND title = 'Versteckt')")->execute();
+        db()->prepare("DELETE FROM content_translations WHERE id = :id")->execute(['id' => $translationId ?? 0]);
+
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        if ($oldSiteLanguage === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'site_language'")->execute();
+        } else {
+            set_setting('site_language', $oldSiteLanguage);
+        }
+
+        locale_set_current($oldLocale);
+        test_clear_cache_files();
+    }
+});
+
+t('the package planner validates locales and translated content', function () {
+    $oldLocales = get_setting('locales');
+    $oldLocale  = current_locale();
+    $tempTranslationId = 0;
+
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+    locale_set_current('en');
+
+    try {
+        $content = content_package_export_content();
+        $settings = content_package_export_settings();
+        $aboutIndex = null;
+
+        foreach ($content['content'] as $index => $item) {
+            if (($item['type'] ?? '') === 'page' && ($item['path'] ?? '') === 'about') {
+                $aboutIndex = $index;
+                break;
+            }
+        }
+
+        assert_true($aboutIndex !== null, 'the about page is in the package');
+
+        $content['content'][$aboutIndex]['translations'] = [
+            'sv' => [
+                'title' => 'Om oss',
+                'slug'  => 'om-oss',
+                'meta'  => [],
+                'body'  => [],
+            ],
+        ];
+        $settings['settings']['locales'] = [
+            ['code' => 'en', 'label' => 'English'],
+            ['code' => 'sv', 'label' => 'Svenska'],
+        ];
+
+        $plan = content_package_plan(content_package_merge([$content, $settings])['package']);
+        assert_count(0, $plan['problems'], implode('; ', $plan['problems']));
+
+        $badSettings = $settings;
+        $badSettings['settings']['locales'] = [['code' => 'english', 'label' => 'English']];
+        $report = implode('; ', content_package_plan(content_package_merge([$content, $badSettings])['package'])['problems']);
+        assert_contains("Locale 'english' is not a valid language code", $report);
+
+        $badSettings['settings']['locales'] = [
+            ['code' => 'en', 'label' => 'English'],
+            ['code' => 'en', 'label' => 'Again'],
+        ];
+        $report = implode('; ', content_package_plan(content_package_merge([$content, $badSettings])['package'])['problems']);
+        assert_contains("Locale 'en' appears twice", $report);
+
+        $badSettings = $settings;
+        $badSettings['settings']['locales'] = [
+            ['code' => 'en', 'label' => 'English'],
+            ['code' => 'sv', 'label' => 'Svenska'],
+        ];
+        $badSettings['settings']['content_prefixes']['page'] = 'sv';
+        $report = implode('; ', content_package_plan(content_package_merge([$content, $badSettings])['package'])['problems']);
+        assert_contains("Locale 'sv' collides with", $report);
+
+        $badContent = $content;
+        $badContent['content'][$aboutIndex]['translations']['en'] = [
+            'title' => 'English', 'slug' => 'english-title', 'meta' => [], 'body' => [],
+        ];
+        $report = implode('; ', content_package_plan(content_package_merge([$badContent, $settings])['package'])['problems']);
+        assert_contains("cannot store a translation for the default locale 'en'", $report);
+
+        $badContent = $content;
+        $badContent['content'][$aboutIndex]['translations']['english'] = [
+            'title' => 'English', 'slug' => 'english-title', 'meta' => [], 'body' => [],
+        ];
+        $report = implode('; ', content_package_plan(content_package_merge([$badContent, $settings])['package'])['problems']);
+        assert_contains("invalid locale 'english'", $report);
+
+        $badContent = $content;
+        $badContent['content'][$aboutIndex]['translations']['sv']['body'] = [[
+            'type' => 'ghost-section', 'props' => [], 'children' => [],
+        ]];
+        $report = implode('; ', content_package_plan(content_package_merge([$badContent, $settings])['package'])['problems']);
+        assert_contains("uses a missing component 'ghost-section'", $report);
+
+        $badContent = $content;
+        $badContent['content'][$aboutIndex]['translations']['sv']['slug'] = 'Bad Slug';
+        $report = implode('; ', content_package_plan(content_package_merge([$badContent, $settings])['package'])['problems']);
+        assert_contains('invalid slug', $report);
+
+        $badContent = $content;
+        $badContent['content'][$aboutIndex]['translations']['sv']['slug'] = 'home';
+        $report = implode('; ', content_package_plan(content_package_merge([$badContent, $settings])['package'])['problems']);
+        assert_contains("both use the effective slug 'home' in locale 'sv'", $report);
+
+        $badContent = $content;
+        $badContent['content'][] = [
+            'type' => 'page', 'path' => 'sv', 'title' => 'Root collision', 'status' => 'published',
+            'meta' => [], 'body' => [],
+        ];
+        $report = implode('; ', content_package_plan(content_package_merge([$badContent, $settings])['package'])['problems']);
+        assert_contains("Locale 'sv' collides with the root content 'page:sv'", $report);
+
+        $about = load_content_by_slug('about');
+        $tempTranslationId = seed_content_translation((int) $about['id'], 'sv', [
+            'title' => 'Temporary', 'slug' => 'temporary-d7',
+        ]);
+        $settingsOnly = content_package_export_settings();
+        $settingsOnly['settings']['locales'] = [
+            ['code' => 'sv', 'label' => 'Svenska'],
+            ['code' => 'en', 'label' => 'English'],
+        ];
+        $report = implode('; ', content_package_plan(content_package_merge([$settingsOnly])['package'])['problems']);
+        assert_contains('default locale cannot change while translations exist', $report);
+    } finally {
+        if ($tempTranslationId > 0) {
+            db()->prepare("DELETE FROM content_translations WHERE id = :id")->execute(['id' => $tempTranslationId]);
+        }
+
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        locale_set_current($oldLocale);
+    }
+});
+
+t('the shipped theme demo stays default-only', function () {
+    $demo = content_package_theme_demo();
+
+    foreach ($demo['documents'] as $document) {
+        foreach (($document['content'] ?? []) as $item) {
+            assert_true(empty($item['translations']), 'demo content does not ship translations');
+        }
+    }
 });
 
 t('a content-only import keeps the homepage pointing at the same page', function () {

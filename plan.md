@@ -42,8 +42,8 @@ These are not up for renegotiation inside a phase:
 * **D — multi-language front end** (site locales in Settings, a translation per
   content item, non-default locale URL prefixes and the editor's locale
   switcher; default URLs unchanged). Phases D1–D7, with optional D8, in the
-  track at the end of this file. D1–D6 shipped; D7 planned; decisions
-  confirmed.
+  track at the end of this file. D1–D7 shipped; D8 optional and confirmed
+  separately.
 * **E — structure refactor** (organisational only: `core/` grouped into modules
   plus the boundary fixes that make the modules point one way; no behaviour
   change). Phases M1–M8, then optional M9, in the track at the end of this file.
@@ -2646,7 +2646,7 @@ comment describe the policy and the public-page exception.
 
 # Track D — multi-language front end
 
-**Status:** D1–D6 shipped; D7 planned; D8 optional. Decisions confirmed.
+**Status:** D1–D7 shipped; D8 optional, confirmed separately. Decisions confirmed.
 Revives the deferred design from `old-plan.md` and adapts it to the current
 admin shell, generic taxonomies, content package, search, static export and
 CSP.
@@ -2812,7 +2812,7 @@ a one-locale site do not change.
 | **D4** | Admin locale switcher, translation save/preview, completeness, media/link scans. **Shipped.** | L |
 | **D5** | Theme UI translation files, front helper and language switcher. **Shipped.** | M |
 | **D6** | Locale-aware search and translation index. **Shipped.** | M |
-| **D7** | Content package, warm cache and static export for translations/locales. | M |
+| **D7** | Content package, warm cache and static export for translations/locales. **Shipped.** | M |
 | **D8** | Optional, confirmed separately: per-locale menu labels and taxonomy names/archives. | L |
 
 ### D1 — Locales, schema and locale context
@@ -3001,6 +3001,23 @@ browser search checked both locales.
   paths, result URLs and fallback exclusion; browser search.
 
 ### D7 — Content package and static export
+
+**Shipped.** Content package items carry a locale-keyed `translations` map with
+title, slug, meta, body and timestamps; settings documents always carry the
+effective ordered `locales` list. The importer writes locales and keeps
+`site_language` in sync, deletes and reimports translations with replaced
+content, and old packages without translations still import. The planner
+validates locale format, duplicates, collisions and default changes,
+translation locales, slug validity and effective-slug uniqueness, component
+references, and locale/root-content collisions. Warm cache and static export
+enumerate the default and every enabled-locale URL for published content,
+including fallback pages and locale homes, render each with its locale context,
+and keep the relative asset rewriting working. The sitemap stays D3's
+default-plus-translations set. The shipped theme demo remains default-only.
+Tests cover translation/locale package round trips, replacement cleanup and
+reindexing, planner validation, locale warm/export paths and asset rewriting;
+the browser spot-checked a static default page, Swedish home and Swedish
+translated page.
 
 * Content package items carry their `translations` (localized title/slug/meta/
   body and timestamps); the settings document carries the `locales` list, which

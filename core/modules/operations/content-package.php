@@ -144,6 +144,7 @@ function content_package_setting_keys(): array
         'default_footer',
         'content_prefixes',
         'menu_locations',
+        'locales',
     ];
 }
 
@@ -224,6 +225,25 @@ function content_package_export_content(): array
         $byId[$row['id']] = $row;
     }
 
+    $translationsByContent = [];
+
+    foreach (db()->query("SELECT * FROM content_translations ORDER BY content_id ASC, locale ASC") as $translation) {
+        $contentId = (int) $translation['content_id'];
+
+        if (!isset($byId[$contentId])) {
+            continue;
+        }
+
+        $translationsByContent[$contentId][(string) $translation['locale']] = [
+            'title'      => (string) $translation['title'],
+            'slug'       => (string) $translation['slug'],
+            'meta'       => json_decode((string) $translation['meta'], true) ?: [],
+            'body'       => json_decode((string) $translation['body'], true) ?: [],
+            'created_at' => (int) $translation['created_at'],
+            'updated_at' => (int) $translation['updated_at'],
+        ];
+    }
+
     $content = [];
 
     foreach ($rows as $row) {
@@ -253,6 +273,10 @@ function content_package_export_content(): array
             if ($row[$key] !== null) {
                 $item[$key] = (int) $row[$key];
             }
+        }
+
+        if (!empty($translationsByContent[$row['id']])) {
+            $item['translations'] = $translationsByContent[$row['id']];
         }
 
         $content[] = $item;
@@ -328,6 +352,10 @@ function content_package_export_settings(): array
     $values   = [];
 
     foreach (content_package_setting_keys() as $key) {
+        if ($key === 'locales') {
+            continue;
+        }
+
         if (array_key_exists($key, $settings)) {
             $values[$key] = $settings[$key];
         }
@@ -346,6 +374,10 @@ function content_package_export_settings(): array
             }
         }
     }
+
+    // Always carry the effective ordered list, even when the install still
+    // uses the legacy site_language fallback and has no locales row yet.
+    $values['locales'] = locale_setting_entries($settings);
 
     return [
         'format'   => CONTENT_PACKAGE_FORMAT,
@@ -553,6 +585,10 @@ function content_package_plan(array $package): array
         }
     }
 
+    // Locales and translated content are checked after the base content and
+    // settings above, before any write can happen.
+    $problems = array_merge($problems, content_package_locale_problems($package, $contentTypes, $warnings));
+
     // ------------------------------------------------- homepage resolution
     $homepage = ['ref' => '', 'resolves' => false, 'note' => ''];
 
@@ -631,6 +667,289 @@ function content_package_plan(array $package): array
     ];
 }
 
+
+/**
+ * Validate package locales, locale/root collisions and translated content.
+ *
+ * @param array<string, mixed> $package
+ * @param array<string, mixed> $contentTypes
+ * @param list<string> $warnings
+ * @return list<string>
+ */
+function content_package_locale_problems(array $package, array $contentTypes, array &$warnings): array
+{
+    $problems = [];
+    $current  = load_settings();
+    $packageSettings = $package['has_settings'] && is_array($package['settings'] ?? null)
+        ? $package['settings']
+        : [];
+    $effectiveSettings = array_merge($current, $packageSettings);
+    $packageLocales    = null;
+
+    if ($package['has_settings'] && array_key_exists('locales', $package['settings'])) {
+        $rawLocales = $package['settings']['locales'];
+
+        if (!is_array($rawLocales)) {
+            $problems[] = "Setting 'locales' must be a list of locale entries.";
+            $packageLocales = [];
+        } else {
+            $packageLocales = [];
+
+            foreach ($rawLocales as $index => $entry) {
+                if (!is_array($entry)) {
+                    $problems[] = "Locale entry {$index} is not an object.";
+                    continue;
+                }
+
+                $code  = is_scalar($entry['code'] ?? null) ? trim((string) $entry['code']) : '';
+                $label = is_scalar($entry['label'] ?? null) ? trim((string) $entry['label']) : '';
+
+                $packageLocales[] = ['code' => $code, 'label' => $label !== '' ? $label : $code];
+            }
+
+            foreach (locale_problems($packageLocales, $effectiveSettings) as $issue) {
+                $code = (string) ($issue['code'] ?? '');
+
+                switch ($issue['problem'] ?? '') {
+                    case 'empty':
+                        $problems[] = 'The locales list cannot be empty.';
+                        break;
+                    case 'invalid':
+                        $problems[] = "Locale '{$code}' is not a valid language code.";
+                        break;
+                    case 'duplicate':
+                        $problems[] = "Locale '{$code}' appears twice.";
+                        break;
+                    case 'collision':
+                        $problems[] = "Locale '{$code}' collides with " . (string) ($issue['what'] ?? 'another front path') . '.';
+                        break;
+                    default:
+                        $problems[] = "The locales setting is invalid for '{$code}'.";
+                }
+            }
+
+            $newDefault = (string) ($packageLocales[0]['code'] ?? '');
+
+            if ($newDefault !== '' && $newDefault !== default_locale() && !$package['has_content']
+                && (int) db()->query('SELECT COUNT(*) FROM content_translations')->fetchColumn() > 0
+            ) {
+                $problems[] = 'The default locale cannot change while translations exist; import content with the settings or remove the translations first.';
+            }
+        }
+    }
+
+    $effectiveLocales = ($packageLocales !== null && $packageLocales !== [])
+        ? $packageLocales
+        : locale_setting_entries($effectiveSettings);
+    $effectiveDefault = (string) ($effectiveLocales[0]['code'] ?? default_locale());
+    $effectivePrefixes = is_array($effectiveSettings['content_prefixes'] ?? null)
+        ? $effectiveSettings['content_prefixes']
+        : [];
+
+    // A non-default locale is a first URL segment. A root-level content slug
+    // that matches it would make one of the two URLs unreachable.
+    if ($package['has_content']) {
+        $roots = [];
+
+        foreach ($package['content'] as $item) {
+            if (!is_array($item)) {
+                continue;
+            }
+
+            $type = (string) ($item['type'] ?? '');
+            $path = trim((string) ($item['path'] ?? ''), '/');
+
+            if ($type === '' || $path === '' || !isset($contentTypes[$type])
+                || trim((string) ($item['parent'] ?? '')) !== ''
+            ) {
+                continue;
+            }
+
+            $prefix = trim((string) ($effectivePrefixes[$type] ?? ($contentTypes[$type]['url_prefix'] ?? '')), '/');
+
+            if ($prefix !== '') {
+                continue;
+            }
+
+            $segments = array_values(array_filter(explode('/', $path), 'strlen'));
+            $slug     = (string) end($segments);
+
+            if ($slug !== '') {
+                $roots[] = ['ref' => $type . ':' . $path, 'slug' => $slug];
+            }
+        }
+
+        foreach (array_slice($effectiveLocales, 1) as $locale) {
+            $code = (string) ($locale['code'] ?? '');
+
+            if ($code === '') {
+                continue;
+            }
+
+            foreach ($roots as $root) {
+                if (strcasecmp($root['slug'], $code) === 0) {
+                    $problems[] = "Locale '{$code}' collides with the root content '{$root['ref']}'.";
+                    break;
+                }
+            }
+        }
+    } else {
+        foreach (array_slice($effectiveLocales, 1) as $locale) {
+            $code = (string) ($locale['code'] ?? '');
+
+            if ($code === '') {
+                continue;
+            }
+
+            $row = content_locale_root_collision($code, $effectiveSettings);
+
+            if ($row !== null) {
+                $problems[] = "Locale '{$code}' collides with the root content '{$row['type']}:{$row['slug']}'.";
+            }
+        }
+    }
+
+    if ($package['has_content']) {
+        $problems = array_merge(
+            $problems,
+            content_package_translation_problems($package['content'], $contentTypes, $effectiveDefault, $warnings)
+        );
+    }
+
+    return $problems;
+}
+
+/**
+ * Validate the translations nested in package content items.
+ *
+ * @param list<mixed> $content
+ * @param array<string, mixed> $contentTypes
+ * @param list<string> $warnings
+ * @return list<string>
+ */
+function content_package_translation_problems(array $content, array $contentTypes, string $defaultLocale, array &$warnings): array
+{
+    $problems = [];
+    $items    = [];
+    $translatedLocales = [];
+
+    foreach ($content as $item) {
+        if (!is_array($item)) {
+            continue;
+        }
+
+        $type = (string) ($item['type'] ?? '');
+        $path = trim((string) ($item['path'] ?? ''), '/');
+
+        if ($type === '' || $path === '' || !isset($contentTypes[$type])) {
+            continue;
+        }
+
+        $ref      = $type . ':' . $path;
+        $segments = array_values(array_filter(explode('/', $path), 'strlen'));
+        $baseSlug = (string) end($segments);
+
+        if ($baseSlug === '') {
+            continue;
+        }
+
+        $parent       = trim((string) ($item['parent'] ?? ''));
+        $translations = $item['translations'] ?? [];
+
+        if (!is_array($translations)) {
+            $problems[] = "{$ref} translations must be an object keyed by locale.";
+            $translations = [];
+        }
+
+        $validTranslations = [];
+
+        foreach ($translations as $localeKey => $translation) {
+            $locale = trim((string) $localeKey);
+
+            if (!validate_language_code($locale)) {
+                $problems[] = "{$ref} has a translation with an invalid locale '{$locale}'.";
+                continue;
+            }
+
+            if ($locale === $defaultLocale) {
+                $problems[] = "{$ref} cannot store a translation for the default locale '{$locale}'.";
+                continue;
+            }
+
+            if (!is_array($translation)) {
+                $problems[] = "{$ref} translation '{$locale}' is not an object.";
+                continue;
+            }
+
+            $title = is_string($translation['title'] ?? null) ? trim($translation['title']) : '';
+
+            if ($title === '') {
+                $problems[] = "{$ref} translation '{$locale}' has no title.";
+            }
+
+            $slug = is_string($translation['slug'] ?? null) ? trim($translation['slug']) : '';
+
+            if ($slug === '') {
+                $problems[] = "{$ref} translation '{$locale}' has no slug.";
+            } elseif (!validate_slug($slug)) {
+                $problems[] = "{$ref} translation '{$locale}' has an invalid slug '{$slug}'.";
+            }
+
+            $meta = $translation['meta'] ?? [];
+
+            if (!is_array($meta)) {
+                $problems[] = "{$ref} translation '{$locale}' meta must be an object.";
+                $meta = [];
+            }
+
+            $body = $translation['body'] ?? [];
+
+            if (!is_array($body)) {
+                $problems[] = "{$ref} translation '{$locale}' body must be a list.";
+                $body = [];
+            }
+
+            foreach (content_package_component_types($body) as $component) {
+                if (!content_package_component_exists($component)) {
+                    $problems[] = "{$ref} translation '{$locale}' uses a missing component '{$component}'.";
+                } elseif (!in_array($component, $contentTypes[$type]['available_components'] ?? [], true)) {
+                    $warnings[] = "{$ref} translation '{$locale}' uses '{$component}', which {$type} does not offer in the editor.";
+                }
+            }
+
+            if ($slug !== '' && validate_slug($slug)) {
+                $validTranslations[$locale] = $slug;
+                $translatedLocales[$locale] = true;
+            }
+        }
+
+        $items[$ref] = [
+            'type'         => $type,
+            'parent'       => $parent,
+            'slug'         => $baseSlug,
+            'translations' => $validTranslations,
+        ];
+    }
+
+    // In a locale an untranslated item still owns its base slug, so compare the
+    // effective slug for every item, not only the translated rows.
+    foreach (array_keys($translatedLocales) as $locale) {
+        $seen = [];
+
+        foreach ($items as $ref => $info) {
+            $slug = $info['translations'][$locale] ?? $info['slug'];
+            $key  = $info['type'] . '|' . $info['parent'] . '|' . $slug;
+
+            if (isset($seen[$key])) {
+                $problems[] = "Content '{$ref}' and '{$seen[$key]}' both use the effective slug '{$slug}' in locale '{$locale}'.";
+            } else {
+                $seen[$key] = $ref;
+            }
+        }
+    }
+
+    return $problems;
+}
 
 /**
  * Every component type named in a component tree.
@@ -735,13 +1054,13 @@ function content_package_count(string $table, string $where = ''): int
  *
  * @param array<string, mixed> $package
  * @param array<string, mixed> $options 'sitemap' => false to skip writing it (a fresh install has no origin yet)
- * @return array{content: int, taxonomies: int, links: int, menus: int, settings: int, homepage: string}
+ * @return array{content: int, taxonomies: int, links: int, menus: int, translations: int, settings: int, homepage: string, warnings: list<string>}
  */
 function content_package_import(array $package, array $options = []): array
 {
     $pdo     = db();
     $now     = time();
-    $summary = ['content' => 0, 'taxonomies' => 0, 'links' => 0, 'menus' => 0, 'settings' => 0, 'homepage' => '', 'warnings' => []];
+    $summary = ['content' => 0, 'taxonomies' => 0, 'links' => 0, 'menus' => 0, 'translations' => 0, 'settings' => 0, 'homepage' => '', 'warnings' => []];
 
     // Replacing content replaces every id, so where the homepage points is
     // remembered as a reference before the rows go.
@@ -760,6 +1079,7 @@ function content_package_import(array $package, array $options = []): array
             // it, or they would point at rows that no longer exist.
             $pdo->exec("DELETE FROM content_versions");
             $pdo->exec("DELETE FROM taxonomy_term_relationships");
+            $pdo->exec("DELETE FROM content_translations");
             $pdo->exec("DELETE FROM content");
             $pdo->exec("DELETE FROM taxonomy");
             $pdo->exec("DELETE FROM menus");
@@ -771,6 +1091,12 @@ function content_package_import(array $package, array $options = []): array
                                      published_at, scheduled_at, created_at, updated_at)
                 VALUES (:type, :slug, NULL, :title, :status, :layout, :header, :footer, :meta, :body,
                         :published_at, :scheduled_at, :created_at, :updated_at)
+            ");
+            $insertTranslation = $pdo->prepare("
+                INSERT INTO content_translations
+                    (content_id, locale, title, slug, meta, body, search_text, created_at, updated_at)
+                VALUES
+                    (:content_id, :locale, :title, :slug, :meta, :body, NULL, :created_at, :updated_at)
             ");
 
             foreach ($package['content'] as $item) {
@@ -794,8 +1120,30 @@ function content_package_import(array $package, array $options = []): array
                     'updated_at'   => isset($item['updated_at']) ? (int) $item['updated_at'] : $now,
                 ]);
 
-                $ids[(string) $item['type'] . ':' . $path] = (int) $pdo->lastInsertId();
+                $contentId = (int) $pdo->lastInsertId();
+                $ids[(string) $item['type'] . ':' . $path] = $contentId;
                 $summary['content']++;
+
+                $translations = is_array($item['translations'] ?? null) ? $item['translations'] : [];
+
+                foreach ($translations as $locale => $translation) {
+                    if (!is_array($translation)) {
+                        continue;
+                    }
+
+                    $insertTranslation->execute([
+                        'content_id' => $contentId,
+                        'locale'     => (string) $locale,
+                        'title'      => (string) ($translation['title'] ?? ''),
+                        'slug'       => (string) ($translation['slug'] ?? ''),
+                        'meta'       => json_encode(is_array($translation['meta'] ?? null) ? $translation['meta'] : [], JSON_UNESCAPED_SLASHES),
+                        'body'       => json_encode(is_array($translation['body'] ?? null) ? $translation['body'] : [], JSON_UNESCAPED_SLASHES),
+                        'created_at' => isset($translation['created_at']) ? (int) $translation['created_at'] : $now,
+                        'updated_at' => isset($translation['updated_at']) ? (int) $translation['updated_at'] : $now,
+                    ]);
+
+                    $summary['translations']++;
+                }
             }
 
             // Parents second: every row exists by now.
@@ -906,6 +1254,15 @@ function content_package_import(array $package, array $options = []): array
                 }
 
                 $values[(string) $key] = $value;
+            }
+
+            if (array_key_exists('locales', $values)) {
+                $locales = locale_setting_entries(['locales' => $values['locales']]);
+
+                if ($locales !== []) {
+                    $values['locales'] = $locales;
+                    $values['site_language'] = (string) ($locales[0]['code'] ?? '');
+                }
             }
 
             // The homepage is an id again by the time it is stored; resolve the

@@ -14,10 +14,11 @@ declare(strict_types=1);
 */
 
 /**
- * Public request paths of every published, due content item.
+ * Public request paths of every published, due content item, once per enabled
+ * locale (translated and fallback).
  *
- * The front page is omitted: it is served from the root request, and its own
- * slug would collide with the root in the cache key.
+ * The front page is omitted: its paths are the locale roots added by callers,
+ * and its own slug would collide with the root in the cache key.
  *
  * @return list<string>
  */
@@ -25,8 +26,9 @@ function published_content_paths(): array
 {
     $theme      = theme_config();
     $settings   = load_settings();
-    $prefixes   = $settings['content_prefixes'] ?? [];
     $homepageId = (int) ($settings['homepage_id'] ?? 0);
+    $locales    = site_locales();
+    $default    = default_locale();
     $pdo        = db();
     $now        = time();
 
@@ -45,17 +47,58 @@ function published_content_paths(): array
         $stmt->execute(['type' => $type, 'now' => $now]);
         $items = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
 
-        $prefix = $prefixes[$type] ?? '';
+        if (!$items) {
+            continue;
+        }
 
-        foreach ($items as $item) {
-            if ($homepageId > 0 && (int) $item['id'] === $homepageId) {
-                continue;
+        $ids          = array_map(static fn(array $item): int => (int) $item['id'], $items);
+        $placeholders = implode(',', array_fill(0, count($ids), '?'));
+        $translationStmt = $pdo->prepare("
+            SELECT content_id, locale, slug
+            FROM content_translations
+            WHERE content_id IN ({$placeholders})
+        ");
+        $translationStmt->execute($ids);
+        $translationSlugs = [];
+
+        foreach ($translationStmt->fetchAll(PDO::FETCH_ASSOC) ?: [] as $translation) {
+            $translationSlugs[(int) $translation['content_id']][(string) $translation['locale']] = (string) $translation['slug'];
+        }
+
+        foreach (array_keys($locales) as $locale) {
+            $localizedRows = [];
+
+            foreach ($items as $item) {
+                $id = (int) $item['id'];
+
+                $localizedRows[] = [
+                    'id'        => $id,
+                    'type'      => $type,
+                    'slug'      => ($locale !== $default && isset($translationSlugs[$id][$locale]))
+                        ? $translationSlugs[$id][$locale]
+                        : (string) $item['slug'],
+                    'parent_id' => $item['parent_id'] !== null ? (int) $item['parent_id'] : null,
+                ];
             }
 
-            // Nested pages keep their parent segments, so the path matches
-            // what the router resolves.
-            $full    = build_full_slug($item, $items);
-            $paths[] = trim(($prefix ? $prefix . '/' : '') . $full, '/');
+            foreach ($items as $item) {
+                if ($homepageId > 0 && (int) $item['id'] === $homepageId) {
+                    continue;
+                }
+
+                $row = [
+                    'id'        => (int) $item['id'],
+                    'type'      => $type,
+                    'slug'      => (string) $item['slug'],
+                    'parent_id' => $item['parent_id'] !== null ? (int) $item['parent_id'] : null,
+                ];
+
+                $path = content_path_for_locale($row, $locale, $localizedRows);
+
+                if ($path !== '') {
+                    $paths[] = $path;
+                }
+            }
         }
     }
 
@@ -82,12 +125,22 @@ function warm_cache(): array
     require_once CORE_PATH . '/modules/render/render.php';
 
     $homepageId = (int) (load_settings()['homepage_id'] ?? 0);
+    $oldLocale  = current_locale();
 
     $requests = published_content_paths();
 
-    // The front page is its own cache entry, keyed by an empty request path.
+    // The front page is its own cache entry for every locale: the empty path
+    // for the default and the locale code for the others.
     if ($homepageId > 0) {
-        array_unshift($requests, '');
+        $homeRequests = [''];
+
+        foreach (array_keys(site_locales()) as $locale) {
+            if ($locale !== default_locale()) {
+                $homeRequests[] = $locale;
+            }
+        }
+
+        $requests = array_merge($homeRequests, $requests);
     }
 
     $rendered = 0;
@@ -97,14 +150,19 @@ function warm_cache(): array
         $label = $request === '' ? '/' : $request;
 
         try {
-            $page = $request === '' ? load_content_by_id($homepageId) : load_content_by_slug($request);
+            ['path' => $path, 'locale' => $locale] = locale_path_split($request);
+            locale_set_current($locale);
+
+            $page = $path === ''
+                ? load_content_by_id($homepageId, $locale)
+                : load_content_by_slug($path, null, $locale);
 
             if (!$page || ($page['status'] ?? '') !== 'published') {
                 $failed[] = $label;
                 continue;
             }
 
-            // The path drives canonical URLs; the front page has none.
+            // The path drives canonical URLs; the default front page has none.
             $page['path'] = $request;
 
             $response = render_page($page);
@@ -125,6 +183,8 @@ function warm_cache(): array
             $failed[] = $label;
         }
     }
+
+    locale_set_current($oldLocale);
 
     return ['rendered' => $rendered, 'failed' => $failed];
 }
@@ -203,9 +263,18 @@ function static_export_entries(): array
 
     $requests = published_content_paths();
 
-    // The front page is stored as the root index.html.
+    // The front page is stored as the root index.html and each locale home as
+    // <locale>/index.html.
     if ($homepageId > 0) {
-        array_unshift($requests, '');
+        $homeRequests = [''];
+
+        foreach (array_keys(site_locales()) as $locale) {
+            if ($locale !== default_locale()) {
+                $homeRequests[] = $locale;
+            }
+        }
+
+        $requests = array_merge($homeRequests, $requests);
     }
 
     $entries = [];
