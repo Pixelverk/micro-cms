@@ -382,4 +382,312 @@ t('the derived FTS index follows a save, a rebuild and a purge', function () {
     search_override_fts5(null);
 });
 
+t('a translation save stores searchable text and indexes it', function () {
+    $oldLocales = get_setting('locales');
+    $oldLocale  = current_locale();
+    $contentId  = 0;
+    $translationId = 0;
+
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+    locale_set_current('en');
+
+    try {
+        $contentId = seed_content([
+            'type'         => 'blog_post',
+            'slug'         => 'd6-save-base',
+            'title'        => 'D6 Save Base',
+            'status'       => 'published',
+            'published_at' => time() - 10,
+            'body'         => [],
+        ]);
+        search_index_content($contentId);
+
+        $translationId = save_content_translation($contentId, 'sv', [
+            'title' => 'D6 Sök Titel',
+            'slug'  => 'd6-sok-titel',
+            'meta'  => ['description' => 'D6SvenskMetaMarker'],
+            'body'  => [[
+                'type'     => 'quill-editor',
+                'props'    => ['content' => '<p>D6SvenskBodyMarker</p>'],
+                'children' => [],
+            ]],
+        ]);
+
+        assert_true($translationId > 0, 'the translation is saved');
+
+        $stored = db()->prepare('SELECT search_text FROM content_translations WHERE id = :id');
+        $stored->execute(['id' => $translationId]);
+        $text = (string) $stored->fetchColumn();
+
+        assert_contains('D6 Sök Titel', $text);
+        assert_contains('D6SvenskMetaMarker', $text);
+        assert_contains('D6SvenskBodyMarker', $text);
+
+        search_each_backend(function () {
+            $result = search_content('D6SvenskBodyMarker', [], 1, 'sv');
+
+            assert_true($result['total'] >= 1, 'the translated body is searchable');
+            assert_eq('D6 Sök Titel', $result['items'][0]['title'] ?? null);
+            assert_eq('d6-sok-titel', $result['items'][0]['slug'] ?? null);
+            assert_eq(url('sv/blog/d6-sok-titel/'), $result['items'][0]['url'] ?? null);
+            assert_contains('D6SvenskBodyMarker', (string) ($result['items'][0]['excerpt'] ?? ''));
+
+            assert_eq(0, search_content('D6SvenskBodyMarker')['total'], 'default search does not use the translation text');
+        });
+    } finally {
+        db()->prepare("DELETE FROM redirects WHERE from_path LIKE 'sv/blog/d6-save-%'")->execute();
+
+        if ($contentId > 0) {
+            db()->prepare("DELETE FROM content_translations WHERE content_id = :id")->execute(['id' => $contentId]);
+            db()->prepare("DELETE FROM content WHERE id = :id")->execute(['id' => $contentId]);
+        }
+
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        locale_set_current($oldLocale);
+    }
+});
+
+t('non-default search returns only translated results with localized URLs', function () {
+    $oldLocales = get_setting('locales');
+    $oldLocale  = current_locale();
+    $translatedId = 0;
+    $fallbackId   = 0;
+    $taxonomyId   = 0;
+
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+    locale_set_current('en');
+
+    try {
+        db()->prepare("INSERT INTO taxonomy (taxonomy_type, content_type, name, slug, created_at, updated_at) VALUES ('category', 'page', 'D6 Category', 'd6-category', :now, :now)")
+            ->execute(['now' => time()]);
+        $taxonomyId = (int) db()->lastInsertId();
+
+        $translatedId = seed_content([
+            'type'         => 'blog_post',
+            'slug'         => 'd6-result-base',
+            'title'        => 'D6 Result Base',
+            'status'       => 'published',
+            'published_at' => time() - 20,
+            'body'         => [[
+                'type'     => 'quill-editor',
+                'props'    => ['content' => '<p>D6BaseBodyMarker</p>'],
+                'children' => [],
+            ]],
+        ]);
+        search_index_content($translatedId);
+
+        save_content_translation($translatedId, 'sv', [
+            'title' => 'D6 Resultat Svensk',
+            'slug'  => 'd6-resultat-svensk',
+            'meta'  => ['description' => 'D6ResultatMeta'],
+            'body'  => [[
+                'type'     => 'quill-editor',
+                'props'    => ['content' => '<p>D6TranslationBodyMarker</p>'],
+                'children' => [],
+            ]],
+        ]);
+
+        db()->prepare("INSERT INTO taxonomy_term_relationships (content_type, content_id, taxonomy_id) VALUES ('blog_post', :id, :tax)")
+            ->execute(['id' => $translatedId, 'tax' => $taxonomyId]);
+
+        $fallbackId = seed_content([
+            'type'         => 'page',
+            'slug'         => 'd6-fallback-page',
+            'title'        => 'D6 Fallback Page',
+            'status'       => 'published',
+            'published_at' => time() - 20,
+            'body'         => [[
+                'type'     => 'quill-editor',
+                'props'    => ['content' => '<p>D6FallbackBodyMarker</p>'],
+                'children' => [],
+            ]],
+        ]);
+        search_index_content($fallbackId);
+
+        search_each_backend(function () {
+            $translated = search_content('D6TranslationBodyMarker', [], 1, 'sv');
+
+            assert_true($translated['total'] >= 1, 'the translation is found');
+            assert_eq('D6 Resultat Svensk', $translated['items'][0]['title'] ?? null);
+            assert_eq('d6-resultat-svensk', $translated['items'][0]['slug'] ?? null);
+            assert_eq(url('sv/blog/d6-resultat-svensk/'), $translated['items'][0]['url'] ?? null);
+
+            assert_eq(0, search_content('D6FallbackBodyMarker', [], 1, 'sv')['total'], 'fallback pages are excluded');
+            assert_eq(0, search_content('D6BaseBodyMarker', [], 1, 'sv')['total'], 'only translated fields are searched');
+            assert_true(search_content('D6BaseBodyMarker', [], 1, 'en')['total'] >= 1, 'default search still reads base fields');
+            assert_true(search_content('D6FallbackBodyMarker', [], 1, 'en')['total'] >= 1, 'default search still finds fallback pages');
+
+            $byTaxonomy = search_content('D6 Category', [], 1, 'sv');
+            assert_true($byTaxonomy['total'] >= 1, 'a shared taxonomy name still finds translated content');
+            assert_eq('D6 Resultat Svensk', $byTaxonomy['items'][0]['title'] ?? null);
+
+            assert_true(
+                search_content('D6TranslationBodyMarker', ['type' => 'blog_post', 'taxonomy' => ['category' => 'd6-category']], 1, 'sv')['total'] >= 1,
+                'type and taxonomy filters still apply'
+            );
+            assert_eq(
+                0,
+                search_content('D6TranslationBodyMarker', ['type' => 'page'], 1, 'sv')['total'],
+                'the type filter excludes the post'
+            );
+        });
+    } finally {
+        db()->prepare("DELETE FROM redirects WHERE from_path LIKE 'sv/blog/d6-result-%'")->execute();
+
+        if ($translatedId > 0) {
+            db()->prepare("DELETE FROM taxonomy_term_relationships WHERE content_id = :id")->execute(['id' => $translatedId]);
+        }
+
+        if ($taxonomyId > 0) {
+            db()->prepare("DELETE FROM taxonomy WHERE id = :id")->execute(['id' => $taxonomyId]);
+        }
+
+        foreach ([$fallbackId, $translatedId] as $id) {
+            if ($id > 0) {
+                db()->prepare("DELETE FROM content_translations WHERE content_id = :id")->execute(['id' => $id]);
+                db()->prepare("DELETE FROM content WHERE id = :id")->execute(['id' => $id]);
+            }
+        }
+
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        locale_set_current($oldLocale);
+    }
+});
+
+t('the translation index follows a save, a rebuild and a purge', function () {
+    $oldLocales = get_setting('locales');
+    $oldLocale  = current_locale();
+    $contentId  = 0;
+    $translationId = 0;
+
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+    locale_set_current('en');
+    search_override_fts5(true);
+
+    try {
+        $contentId = seed_content([
+            'slug'         => 'd6-pre-d6-base',
+            'title'        => 'D6 Pre D6 Base',
+            'status'       => 'published',
+            'published_at' => time() - 20,
+            'body'         => [],
+        ]);
+        search_index_content($contentId);
+
+        $translationId = seed_content_translation($contentId, 'sv', [
+            'title' => 'D6 Pre D6 Title',
+            'slug'  => 'd6-pre-d6-sv',
+            'meta'  => ['description' => 'PreD6Meta'],
+            'body'  => [[
+                'type'     => 'quill-editor',
+                'props'    => ['content' => '<p>PreD6BodyMarker</p>'],
+                'children' => [],
+            ]],
+        ]);
+
+        db()->prepare("UPDATE content_translations SET search_text = NULL WHERE id = :id")->execute(['id' => $translationId]);
+        db()->exec('DROP TABLE IF EXISTS content_translation_fts');
+
+        assert_eq(0, search_content('PreD6BodyMarker', [], 1, 'sv')['total'], 'pre-index text is missing before a rebuild');
+
+        search_reindex_all();
+
+        $stored = db()->prepare('SELECT search_text FROM content_translations WHERE id = :id');
+        $stored->execute(['id' => $translationId]);
+        assert_contains('PreD6BodyMarker', (string) $stored->fetchColumn());
+        assert_true(search_fts_table_exists('content_translation_fts'), 'the rebuild creates the translation index');
+        assert_true(search_content('PreD6BodyMarker', [], 1, 'sv')['total'] >= 1, 'the rebuilt translation is searchable');
+
+        save_content_translation($contentId, 'sv', [
+            'title' => 'D6 Post D6 Title',
+            'slug'  => 'd6-post-d6-sv',
+            'meta'  => ['description' => 'PostD6Meta'],
+            'body'  => [[
+                'type'     => 'quill-editor',
+                'props'    => ['content' => '<p>PostD6BodyMarker</p>'],
+                'children' => [],
+            ]],
+        ]);
+
+        assert_eq(0, search_content('PreD6BodyMarker', [], 1, 'sv')['total'], 'the old text leaves the index');
+        assert_true(search_content('PostD6BodyMarker', [], 1, 'sv')['total'] >= 1, 'the new text enters the index');
+
+        $currentTranslationId = (int) db()->query("SELECT id FROM content_translations WHERE content_id = {$contentId} AND locale = 'sv'")->fetchColumn();
+
+        purge_content($contentId);
+
+        assert_eq(
+            0,
+            (int) db()->query("SELECT COUNT(*) FROM content_translation_fts WHERE rowid = {$currentTranslationId}")->fetchColumn(),
+            'a purge drops the translation index row'
+        );
+    } finally {
+        search_override_fts5(null);
+        db()->prepare("DELETE FROM redirects WHERE from_path LIKE 'sv/d6-pre-d6-%' OR from_path LIKE 'sv/d6-post-d6-%'")->execute();
+
+        if ($contentId > 0) {
+            db()->prepare("DELETE FROM content_translations WHERE content_id = :id")->execute(['id' => $contentId]);
+            db()->prepare("DELETE FROM content WHERE id = :id")->execute(['id' => $contentId]);
+        }
+
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        locale_set_current($oldLocale);
+    }
+});
+
+t('locale search URLs follow the locale', function () {
+    $oldLocales = get_setting('locales');
+    $oldLocale  = current_locale();
+    $settings   = load_settings();
+
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+    locale_set_current('en');
+
+    try {
+        assert_eq(url('search'), locale_search_url(default_locale()), 'the default locale keeps /search');
+        assert_eq(url('sv/search'), locale_search_url('sv'), 'another locale prefixes the search URL');
+        assert_eq(url('sv/blog/hej'), search_item_url(['id' => 997, 'slug' => 'hej', 'type' => 'blog_post'], 'sv'));
+
+        if (!empty($settings['homepage_id'])) {
+            $home = ['id' => (int) $settings['homepage_id'], 'slug' => 'home', 'type' => 'page'];
+            assert_eq(url('sv'), search_item_url($home, 'sv'), 'the homepage resolves to the locale home');
+        }
+    } finally {
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        locale_set_current($oldLocale);
+    }
+});
+
 exit(test_summary());

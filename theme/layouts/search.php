@@ -24,7 +24,7 @@ $theme   = theme_config();
 // Render header
 component($headerComponent, [], $page, $collectedJs, $collectedCss);
 
-$action = url('search');
+$action = locale_search_url();
 
 // Preserve filters in pagination links.
 $pageUrl = function (int $pageNumber) use ($action, $query, $filters): string {

@@ -224,6 +224,7 @@ function route_admin_request(): void
 function route_search_request(): array
 {
     $query = trim((string) ($_GET['q'] ?? ''));
+    $locale = current_locale();
 
     // Taxonomy filters are nested and only declared names are honoured:
     //   ?taxonomy[category]=news&taxonomy[topic]=design
@@ -248,18 +249,20 @@ function route_search_request(): array
     $page = max(1, (int) ($_GET['page'] ?? 1));
 
     $results = search_query_is_valid($query)
-        ? search_content($query, $filters, $page)
+        ? search_content($query, $filters, $page, $locale)
         : ['items' => [], 'total' => 0, 'query' => $query, 'page' => 1, 'pages' => 1];
 
     $theme = theme_config();
     $settings = load_settings();
+    $searchPath = $locale === default_locale() ? 'search' : $locale . '/search';
 
     return [
         'id'         => null,
         'type'       => 'search',
         'slug'       => 'search',
-        'path'       => 'search',
-        'title'      => $query !== '' ? 'Search: ' . $query : 'Search',
+        'path'       => $searchPath,
+        'locale'     => $locale,
+        'title'      => $query !== '' ? theme_trans('search_title') . ': ' . $query : theme_trans('search_title'),
         'status'     => 'published',
         'layout'     => $theme['search_layout'] ?? 'search',
         'header'     => $settings['default_header'] ?? $theme['defaults']['header'] ?? 'site-header',

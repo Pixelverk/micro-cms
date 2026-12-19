@@ -161,6 +161,18 @@ function locale_home_url(?string $locale = null): string
 }
 
 /**
+ * The search URL for a locale: /search for the default, /<L>/search otherwise.
+ */
+function locale_search_url(?string $locale = null): string
+{
+    $locale ??= current_locale();
+
+    return $locale === default_locale()
+        ? url('search')
+        : url(trim($locale, '/') . '/search');
+}
+
+/**
  * Parse the Settings textarea: one `code` or `code:Label` per line.
  *
  * @return list<array{code: string, label: string}>

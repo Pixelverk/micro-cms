@@ -103,6 +103,13 @@ function purge_content(int $id): bool
     }
 
     $placeholders = implode(',', array_fill(0, count($ids), '?'));
+    $translationIds = [];
+
+    if (function_exists('search_translation_index_remove')) {
+        $translationStmt = $pdo->prepare("SELECT id FROM content_translations WHERE content_id IN ({$placeholders})");
+        $translationStmt->execute($ids);
+        $translationIds = array_map('intval', $translationStmt->fetchAll(PDO::FETCH_COLUMN) ?: []);
+    }
 
     // Taxonomy links go with the rows (content ids are unique across types).
     $pdo->prepare("DELETE FROM taxonomy_term_relationships WHERE content_id IN ({$placeholders})")->execute($ids);
@@ -120,6 +127,12 @@ function purge_content(int $id): bool
     if (function_exists('search_index_remove')) {
         foreach ($ids as $contentId) {
             search_index_remove((int) $contentId);
+        }
+    }
+
+    if (function_exists('search_translation_index_remove')) {
+        foreach ($translationIds as $translationId) {
+            search_translation_index_remove($translationId);
         }
     }
 

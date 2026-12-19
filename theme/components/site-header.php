@@ -128,7 +128,7 @@ CSS,
                     <?= e((string) get_setting('site_title', 'Start Bootstrap')) ?>
                 <?php endif; ?>
             </a>
-            <form class="navbar-search" method="get" action="<?= e(url('search')) ?>" role="search">
+            <form class="navbar-search" method="get" action="<?= e(locale_search_url()) ?>" role="search">
                 <input type="search" name="q" value="<?= e($_GET['q'] ?? '') ?>"
                        placeholder="<?= e(theme_trans('search_header_placeholder')) ?>" aria-label="<?= e(theme_trans('search_label')) ?>">
             </form>

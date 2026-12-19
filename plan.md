@@ -42,7 +42,7 @@ These are not up for renegotiation inside a phase:
 * **D — multi-language front end** (site locales in Settings, a translation per
   content item, non-default locale URL prefixes and the editor's locale
   switcher; default URLs unchanged). Phases D1–D7, with optional D8, in the
-  track at the end of this file. D1–D5 shipped; D6–D7 planned; decisions
+  track at the end of this file. D1–D6 shipped; D7 planned; decisions
   confirmed.
 * **E — structure refactor** (organisational only: `core/` grouped into modules
   plus the boundary fixes that make the modules point one way; no behaviour
@@ -2646,7 +2646,7 @@ comment describe the policy and the public-page exception.
 
 # Track D — multi-language front end
 
-**Status:** D1–D5 shipped; D6–D7 planned; D8 optional. Decisions confirmed.
+**Status:** D1–D6 shipped; D7 planned; D8 optional. Decisions confirmed.
 Revives the deferred design from `old-plan.md` and adapts it to the current
 admin shell, generic taxonomies, content package, search, static export and
 CSP.
@@ -2811,7 +2811,7 @@ a one-locale site do not change.
 | **D3** | Canonical, hreflang, `og:locale`, JSON-LD `inLanguage`, sitemap locale URLs and alternates. **Shipped.** | M |
 | **D4** | Admin locale switcher, translation save/preview, completeness, media/link scans. **Shipped.** | L |
 | **D5** | Theme UI translation files, front helper and language switcher. **Shipped.** | M |
-| **D6** | Locale-aware search and translation index. | M |
+| **D6** | Locale-aware search and translation index. **Shipped.** | M |
 | **D7** | Content package, warm cache and static export for translations/locales. | M |
 | **D8** | Optional, confirmed separately: per-locale menu labels and taxonomy names/archives. | L |
 
@@ -2972,6 +2972,20 @@ mobile header layout.
   browser in each locale.
 
 ### D6 — Locale-aware search
+
+**Shipped.** Translation saves compute `search_text` and update a separate
+`content_translation_fts` index when it exists; the index is built on first
+use, and the LIKE path works without FTS5. `search_reindex_all()` and
+Utilities → Rebuild Search Index now reindex translations too, filling
+pre-D6 translation rows and rebuilding both derived indexes. Non-default
+search joins the translation row for that locale, searches its title and
+search_text, and returns localized titles, slugs, excerpts and URLs while
+excluding fallback pages. Content-type and shared-taxonomy filters and
+taxonomy-name matching stay. The default `/search` remains unchanged; the
+search page title/canonical and the header, search-form and pagination URLs
+follow the locale. Tests cover both search backends, save/index/reindex/purge,
+fallback exclusion, filters, localized URLs, pagination and form actions;
+browser search checked both locales.
 
 * Save translation search text on save (the column exists from D1) and add a
   translation index beside `content_fts`, using FTS5 when available and LIKE

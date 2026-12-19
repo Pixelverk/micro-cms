@@ -10,6 +10,9 @@ declare(strict_types=1);
 | (`content.search_text`) rather than the JSON body, because LIKE over JSON
 | would match markup and property names as well as prose.
 |
+| A non-default locale searches its `content_translations` row and the
+| translation's derived FTS table instead, so fallback pages never appear.
+|
 | Every query is AND-ed with content_visibility_sql(), so drafts, scheduled
 | and archived content can never appear in results.
 |
@@ -145,6 +148,41 @@ function search_index_content(int $contentId): void
 }
 
 /**
+ * (Re)index one translation. Called whenever a translation is saved.
+ */
+function search_index_translation(int $translationId): void
+{
+    try {
+        $pdo = db();
+
+        $stmt = $pdo->prepare("SELECT title, meta, body FROM content_translations WHERE id = :id LIMIT 1");
+        $stmt->execute(['id' => $translationId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        if (!$row) {
+            return;
+        }
+
+        $meta = json_decode((string) ($row['meta'] ?? ''), true);
+        $body = json_decode((string) ($row['body'] ?? ''), true);
+
+        $text = search_build_text(
+            is_array($body) ? $body : [],
+            is_array($meta) ? $meta : [],
+            (string) $row['title']
+        );
+
+        $update = $pdo->prepare("UPDATE content_translations SET search_text = :text WHERE id = :id");
+        $update->execute(['text' => $text, 'id' => $translationId]);
+
+        search_fts_index($translationId, $text, 'content_translation_fts');
+    } catch (Throwable $exception) {
+        // Indexing is best-effort: a failure must not break a save.
+        debug_log('search_index_translation failed: ' . $exception->getMessage());
+    }
+}
+
+/**
  * Does the SQLite behind this install have the FTS5 module?
  *
  * FTS5 is a compile-time feature of the SQLite library PHP links against, so it
@@ -195,27 +233,38 @@ function search_fts_query(string $query): string
 }
 
 /**
- * Is the derived FTS index present in this database?
+ * Is one of the derived FTS indexes present in this database?
  */
-function search_fts_table_exists(): bool
+function search_fts_table_exists(string $table = 'content_fts'): bool
 {
     try {
-        return (bool) db()->query(
-            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'content_fts'"
-        )->fetchColumn();
+        $stmt = db()->prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = :name");
+        $stmt->execute(['name' => $table]);
+
+        return (bool) $stmt->fetchColumn();
     } catch (Throwable $exception) {
         return false;
     }
 }
 
 /**
- * Build the derived FTS table and fill it from content.search_text.
+ * Build a derived FTS table and fill it from its source table's search_text.
  *
  * All or nothing: an index that exists but is empty would answer every search
  * with nothing, so a failed fill must not leave the table behind.
  */
-function search_fts_build(): void
+function search_fts_build(string $table = 'content_fts'): void
 {
+    $sources = [
+        'content_fts'             => 'content',
+        'content_translation_fts' => 'content_translations',
+    ];
+
+    if (!isset($sources[$table])) {
+        return;
+    }
+
+    $source = $sources[$table];
     $pdo = db();
     $ownTransaction = !$pdo->inTransaction();
 
@@ -224,9 +273,9 @@ function search_fts_build(): void
     }
 
     try {
-        $pdo->exec('DROP TABLE IF EXISTS content_fts');
-        $pdo->exec('CREATE VIRTUAL TABLE content_fts USING fts5(search_text)');
-        $pdo->exec("INSERT INTO content_fts(rowid, search_text) SELECT id, COALESCE(search_text, '') FROM content");
+        $pdo->exec("DROP TABLE IF EXISTS {$table}");
+        $pdo->exec("CREATE VIRTUAL TABLE {$table} USING fts5(search_text)");
+        $pdo->exec("INSERT INTO {$table}(rowid, search_text) SELECT id, COALESCE(search_text, '') FROM {$source}");
 
         if ($ownTransaction) {
             $pdo->commit();
@@ -249,22 +298,22 @@ function search_fts_build(): void
  * host does not have and break every write. A leftover index there is inert,
  * because the search path never touches it.
  */
-function search_fts_ensure(): bool
+function search_fts_ensure(string $table = 'content_fts'): bool
 {
     if (!search_fts5_available()) {
         return false;
     }
 
-    if (search_fts_table_exists()) {
+    if (search_fts_table_exists($table)) {
         return true;
     }
 
     try {
-        search_fts_build();
+        search_fts_build($table);
 
         return true;
     } catch (Throwable $exception) {
-        debug_log('search_fts_ensure failed: ' . $exception->getMessage());
+        debug_log("search_fts_ensure failed for {$table}: " . $exception->getMessage());
 
         return false;
     }
@@ -277,19 +326,21 @@ function search_fts_ensure(): bool
  * job: a save holds write statements on `content`, and SQLite refuses a schema
  * change then with "database table is locked".
  */
-function search_fts_index(int $contentId, string $text): void
+function search_fts_index(int $rowId, string $text, string $table = 'content_fts'): void
 {
-    if (!search_fts_table_exists()) {
+    if (!in_array($table, ['content_fts', 'content_translation_fts'], true)
+        || !search_fts_table_exists($table)
+    ) {
         return;
     }
 
     try {
         $pdo = db();
-        $pdo->prepare('DELETE FROM content_fts WHERE rowid = :id')->execute(['id' => $contentId]);
-        $pdo->prepare('INSERT INTO content_fts(rowid, search_text) VALUES (:id, :text)')
-            ->execute(['id' => $contentId, 'text' => $text]);
+        $pdo->prepare("DELETE FROM {$table} WHERE rowid = :id")->execute(['id' => $rowId]);
+        $pdo->prepare("INSERT INTO {$table}(rowid, search_text) VALUES (:id, :text)")
+            ->execute(['id' => $rowId, 'text' => $text]);
     } catch (Throwable $exception) {
-        debug_log('search_fts_index failed: ' . $exception->getMessage());
+        debug_log("search_fts_index failed for {$table}: " . $exception->getMessage());
     }
 }
 
@@ -312,38 +363,64 @@ function search_index_remove(int $contentId): void
 }
 
 /**
- * Rebuild the derived FTS index from content.search_text.
+ * Drop one translation out of its FTS index when it is purged.
+ *
+ * Never creates the index: a purge on a host without FTS5 must not build one.
+ */
+function search_translation_index_remove(int $translationId): void
+{
+    if (!search_fts_table_exists('content_translation_fts')) {
+        return;
+    }
+
+    try {
+        db()->prepare('DELETE FROM content_translation_fts WHERE rowid = :id')->execute(['id' => $translationId]);
+    } catch (Throwable $exception) {
+        debug_log('search_translation_index_remove failed: ' . $exception->getMessage());
+    }
+}
+
+/**
+ * Rebuild a derived FTS index from its source table's search_text.
  *
  * Called after a full reindex. Skipped inside a transaction, where the schema
  * change would be refused; the read path builds the index on first search.
  */
-function search_fts_refresh(): void
+function search_fts_refresh(string $table = 'content_fts'): void
 {
     if (db()->inTransaction() || !search_fts5_available()) {
         return;
     }
 
     try {
-        search_fts_build();
+        search_fts_build($table);
     } catch (Throwable $exception) {
-        debug_log('search_fts_refresh failed: ' . $exception->getMessage());
+        debug_log("search_fts_refresh failed for {$table}: " . $exception->getMessage());
     }
 }
 
 /**
- * Rebuild the index for every content item.
+ * Rebuild the base and translation indexes.
  *
- * @return int number of items indexed
+ * @return int number of content items indexed (translations are rebuilt too)
  */
 function search_reindex_all(): int
 {
-    $ids = db()->query("SELECT id FROM content")->fetchAll(PDO::FETCH_COLUMN) ?: [];
+    $pdo = db();
+    $ids = $pdo->query("SELECT id FROM content")->fetchAll(PDO::FETCH_COLUMN) ?: [];
 
     foreach ($ids as $id) {
         search_index_content((int) $id);
     }
 
+    $translationIds = $pdo->query("SELECT id FROM content_translations")->fetchAll(PDO::FETCH_COLUMN) ?: [];
+
+    foreach ($translationIds as $translationId) {
+        search_index_translation((int) $translationId);
+    }
+
     search_fts_refresh();
+    search_fts_refresh('content_translation_fts');
 
     return count($ids);
 }
@@ -362,21 +439,26 @@ function search_query_is_valid(string $query): bool
  * Both backends answer with the same shape and the same order, so the result a
  * visitor sees does not depend on how their host built SQLite.
  *
- * @param array{type?: string, category?: string, tag?: string} $filters
+ * @param array{type?: string, taxonomy?: array<string, string>} $filters
+ * @param string|null $locale Search locale; null uses the current locale.
  * @return array{items: list<array<string, mixed>>, total: int, query: string, page: int, pages: int}
  */
-function search_content(string $query, array $filters = [], int $page = 1): array
+function search_content(string $query, array $filters = [], int $page = 1, ?string $locale = null): array
 {
     $query = trim($query);
     $page = max(1, $page);
+    $locale = $locale ?? current_locale();
+    $translated = $locale !== default_locale();
 
     if (!search_query_is_valid($query)) {
         return ['items' => [], 'total' => 0, 'query' => $query, 'page' => 1, 'pages' => 1];
     }
 
-    if (search_fts5_available() && search_fts_ensure()) {
+    $ftsTable = $translated ? 'content_translation_fts' : 'content_fts';
+
+    if (search_fts5_available() && search_fts_ensure($ftsTable)) {
         try {
-            return search_content_fts($query, $filters, $page);
+            return search_content_fts($query, $filters, $page, $locale);
         } catch (Throwable $exception) {
             // A malformed expression or a damaged index must not take the page
             // down; LIKE still answers.
@@ -384,41 +466,49 @@ function search_content(string $query, array $filters = [], int $page = 1): arra
         }
     }
 
-    return search_content_like($query, $filters, $page);
+    return search_content_like($query, $filters, $page, $locale);
 }
 
 /**
  * The LIKE backend. Terms are escaped, so a user's "%" or "_" is a character.
  */
-function search_content_like(string $query, array $filters, int $page): array
+function search_content_like(string $query, array $filters, int $page, string $locale): array
 {
+    $table = $locale === default_locale() ? 'c' : 'ct';
+
     return search_content_run(
         [
-            'sql'    => "(c.title LIKE :q ESCAPE '\\' OR c.search_text LIKE :q ESCAPE '\\')",
+            'sql'    => "({$table}.title LIKE :q ESCAPE '\\' OR {$table}.search_text LIKE :q ESCAPE '\\')",
             'params' => ['q' => '%' . like_escape($query) . '%'],
         ],
         $query,
         $filters,
-        $page
+        $page,
+        $locale
     );
 }
 
 /**
  * The FTS5 backend. The index carries the same text as content.search_text.
  */
-function search_content_fts(string $query, array $filters, int $page): array
+function search_content_fts(string $query, array $filters, int $page, string $locale): array
 {
+    $translated = $locale !== default_locale();
+    $table = $translated ? 'content_translation_fts' : 'content_fts';
+    $alias = $translated ? 'ct' : 'c';
+
     return search_content_run(
         [
             // MATCH goes in a subquery: FTS5 refuses it inside an OR expression
             // ("unable to use function MATCH in the requested context"), and the
             // taxonomy clause below is OR-ed with it.
-            'sql'    => 'c.id IN (SELECT rowid FROM content_fts WHERE content_fts MATCH :fts)',
+            'sql'    => "{$alias}.id IN (SELECT rowid FROM {$table} WHERE {$table} MATCH :fts)",
             'params' => ['fts' => search_fts_query($query)],
         ],
         $query,
         $filters,
-        $page
+        $page,
+        $locale
     );
 }
 
@@ -429,11 +519,12 @@ function search_content_fts(string $query, array $filters, int $page): array
  * @param array{sql: string, params: array<string, mixed>} $matcher
  * @return array{items: list<array<string, mixed>>, total: int, query: string, page: int, pages: int}
  */
-function search_content_run(array $matcher, string $query, array $filters, int $page): array
+function search_content_run(array $matcher, string $query, array $filters, int $page, string $locale): array
 {
     $pdo = db();
     $theme = theme_config();
     $contentTypes = array_keys($theme['content_types'] ?? []);
+    $translated = $locale !== default_locale();
 
     // Visibility first: nothing unpublished can ever match. The fragment
     // begins with AND, which is only valid once another condition exists, so
@@ -441,6 +532,10 @@ function search_content_run(array $matcher, string $query, array $filters, int $
     $visible = content_visibility_sql();
     $params = array_merge($visible['params'], $matcher['params']);
     $params['q_tax'] = '%' . like_escape($query) . '%';
+
+    if ($translated) {
+        $params['locale'] = $locale;
+    }
 
     $where = [];
     $where[] = '1 = 1';
@@ -483,6 +578,12 @@ function search_content_run(array $matcher, string $query, array $filters, int $
         $where[] = '(' . implode(' OR ', $taxClauses) . ')';
     }
 
+    if ($translated) {
+        // One translation per content item and locale. The join is what makes
+        // a fallback page absent from non-default results.
+        $joins .= " INNER JOIN content_translations ct ON ct.content_id = c.id AND ct.locale = :locale";
+    }
+
     // The visibility fragment is prefixed with " AND "; strip just that
     // prefix (ltrim would also eat the word "status") and add it as a clause.
     $visibilityClause = preg_replace('/^\s*AND\s+/i', '', trim($visible['sql']));
@@ -499,9 +600,14 @@ function search_content_run(array $matcher, string $query, array $filters, int $
 
     $perPage = search_per_page();
     $offset = ($page - 1) * $perPage;
+    $titleColumn = $translated ? 'ct.title' : 'c.title';
+    $slugColumn  = $translated ? 'ct.slug' : 'c.slug';
+    $metaColumn  = $translated ? 'ct.meta' : 'c.meta';
+    $textColumn  = $translated ? 'ct.search_text' : 'c.search_text';
 
     $select = $pdo->prepare("
-        SELECT c.id, c.title, c.slug, c.type, c.meta, c.search_text, c.published_at, c.updated_at
+        SELECT c.id, {$titleColumn} AS title, {$slugColumn} AS slug, c.type,
+               {$metaColumn} AS meta, {$textColumn} AS search_text, c.published_at, c.updated_at
         {$sql}
         GROUP BY c.id
         ORDER BY c.published_at DESC, c.id DESC
@@ -521,7 +627,7 @@ function search_content_run(array $matcher, string $query, array $filters, int $
             'meta'         => is_array($meta) ? $meta : [],
             'published_at' => (int) $row['published_at'],
             'excerpt'      => search_excerpt((string) ($row['search_text'] ?? ''), $query),
-            'url'          => search_item_url($row),
+            'url'          => search_item_url($row, $locale),
         ];
     }
 
@@ -535,15 +641,20 @@ function search_content_run(array $matcher, string $query, array $filters, int $
 }
 
 /**
- * Public URL for a search hit, honouring the content type's URL prefix and
- * treating the configured homepage as the site root.
+ * Public URL for a search hit, honouring the locale, the content type's URL
+ * prefix and treating the configured homepage as the locale home.
  */
-function search_item_url(array $row): string
+function search_item_url(array $row, ?string $locale = null): string
 {
+    $locale = $locale ?? current_locale();
     $settings = load_settings();
 
     if (!empty($settings['homepage_id']) && (int) $settings['homepage_id'] === (int) $row['id']) {
-        return url('');
+        return locale_home_url($locale);
+    }
+
+    if ($locale !== default_locale()) {
+        return content_url($row, [], $locale);
     }
 
     $theme = theme_config();

@@ -2752,6 +2752,173 @@ t('a locale URL renders its translation, falls back with noindex and leaves the 
     }
 });
 
+t('locale search returns translated results and excludes fallback pages', function () use ($base) {
+    $oldLocales = get_setting('locales');
+    $oldLocale  = current_locale();
+    $postId     = 0;
+    $fallbackId = 0;
+
+    test_clear_cache_files();
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+    locale_set_current('en');
+
+    try {
+        $postId = seed_content([
+            'type'         => 'blog_post',
+            'slug'         => 'd6-search-base',
+            'title'        => 'D6 Base Search Result',
+            'status'       => 'published',
+            'published_at' => time() - 20,
+            'body'         => [[
+                'type'     => 'quill-editor',
+                'props'    => ['content' => '<p>D6BaseSearchMarker</p>'],
+                'children' => [],
+            ]],
+        ]);
+        search_index_content($postId);
+
+        save_content_translation($postId, 'sv', [
+            'title' => 'D6 Svensk Sökträff',
+            'slug'  => 'd6-soktraff',
+            'meta'  => ['description' => 'D6 Svensk Beskrivning'],
+            'body'  => [[
+                'type'     => 'quill-editor',
+                'props'    => ['content' => '<p>D6TranslationSearchMarker</p>'],
+                'children' => [],
+            ]],
+        ]);
+
+        $fallbackId = seed_content([
+            'type'         => 'page',
+            'slug'         => 'd6-fallback-search',
+            'title'        => 'D6 Fallback Search Result',
+            'status'       => 'published',
+            'published_at' => time() - 20,
+            'body'         => [[
+                'type'     => 'quill-editor',
+                'props'    => ['content' => '<p>D6FallbackSearchMarker</p>'],
+                'children' => [],
+            ]],
+        ]);
+        search_index_content($fallbackId);
+
+        [$status, $body] = http('GET', $base . '/sv/search?q=D6TranslationSearchMarker', false);
+        assert_eq(200, $status, 'the locale search renders');
+        assert_contains("<html lang='sv'>", $body);
+        assert_contains('D6 Svensk Sökträff', $body, 'the translated title is shown');
+        assert_contains('href="' . e(url('sv/blog/d6-soktraff')) . '"', $body, 'the translated result links to its locale URL');
+        assert_not_contains('D6 Base Search Result', $body, 'the base title is not substituted');
+        assert_not_contains('D6 Fallback Search Result', $body);
+        assert_contains('action="' . e(locale_search_url('sv')) . '"', $body, 'the search form follows the locale');
+        assert_contains("name='robots' content='noindex, follow'", $body, 'search pages stay out of the index');
+
+        [, $headers] = http('GET', $base . '/sv/search?q=D6TranslationSearchMarker', false);
+        assert_not_contains('X-Cache: HIT', $headers, 'locale search is not cached');
+
+        [$status, $body] = http('GET', $base . '/sv/search?q=D6FallbackSearchMarker', false);
+        assert_eq(200, $status);
+        assert_not_contains('D6 Fallback Search Result', $body, 'a fallback page is absent from locale search');
+
+        [$status, $body] = http('GET', $base . '/search?q=D6FallbackSearchMarker', false);
+        assert_eq(200, $status, 'the default search is unchanged');
+        assert_contains('D6 Fallback Search Result', $body, 'the default search still finds the page');
+        assert_contains('href="' . e(url('d6-fallback-search')) . '"', $body, 'with its default URL');
+        assert_contains('action="' . e(url('search')) . '"', $body, 'the default search form action is unchanged');
+        assert_not_contains('D6 Svensk Sökträff', $body);
+
+        [$status, $body] = http('GET', $base . '/search?q=D6TranslationSearchMarker', false);
+        assert_eq(200, $status);
+        assert_not_contains('D6 Svensk Sökträff', $body, 'default search does not use translated text');
+
+        [$status, $page] = http('GET', $base . '/sv/blog/d6-soktraff/', false);
+        assert_eq(200, $status);
+        assert_contains('action="' . e(locale_search_url('sv')) . '"', $page, 'the header search form follows the locale');
+    } finally {
+        db()->prepare("DELETE FROM redirects WHERE from_path LIKE 'sv/blog/d6-search-%'")->execute();
+
+        foreach ([$fallbackId, $postId] as $id) {
+            if ($id > 0) {
+                db()->prepare("DELETE FROM content_translations WHERE content_id = :id")->execute(['id' => $id]);
+                db()->prepare("DELETE FROM content WHERE id = :id")->execute(['id' => $id]);
+            }
+        }
+
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        locale_set_current($oldLocale);
+        test_clear_cache_files();
+    }
+});
+
+t('locale search pagination links stay in the locale', function () use ($base) {
+    $oldLocales = get_setting('locales');
+    $oldLocale  = current_locale();
+    $ids        = [];
+
+    test_clear_cache_files();
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+    locale_set_current('en');
+
+    try {
+        for ($i = 1; $i <= 13; $i++) {
+            $id = seed_content([
+                'type'         => 'page',
+                'slug'         => "d6-paged-base-{$i}",
+                'title'        => "D6 Paged Base {$i}",
+                'status'       => 'published',
+                'published_at' => time() - 100 - $i,
+                'body'         => [],
+            ]);
+            $ids[] = $id;
+
+            $translationId = seed_content_translation($id, 'sv', [
+                'title' => "D6 Paged Svensk {$i}",
+                'slug'  => "d6-paged-sv-{$i}",
+                'body'  => [[
+                    'type'     => 'quill-editor',
+                    'props'    => ['content' => '<p>D6PagedSearchMarker</p>'],
+                    'children' => [],
+                ]],
+            ]);
+
+            search_index_translation($translationId);
+        }
+
+        [$status, $body] = http('GET', $base . '/sv/search?q=D6PagedSearchMarker', false);
+        assert_eq(200, $status);
+        assert_contains('Sida 1 av 2', $body, 'the locale pager describes the page count');
+        assert_contains(
+            'href="' . e(locale_search_url('sv')) . '?q=D6PagedSearchMarker&amp;page=2"',
+            $body,
+            'the next page link stays under the locale search URL'
+        );
+    } finally {
+        foreach ($ids as $id) {
+            db()->prepare("DELETE FROM content_translations WHERE content_id = :id")->execute(['id' => $id]);
+            db()->prepare("DELETE FROM content WHERE id = :id")->execute(['id' => $id]);
+        }
+
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        locale_set_current($oldLocale);
+        test_clear_cache_files();
+    }
+});
+
 // ---------------------------------------------------------------------------
 // Shut the server down
 // ---------------------------------------------------------------------------

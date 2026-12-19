@@ -245,6 +245,10 @@ function save_content_translation(int $contentId, string $locale, array $data): 
         }
     }
 
+    if (function_exists('search_index_translation')) {
+        search_index_translation($translationId);
+    }
+
     invalidate_cache();
     save_sitemap();
 
