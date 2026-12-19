@@ -18,7 +18,7 @@
     </p>
 </div>
 
-<script>
+<script nonce="<?= e(csp_nonce()) ?>">
 (() => {
     const fab = document.getElementById('help-fab');
     const panel = document.getElementById('help-panel');

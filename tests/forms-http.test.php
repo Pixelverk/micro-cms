@@ -196,8 +196,8 @@ t('the inbox renders submissions with a status control', function () use ($base)
     assert_contains('name="row_status"', $body);
 
     // The status must save from the control itself: no submit button, and the
-    // select carries its own change handler.
-    assert_contains('onchange="this.form.submit()"', $body, 'choosing a status submits the row');
+    // select carries the marker the page script binds its change listener to.
+    assert_contains('data-autosubmit', $body, 'choosing a status submits the row');
     assert_not_contains('js-row-status-save', $body, 'no submit button beside the select');
     assert_contains('messages-select-all', $body, 'and a bulk selector');
 });

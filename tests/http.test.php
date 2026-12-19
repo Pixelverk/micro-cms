@@ -517,6 +517,42 @@ t('every response carries the security baseline', function () use ($base) {
     }
 });
 
+t('admin responses carry a nonce CSP while public pages do not', function () use ($base) {
+    [, , $loginHeaders] = http('GET', $base . '/admin/login', false);
+    assert_contains("Content-Security-Policy: script-src 'self' 'nonce-", $loginHeaders, 'the login page carries the admin policy');
+
+    http_login($base);
+
+    [$status, $editor, $headers] = http('GET', $base . '/admin/content/edit?type=page&id=2');
+
+    assert_eq(200, $status);
+    assert_contains("script-src 'self' 'nonce-", $headers, 'the admin page has the script policy');
+    assert_contains("object-src 'none'", $headers, 'plugins are refused');
+    assert_contains("base-uri 'self'", $headers, 'the base URL is pinned');
+    assert_contains("frame-ancestors 'self'", $headers, 'only the same origin may frame admin pages');
+
+    assert_true(
+        preg_match("/'nonce-([A-Za-z0-9+\\/=]+)'/", $headers, $matches) === 1,
+        'the admin CSP carries a nonce'
+    );
+    $nonce = $matches[1];
+
+    assert_contains('name="csp_nonce" value="' . $nonce . '"', $editor, 'the editor posts its nonce to the preview endpoint');
+    assert_contains('<script nonce="' . $nonce . '">', $editor, 'inline admin scripts carry the header nonce');
+
+    [, , $secondHeaders] = http('GET', $base . '/admin');
+    assert_true(
+        preg_match("/'nonce-([A-Za-z0-9+\\/=]+)'/", $secondHeaders, $second) === 1
+            && $second[1] !== $nonce,
+        'each admin response gets a fresh nonce'
+    );
+
+    [, $public, $publicHeaders] = http('GET', $base . '/', false);
+    assert_contains('X-Content-Type-Options: nosniff', $publicHeaders, 'the baseline still applies to public pages');
+    assert_not_contains('Content-Security-Policy', $publicHeaders, 'public pages do not get the admin CSP');
+    assert_not_contains('<script nonce=', $public, 'public markup carries no nonce');
+});
+
 t('the security baseline survives a cache hit', function () use ($base) {
     test_clear_cache_files();
 

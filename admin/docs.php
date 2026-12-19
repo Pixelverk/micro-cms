@@ -125,7 +125,7 @@ ob_start();
 
 </div>
 
-<script>
+<script nonce="<?= e(csp_nonce()) ?>">
 // Client-side filter over the section headings and body text.
 (() => {
     const input = document.getElementById('docs-filter');

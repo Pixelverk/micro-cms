@@ -64,10 +64,10 @@ function config(string $key, mixed $default = null): mixed
 |--------------------------------------------------------------------------
 |
 | A conservative baseline sent with every response. No Content-Security-Policy
-| is set here on purpose: the admin boots from inline scripts and the Settings
-| screen deliberately allows raw header/footer snippets, so a useful policy
-| would need either nonce plumbing or 'unsafe-inline'. See the CSP entry in
-| plan.md's backlog.
+| is set here: admin responses add their own nonce-based policy in
+| serve_admin(), while public pages stay on the baseline because cached HTML
+| and the deliberate raw header/footer snippets cannot use per-request nonces.
+| See Track J in plan.md.
 */
 
 /**
@@ -109,6 +109,22 @@ function send_security_headers(): void
     foreach (security_headers() as $name => $value) {
         header($name . ': ' . $value);
     }
+}
+
+/**
+ * The per-request nonce shared by the admin CSP header and its inline scripts.
+ *
+ * One value per request; repeated calls return the same nonce.
+ */
+function csp_nonce(): string
+{
+    static $nonce = null;
+
+    if ($nonce === null) {
+        $nonce = base64_encode(random_bytes(16));
+    }
+
+    return $nonce;
 }
 
 

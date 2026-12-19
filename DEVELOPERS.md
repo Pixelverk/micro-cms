@@ -622,7 +622,13 @@ mode and returns `no-store`, `noindex` HTML.
   single-use, and disabled by an empty/short `security.sso_secret`. A failure
   creates no session and reveals nothing about which check failed.
 * Security headers (nosniff, frame policy, referrer policy, HSTS over TLS) on
-  every response; no CSP yet (see the backlog in `plan.md`).
+  every response. Admin responses add a nonce-based `Content-Security-Policy`
+  (`script-src 'self' 'nonce-…'`, `object-src 'none'`, `base-uri 'self'`,
+  `frame-ancestors 'self'`); inline admin scripts carry the nonce and inline
+  event handlers are not used. Public pages have no CSP because their cached
+  HTML and raw header/footer snippets cannot use per-request nonces. The editor
+  preview reuses the editor page's nonce because its `srcdoc` iframe inherits
+  that page's policy.
 * Uploads are checked against an extension/mime allowlist and processed with
   Imagick; media paths are resolved and traversal-checked before any delete.
 

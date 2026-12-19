@@ -23,7 +23,7 @@ $pageScripts = $pageScripts ?? [];
         <?php endforeach; ?>
 
         <script src="<?= admin_asset('admin/assets/main.js')?>" defer></script>
-        <script>
+        <script nonce="<?= e(csp_nonce()) ?>">
             window.adminTranslations = <?php echo json_encode(
                 require CMS_PATH . '/admin/lang/' . admin_locale() . '.php',
                 JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT

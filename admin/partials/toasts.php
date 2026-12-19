@@ -1,7 +1,7 @@
 <?php if (!empty($_SESSION['toast'])): ?>
 <div id="toast-container" role="status"></div>
 
-<script>
+<script nonce="<?= e(csp_nonce()) ?>">
 function admin_toast(message, type = 'info', duration = 4000) {
     const container = document.getElementById('toast-container');
     if (!container) return;

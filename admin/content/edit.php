@@ -485,6 +485,10 @@ $seoPreviewAttrs = 'data-seo-preview'
 
 <form class="flex flex-row content-editor-form gap-lg" id="save" method="post" action="<?= url('admin/content/save') ?>">
     <?= csrf_field() ?>
+    <?php /* The canvas preview is inserted with srcdoc, so it inherits this
+             page's CSP; the preview endpoint stamps its inline scripts with this
+             same nonce. */ ?>
+    <input type="hidden" name="csp_nonce" value="<?= e(csp_nonce()) ?>">
     <input type="hidden" name="type" value="<?= e($type) ?>">
     <?php if ($isEdit): ?>
         <input type="hidden" name="id" value="<?= (int)$contentData['id'] ?>">
@@ -1012,7 +1016,7 @@ $seoPreviewAttrs = 'data-seo-preview'
 </div>
 <!-- /editor-workspace -->
 
-<script>
+<script nonce="<?= e(csp_nonce()) ?>">
 window.availableComponents = <?= json_encode($availableComponents) ?>;
 window.initialComponents   = <?= json_encode($components) ?>;
 <?php /* The single field: which input the editor fills in, and what it holds. */ ?>

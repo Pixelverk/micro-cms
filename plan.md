@@ -46,15 +46,22 @@ These are not up for renegotiation inside a phase:
   Shipped.
 * **F — taxonomies** (one general concept; a theme declares any number, the CMS
   ships Category and Tag, each content type lists the ones it offers). Phases
-  F1–F6, in the track at the end of this file. Planned; decisions confirmed.
+  F1–F6, in the track at the end of this file. Shipped; decisions confirmed.
 * **G — visual page editor** (the rendered page as the editing canvas, a
   contextual sidebar, drag ordering and a design tab, modelled on the Laravel
   Pixelverk editor). Phases G1–G6, in the track at the end of this file.
-  Planned; decisions confirmed.
+  Shipped; decisions confirmed.
 * **H — Caddy + PHP-FPM fleet deployment** (headless install, theme-demo profile
   with an explicit empty option, prepared release, Caddy request contract,
   `site_url` cutover and SSO for one install per client site). Phases H0–H5, in
   the track at the end of this file. Shipped; decisions confirmed.
+* **I — Laravel-style editor sidebar** (root sidebar menu, pushed panels, the
+  add-section dialog and the mobile drawer). Phases I1–I3, in the track at the
+  end of this file. Shipped; decisions confirmed.
+* **J — admin Content Security Policy** (a per-request nonce-based script policy
+  for the admin shell and editor preview; public pages keep the current headers
+  and no CSP). Phases J1–J2, in the track at the end of this file. Shipped;
+  decisions confirmed.
 
 ## Rules every phase follows
 
@@ -96,9 +103,8 @@ whole-site backup download.
 meta fields — a content type can declare its own meta keys under `'fields'`;
 and component field widths — a component schema field can declare
 `'span' => 'full' | 'half' | 'third'`.
-See both below. **Track H is shipped.** What is left is **Track G**, planned at
-the end of this file, and the Backlog, which is unscheduled: confirm an item
-before starting it.
+See both below. **Tracks G, H, I and J are shipped.** What is left is the
+Backlog, which is unscheduled: confirm an item before starting it.
 
 ---
 
@@ -2477,14 +2483,166 @@ user/developer/in-app docs now describe the menu, dialog and drawer.
 
 ---
 
+# Track J — admin Content Security Policy
+
+**Status:** shipped. Decisions confirmed. The admin carries a per-request
+nonce-based `script-src` policy; public pages keep the current headers and no
+CSP.
+
+## Why
+
+Escaping and the existing baseline headers are the primary defence. A CSP adds
+defence-in-depth against a missed escape or a content/theme bug executing script
+in a signed-in user's browser. The public front is deliberately out of scope for
+now: its HTML is cached without headers and serves raw header/footer snippets,
+so a per-request nonce would not match cached inline scripts and the snippets
+would need a policy of their own. The admin has neither problem: it is not
+cached, its scripts are app-owned, and it carries no raw snippets.
+
+## Scope and policy
+
+`serve_admin()` sends this header before any output:
+
+```text
+Content-Security-Policy: script-src 'self' 'nonce-<nonce>'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'
+```
+
+* `csp_nonce()` in `core/modules/platform/bootstrap.php` returns one random,
+  base64 nonce for the request. Every inline admin script and the header use it.
+* The policy value is built in the admin module (`admin_csp_header()`), and
+  `serve_admin()` sends it before the session or any output, so the login pages,
+  redirects, the 403 page and the editor preview all carry it. Public responses
+  do not.
+* No `default-src`, `style-src`, `img-src`, `connect-src` or `frame-src` is set;
+  inline styles, Quill, the preview fetch, images and same-origin frames keep
+  working. No `'unsafe-inline'`, `'unsafe-eval'` or `'strict-dynamic'`.
+* External admin scripts are same-origin files, so `'self'` covers them. Inline
+  scripts carry `nonce="<?= e(csp_nonce()) ?>"`.
+* Nonces do not cover inline event handlers. The two `onchange="this.form.submit()"`
+  controls (media upload and the form-inbox status select) become `change`
+  listeners.
+* The editor preview is fetched and inserted with `srcdoc`, so it inherits the
+  editor page's CSP. The editor form carries that page's nonce (`csp_nonce`), and
+  `preview.php` reuses it for the preview's inline component JS and echoes it in
+  its own response header. The `<script>` in `render.php` is nonced only when
+  `$page['editor']` is set, so public cached HTML is unchanged. The JSON-LD data
+  blocks were checked in the browser and need no nonce.
+* Inline `<script>` blocks live in 12 admin templates:
+  `admin/partials/{layout,header,help,toasts}.php` and the page scripts in
+  `admin/utilities.php`, `admin/content/{index,edit}.php`,
+  `admin/taxonomy/index.php`, `admin/media/index.php`, `admin/messages.php`,
+  `admin/menu/edit.php` and `admin/docs.php`.
+
+## Phases
+
+| Phase | Work | Size |
+| --- | --- | --- |
+| **J1** | Nonce helper, nonces on every admin inline script and the preview's component JS, the two inline handlers replaced by listeners, design/forms test updates. No header is sent yet. **Shipped.** | S–M |
+| **J2** | Send the admin policy, HTTP/preview tests, browser verification, docs and plan updates. **Shipped.** | M |
+
+### J1 — Nonces and inline-handler cleanup (no header)
+
+**Shipped.** Added `csp_nonce()` and a nonce attribute to every admin inline
+script and to the editor preview's component-JS script (only when the page is
+rendered for the editor, so public output is unchanged). The two inline
+`onchange` controls now carry `data-autosubmit` and submit from `change`
+listeners in their page scripts. `tests/design.test.php` guards the nonce and
+bans inline handlers in admin markup, and `tests/forms-http.test.php` asserts
+the new marker. No CSP header is sent yet.
+
+* Add `csp_nonce()` to `core/modules/platform/bootstrap.php` and the nonce
+  attribute to every admin inline `<script>` and the preview's component-JS
+  script.
+* Replace the two `onchange` handlers with `change` listeners in their pages'
+  existing scripts.
+* Extend `tests/design.test.php`: every admin PHP inline `<script>` (no `src`)
+  must carry a nonce, and admin markup must contain no inline `on*=` handler.
+* Update `tests/forms-http.test.php`'s handler assertion to the new marker
+  rather than the removed `onchange`.
+* Verify: `php tests/run.php`; the admin pages and the editor behave as before
+  (no CSP is enforced yet); the grep checks for a nonce on every inline script
+  and for no inline handlers.
+
+### J2 — Enforce and verify
+
+**Shipped.** `serve_admin()` sends `admin_csp_header()` before any output. The
+editor form posts its page nonce and `preview.php` reuses it for the srcdoc
+preview (and its own header). The HTTP tests cover the admin header, nonce
+match, per-request nonce and public absence; the preview test covers the reused
+nonce with a JS-bearing component; the editor test keeps public renders free of
+nonces. Browser verification covered every admin page that carries inline
+script, the editor canvas/dialog/picker/save controls, the media upload and
+inbox status controls, and the srcdoc preview with component JS, with no CSP
+violations and a hand-injected inline script refused. The docs and the bootstrap
+comment describe the policy and the public-page exception.
+
+* Add `admin_csp_header()` in `core/modules/admin/admin.php` and send it from
+  `serve_admin()` before any output. The baseline `security_headers()` is
+  unchanged.
+* Extend `tests/http.test.php`: an admin response carries the policy directives
+  and a nonce that matches an inline script in its HTML; two requests use
+  different nonces; a public front response still has no CSP header.
+* Extend `tests/editor-http.test.php` (or `tests/editor.test.php`) with a
+  preview containing a JS-bearing component (the core fallback
+  `sample-component`): the preview header's nonce matches its inline component
+  script, and the public front's render carries no nonce.
+* Browser through the local server: every admin page with an inline script
+  (dashboard, content list and editor, taxonomy, media, messages, menu editor,
+  utilities, docs); the editor's canvas refresh, add-section dialog, image/icon
+  pickers and save; the media upload and inbox status controls; no CSP
+  violations in the console; a hand-injected inline script without the nonce is
+  refused; the public front has no CSP and its raw snippets are unchanged.
+* Update the `security_headers()` comment, `README.md`'s security line,
+  `DEVELOPERS.md`'s security model, and `AGENTS.md` (the inline-script nonce and
+  no-inline-handler convention, plus the reason public pages have no CSP).
+  Mark Track J shipped in this file.
+* Verify: `php tests/run.php`; `find admin core theme *.php -type f ! -perm -o=r`
+  prints nothing; the diff is reviewed.
+
+## Verification
+
+* `php tests/run.php` passes, including the new admin-CSP and preview assertions.
+* Admin responses carry the policy; public responses do not; the nonce matches
+  the inline scripts in the response; two admin requests do not share a nonce.
+* In the browser, all admin screens and the editor preview work with no CSP
+  violations, and an inline script without the nonce is blocked.
+* Public cached HTML and the raw header/footer snippets are unchanged.
+
+## Non-goals
+
+* No CSP on public pages. The cached HTML and raw header/footer snippets need
+  their own design first; that is not part of this track.
+* No report-only mode or report collector; the admin policy is enforced
+  directly.
+* No style, image, connection, frame or default restrictions, and no
+  `'unsafe-inline'`, `'unsafe-eval'` or `'strict-dynamic'`.
+* No change to Quill, the editor UI, the caching, the theme contract or the raw
+  header/footer/custom-CSS settings.
+
+## Decisions (confirmed)
+
+1. **Admin-only.** Public pages stay on the baseline; the caching and raw
+   snippets make per-request nonces a separate problem there.
+2. **Script-only policy.** `script-src 'self' 'nonce-…'` plus `object-src
+   'none'`, `base-uri 'self'` and `frame-ancestors 'self'`; no `default-src` or
+   style/image/connection restrictions, so inline styles and Quill keep working.
+3. **Enforce directly.** No report-only step: the scope is testable and there is
+   no report collector to make report-only useful.
+4. **Nonces are per admin page request, and the preview reuses the page's
+   nonce.** The header and the inline scripts in one response share it. The
+   canvas preview is fetched and inserted with `srcdoc`, so it inherits the
+   editor page's CSP; the editor form posts its nonce to `preview.php`, which
+   uses it for the preview's inline component script and its own response
+   header.
+5. **No inline handlers.** The two existing `onchange` controls move to
+   listeners rather than weakening the policy with `'unsafe-inline'`.
+
+---
+
 # Backlog
 
 Confirm each before starting; none is scheduled.
 
-* **Content Security Policy** — deferred from old phase 6. Report-only first, then
-  nonces for the admin's inline scripts and the deliberate raw header/footer
-  snippets. The whole reason it was deferred is that a useful policy needs one of
-  those two. Might just leave this out. No CDN loads, and output is always escaped with e().
 * **Theme developer guide outside the app** — publish the in-app guide as a
   standalone document for theme authors.
 * **More admin languages** — a language file plus its strings; no mechanism work.
@@ -2549,13 +2707,12 @@ Utilities Export/Import cards. It is not a non-goal.
 
 Settle each before starting the work it belongs to.
 
-* **Backlog:** is a Content Security Policy wanted at all, and if so how far —
-  report-only, or report-only plus nonces for the admin's inline scripts?
 * **Track D:** schedule the multi-language work when a real client needs a second
   locale, and decide then whether per-locale menu labels are in its first version.
 
 (Track F's decisions are settled; they are recorded at the end of that track.
-Track H's decisions are settled; they are recorded at the end of that track.)
+Track H's decisions are settled; they are recorded at the end of that track.
+Track J's decisions are settled; they are recorded at the end of that track.)
 
 # Notes
 

@@ -414,7 +414,7 @@ $tabs['trash'] = ['label' => admin_trans('trash_title'), 'count' => count($trash
     </table>
 <?php endif; ?>
 
-<script>
+<script nonce="<?= e(csp_nonce()) ?>">
 /* Bulk selection: the toolbar appears with the first checked row. */
 (() => {
     const form = document.getElementById('bulk-form');

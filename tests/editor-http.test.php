@@ -229,6 +229,34 @@ t('an assembled page previews the posted form without writing', function () use 
     assert_eq($beforeCache, count(test_cache_files()), 'preview does not write the page cache');
 });
 
+t('the preview reuses the editor page nonce for its inline component script', function () use ($base) {
+    editor_http_login($base);
+
+    $token = editor_http_token($base, 2, 'page');
+    $nonce = base64_encode(random_bytes(16));
+
+    [$status, $body, $headers] = editor_http('POST', $base . '/admin/content/preview', true, [
+        '_token'    => $token,
+        'csp_nonce' => $nonce,
+        'id'        => '2',
+        'type'      => 'page',
+        'title'     => 'Preview nonce marker',
+        'slug'      => 'about',
+        'status'    => 'published',
+        'components' => [
+            '0' => [
+                'type'  => 'sample-component',
+                'props' => ['title' => 'Preview nonce marker'],
+            ],
+        ],
+    ], ['X-Requested-With: XMLHttpRequest']);
+
+    assert_eq(200, $status, 'the preview renders');
+    assert_contains("'nonce-{$nonce}'", $headers, 'the preview response carries the editor nonce');
+    assert_contains('<script nonce="' . $nonce . '">', $body, 'the inline component script uses the editor nonce');
+    assert_contains('/* JS from component: sample-component */', $body, 'the script is the component JS');
+});
+
 
 t('a new page previews before it is saved', function () use ($base) {
     editor_http_login($base);

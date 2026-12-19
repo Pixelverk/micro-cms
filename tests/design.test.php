@@ -92,6 +92,39 @@ t('the admin UI no longer ships inline <style> blocks', function () {
     assert_count(0, $offenders, 'inline styles found in: ' . implode(', ', $offenders));
 });
 
+t('admin inline scripts carry the CSP nonce and no inline event handlers', function () {
+    $missingNonce = [];
+    $inlineHandlers = [];
+
+    $files = array_merge(
+        glob(CMS_PATH . '/admin/*.php') ?: [],
+        glob(CMS_PATH . '/admin/*/*.php') ?: [],
+        glob(CMS_PATH . '/admin/*/*/*.php') ?: []
+    );
+
+    foreach (array_unique($files) as $file) {
+        $relative = str_replace(CMS_PATH . '/', '', $file);
+        $contents = (string) file_get_contents($file);
+
+        // The nonce expression contains a PHP close tag, so a tag match stops
+        // at that >; the attribute is before it and is still checked.
+        if (preg_match_all('/<script\b(?![^>]*\bsrc=)[^>]*>/i', $contents, $matches)) {
+            foreach ($matches[0] as $tag) {
+                if (!preg_match('/\bnonce\s*=\s*["\']<\?=\s*e\(csp_nonce\(\)\)\s*\?>/i', $tag)) {
+                    $missingNonce[] = $relative;
+                }
+            }
+        }
+
+        if (preg_match_all('/\bon(?:click|change|submit|input|keydown|keyup|mouseover|mouseout|focus|blur|load|error)\s*=/i', $contents, $matches)) {
+            $inlineHandlers[] = $relative;
+        }
+    }
+
+    assert_count(0, array_unique($missingNonce), 'inline scripts without a CSP nonce: ' . implode(', ', array_unique($missingNonce)));
+    assert_count(0, array_unique($inlineHandlers), 'inline event handlers found in: ' . implode(', ', array_unique($inlineHandlers)));
+});
+
 t('the design system defines a complete button set', function () {
     $css = admin_css();
 

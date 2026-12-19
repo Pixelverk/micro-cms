@@ -195,7 +195,7 @@ ob_start();
     </table>
 <?php endif; ?>
 
-<script>
+<script nonce="<?= e(csp_nonce()) ?>">
 /* Select-all and the bulk toolbar, mirroring the media library and the content list. */
 (() => {
     const all = document.getElementById('bulk-select-all');

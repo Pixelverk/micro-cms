@@ -281,7 +281,7 @@ the normal password login remains the fallback. The exact token format is in
 * Content version history with restore
 * Editor autosave every minute, with an unsaved-changes warning
 * Pre-publish checklist: required component fields block, accessibility and SEO gaps warn
-* Security headers on every response (nosniff, frame policy, referrer policy, HSTS)
+* Security headers on every response (nosniff, frame policy, referrer policy, HSTS), plus a nonce-based Content-Security-Policy on admin pages
 * Trash: deleting keeps content recoverable, with restore and permanent delete
 * Activity log (audit trail) with configurable retention
 * Built-in analytics: page views, unique visitors, top pages and referrers, cache-hit ratio (no IPs stored)

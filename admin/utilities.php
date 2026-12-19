@@ -755,7 +755,7 @@ $importReady   = $importPreview && !$importRefused;
     </div>
 </div>
 
-<script>
+<script nonce="<?= e(csp_nonce()) ?>">
 const form = document.getElementById('utilities-form');
 const actionInput = document.getElementById('utility-action-input');
 

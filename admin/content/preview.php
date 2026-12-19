@@ -28,6 +28,17 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
     content_preview_fail(405, 'Method not allowed');
 }
 
+// The editor fetches this document and inserts it with srcdoc, so it inherits
+// the editor page's CSP. Reuse the page's nonce for the preview's inline
+// component JS (and its own header, in case the endpoint is loaded directly).
+$previewNonce = null;
+$postedNonce  = $_POST['csp_nonce'] ?? '';
+
+if (is_string($postedNonce) && preg_match('/^[A-Za-z0-9+\/]{22}==$/', $postedNonce) === 1) {
+    $previewNonce = $postedNonce;
+    header('Content-Security-Policy: ' . admin_csp_header($previewNonce));
+}
+
 $rawId       = $_POST['id'] ?? null;
 $id          = ($rawId === null || $rawId === '') ? null : (int) $rawId;
 $contentType = (string) ($_POST['type'] ?? 'page');
@@ -62,6 +73,10 @@ $page    = content_editor_preview_page($contentType, $payload, $existing);
 
 $page['editor']     = true;
 $page['editor_css'] = admin_asset('admin/assets/editor-canvas.css');
+
+if ($previewNonce !== null) {
+    $page['csp_nonce'] = $previewNonce;
+}
 
 // Everything that needs the session has run. Release the lock before the
 // render so debounced previews do not queue behind each other or the autosave.

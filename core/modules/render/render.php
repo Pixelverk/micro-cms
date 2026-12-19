@@ -101,9 +101,12 @@ function render_page(array $page): array
         $head .= "<link rel='stylesheet' href='" . e($editorCss) . "'>\n";
     }
 
-    // Component JS
+    // Component JS. The editor preview is rendered under the admin CSP, so its
+    // inline script carries that request's nonce; public pages have no CSP and
+    // their output is cached as-is.
     if ($collectedJs) {
-        $head .= "<script>\n";
+        $nonce = empty($page['editor']) ? '' : ' nonce="' . e((string) ($page['csp_nonce'] ?? csp_nonce())) . '"';
+        $head .= "<script{$nonce}>\n";
         $head .= "document.addEventListener('DOMContentLoaded', function() {\n";
         foreach ($collectedJs as $j) {
             $head .= $j['content'] . "\n";

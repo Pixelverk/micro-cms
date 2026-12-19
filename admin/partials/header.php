@@ -60,7 +60,7 @@ $headerActions = $headerActions ?? '';
     </div>
 </header>
 
-<script>
+<script nonce="<?= e(csp_nonce()) ?>">
 (() => {
     const toggle = document.getElementById('account-toggle');
     const menu = document.getElementById('account-menu');

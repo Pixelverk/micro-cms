@@ -229,7 +229,7 @@ $pageScripts[] = ['src' => 'admin/assets/vendor/sortable/Sortable.min.js'];
 ?>
 <script type="module" src="<?= url('admin/assets/menu-editor.js') ?>"></script>
 
-<script>
+<script nonce="<?= e(csp_nonce()) ?>">
     window.initialMenuItems = <?= json_encode($editorItems) ?>;
     window.menuLinkOptions  = <?= json_encode($pickerOptions) ?>;
 

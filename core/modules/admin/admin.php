@@ -2,6 +2,23 @@
 declare(strict_types=1);
 
 
+/**
+ * The Content-Security-Policy for admin responses.
+ *
+ * Admin pages are rendered per request and carry no raw snippets, so their
+ * inline scripts can use a per-request nonce. Public pages keep the baseline
+ * without a CSP: cached HTML and the raw snippets would not survive per-request
+ * nonces.
+ *
+ * The preview endpoint may pass the embedding editor page's nonce so the
+ * srcdoc iframe, which inherits that page's policy, can run its component JS.
+ */
+function admin_csp_header(?string $nonce = null): string
+{
+    return "script-src 'self' 'nonce-" . ($nonce ?? csp_nonce())
+        . "'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'";
+}
+
 
 /**
  * Minimal 403 page.

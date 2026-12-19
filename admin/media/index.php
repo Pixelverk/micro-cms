@@ -172,7 +172,7 @@ ob_start();
         <label class="btn-primary media-upload">
             <?= icon('plus', 16) ?><?= e(admin_trans('media_upload')) ?>
             <input type="file" name="file" form="media-upload" class="visually-hidden" required
-                   onchange="this.form.submit()">
+                   data-autosubmit>
         </label>
     </div>
 </div>
@@ -405,9 +405,13 @@ if ((int) $result['pages'] > 1) {
     </div>
 </div>
 
-<script>
+<script nonce="<?= e(csp_nonce()) ?>">
 /* Select-all and the bulk toolbar, mirroring the content list and the inbox. */
 (() => {
+    document.querySelectorAll('[data-autosubmit]').forEach((control) => {
+        control.addEventListener('change', () => control.form?.submit());
+    });
+
     const all = document.getElementById('bulk-select-all');
     if (!all) return;
 

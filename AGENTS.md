@@ -120,6 +120,8 @@ These are checked by `tests/design.test.php`; a change that breaks one fails the
   `trash_move`, `settings_site_title_help`), never a sentence; the value holds
   the text that is shown.
 * No inline `<style>` blocks in the admin UI.
+* Every inline admin `<script>` carries the CSP nonce and admin markup has no
+  inline `on*=` event handlers; the admin CSP blocks both otherwise.
 * Every CSS class used in admin markup exists in `admin/assets/style.css`.
 * Every admin page that includes `admin/partials/layout.php` sets `$pageHelp`.
 
@@ -220,6 +222,16 @@ block before including the layout.
   `admin/content/preview.php`, which uses the same `content_editor_payload()`
   builder as save but writes nothing; keep it that way. Both editor modes use
   the same shell. Rich-text types have no sections, add action or Design tab.
+* **The admin CSP is nonce-based, and the editor preview shares its page's
+  nonce.** Admin responses send `admin_csp_header()` (`script-src 'self'` plus a
+  per-request nonce, `object-src 'none'`, `base-uri 'self'`,
+  `frame-ancestors 'self'`). Admin inline scripts need the nonce and inline
+  event handlers are blocked. The canvas preview is fetched and inserted with
+  `srcdoc`, so it inherits the editor page's CSP; the editor form posts the
+  page's nonce (`csp_nonce`) and `preview.php` reuses it for the preview's
+  inline component script and its own header. Public pages deliberately have no
+  CSP because cached HTML and the raw header/footer snippets cannot use
+  per-request nonces; do not add one there without solving that.
 * **The request contract is three files**: `.htaccess`,
   `deploy/caddy/site.caddy` and `tests/router.php`. Keep them in step. They
   block `core/`, `storage/`, `bin/`, `deploy/`, `tests/`, `config.php`,
@@ -253,9 +265,10 @@ block before including the layout.
 * **HTML minification** only runs when `config('env') === 'production'`;
   component JS is collected and wrapped in a `DOMContentLoaded` handler.
 * **The admin UI and the public theme may assume JavaScript.** A control that
-  saves when it changes can use an inline `onchange="this.form.submit()"` (the
-  form inbox's status select does) and needs no submit-button fallback; the
-  public navigation, menus and forms may use theme scripts to work.
+  saves when it changes binds a change listener (the form inbox's status select
+  and the media upload use `data-autosubmit`) and needs no submit-button
+  fallback; the public navigation, menus and forms may use theme scripts to
+  work. Inline `on*=` handlers do not work under the admin CSP.
 * `config.php` controls `env`, `url`, `storage_path`, `perf_logging`,
   `setup_completed`, session timeout, `security.form_secret`,
   `security.sso_secret`, password/login throttling, `cache_lifetime`,

@@ -54,6 +54,24 @@ t('editor mode skips the site raw scripts', function () {
     }
 });
 
+t('the CSP nonce is only added to the editor preview', function () {
+    $page = load_content_by_slug('about');
+    assert_true(is_array($page), 'the demo About page exists');
+
+    $page['components'][] = [
+        'type'     => 'sample-component',
+        'props'    => ['title' => 'Nonce check'],
+        'children' => [],
+    ];
+
+    $public = render_page($page)['body'];
+    $editor = render_page($page + ['editor' => true])['body'];
+
+    assert_contains('JS from component: sample-component', $public, 'the component JS is still on the public page');
+    assert_not_contains('<script nonce=', $public, 'the public page carries no nonce');
+    assert_contains('<script nonce="' . e(csp_nonce()) . '">', $editor, 'the editor preview carries the request nonce');
+});
+
 t('the preview page uses the public path rather than the admin endpoint', function () {
     $existing = load_content_by_slug('about');
     assert_true(is_array($existing));

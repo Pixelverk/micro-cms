@@ -20,6 +20,11 @@ require CORE_PATH . '/router.php';
 
 function serve_admin($request) {
 
+    // Admin responses are not cached and carry no raw snippets, so every inline
+    // script is stamped with this request's nonce. Public pages stay on the
+    // baseline (see security_headers()).
+    header('Content-Security-Policy: ' . admin_csp_header());
+
     $isSso = admin_is_sso_request();
 
     // The SSO handoff is intentionally sessionless until it succeeds. Starting

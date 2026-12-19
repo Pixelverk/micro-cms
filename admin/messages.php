@@ -245,7 +245,7 @@ ob_start();
                                 <input type="hidden" name="row_id" value="<?= $rowId ?>">
 
                                 <select name="row_status" class="field-input"
-                                        onchange="this.form.submit()"
+                                        data-autosubmit
                                         aria-label="<?= e(admin_trans('forms_set_status')) ?>">
                                     <?php foreach (form_submission_statuses() as $option): ?>
                                         <option value="<?= e($option) ?>" <?= $option === $status ? 'selected' : '' ?>>
@@ -351,9 +351,13 @@ ob_start();
 
 <?php endif; ?>
 
-<script>
+<script nonce="<?= e(csp_nonce()) ?>">
 /* Select-all and the bulk toolbar, mirroring the content list. */
 (() => {
+    document.querySelectorAll('[data-autosubmit]').forEach((control) => {
+        control.addEventListener('change', () => control.form?.submit());
+    });
+
     const all = document.getElementById('messages-select-all');
     if (!all) return;
 
