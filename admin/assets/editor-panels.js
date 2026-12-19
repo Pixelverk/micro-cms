@@ -365,8 +365,10 @@ if (root) {
     document.addEventListener('cms-editor:changed', renderList);
 
     document.addEventListener('keydown', (event) => {
-        if (event.key === 'Escape' && currentPanel === 'section') {
-            show('sections');
-        }
+        if (event.key !== 'Escape' || currentPanel !== 'section') return;
+        if (event.defaultPrevented) return;
+        if (document.querySelector('.modal-backdrop:not([hidden])')) return;
+
+        show('sections');
     });
 }

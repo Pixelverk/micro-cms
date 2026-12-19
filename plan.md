@@ -2351,7 +2351,8 @@ only inserts complete sections.
 page path, status badge, section count and Add section button. Page, SEO,
 Sections, Add and section detail are pushed panels with back paths; the old
 horizontal tab strip is gone. The section list has drag handles, labels and
-chevrons, with Add section below the list. Rich text opens on Content and can
+chevrons, with Add section below the list. Edit and design are the section
+detail's tabs rather than per-row actions. Rich text opens on Content and can
 reach the menu from its back button.
 
 * The sidebar opens on a **menu**, not the Page fields and not a tab strip:

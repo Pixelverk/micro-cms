@@ -2901,6 +2901,10 @@ button.sidebar-link {
     transition: border-color var(--transition-fast) var(--ease), box-shadow var(--transition-fast) var(--ease);
 }
 
+/* The section picker filters cards with the hidden attribute; the display
+   rule above would otherwise outrank the browser's default [hidden] style. */
+.component-tile[hidden] { display: none; }
+
 .component-tile:hover {
     border-color: var(--primary);
     box-shadow: var(--shadow-sm);
@@ -3989,7 +3993,7 @@ body.editor-shell .main-container {
     }
 }
 
-/*   7.4 Editor panels, section list and canvas rail */
+/*   7.4 Editor panels, section list and canvas */
 
 .editor-menu {
     padding-top: 0.25rem;
@@ -4333,8 +4337,8 @@ body.editor-shell .main-container {
     font-size: 0.75rem;
 }
 
-/* Keep the editor header usable on a phone: the toolbar below already names
-   the page, so the shared header only keeps its actions. */
+/* Keep the editor header usable on a phone: the shared header hides its title
+   and keeps only its own controls. */
 @media (max-width: 700px) {
     body.editor-shell header {
         justify-content: flex-end;
@@ -4343,15 +4347,6 @@ body.editor-shell .main-container {
     }
 
     body.editor-shell .header-left { display: none; }
-    body.editor-shell .header-actions { gap: 0.35rem; }
-    body.editor-shell .header-actions .btn-preview { display: none; }
-}
-
-@media (max-width: 380px) {
-    body.editor-shell .header-actions .btn-primary {
-        padding: 0.35rem 0.55rem;
-        font-size: 0.85rem;
-    }
 }
 
 @media (pointer: coarse) {

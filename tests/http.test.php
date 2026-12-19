@@ -1545,7 +1545,7 @@ t('a rich-text content type saves the one component it declares', function () us
 
     // The editor shows the one field and nothing to add, whatever the palette.
     [, $editor] = http('GET', $base . '/admin/content/edit?type=blog_post&id=' . $id);
-    assert_not_contains('data-modal="component-picker"', $editor, 'there is no Add component button');
+    assert_not_contains('data-modal="component-picker"', $editor, 'there is no Add section dialog');
     assert_not_contains('class="component-add-zone"', $editor, 'and no Add area');
     assert_contains('id="rich-text-container"', $editor, 'the single field is the body');
     assert_contains('First draft', $editor, 'and it holds the saved rich text');

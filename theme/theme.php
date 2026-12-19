@@ -111,7 +111,7 @@ return [
             ],
             // A post is written, not assembled: the editor shows this type's one
             // rich-text component as a single field and offers nothing to add.
-            // The default is 'components', the Add component editor.
+            // The default is 'components', the component editor.
             'editor' => 'rich-text',
             'url_prefix' => 'blog',
             'taxonomies' => ['category', 'tag'],

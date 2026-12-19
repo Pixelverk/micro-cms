@@ -531,8 +531,8 @@ shell: a sidebar of panels beside a same-origin iframe of the rendered page.
   the selected card.
 * `admin/assets/editor-canvas.js` posts the form to
   `admin/content/preview.php` after a 500 ms debounce, loads the response into
-  the iframe, and owns device/zoom, section selection, the toolbar, the rail
-  and drag ordering. Device/zoom, Preview and Save live in the canvas bar.
+  the iframe, and owns device/zoom, section selection, the toolbar and drag
+  ordering. Device/zoom, Preview and Save live in the canvas bar.
 * `admin/assets/content-editor.js` builds component cards, Quill fields,
   pickers, autosave and the narrow `window.cmsEditor` API the canvas uses.
 

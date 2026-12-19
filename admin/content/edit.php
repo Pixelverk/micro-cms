@@ -381,9 +381,8 @@ if ($needsQuill) {
 // ----------------------------
 // Editor shell
 // ----------------------------
-// Both editor modes use the canvas shell. The existing field source stays in
-// the sidebar for this phase: component cards for assembled pages, the one
-// rich-text field for written types. G3 turns these into panels.
+// Both editor modes use the canvas shell. The server-rendered fields stay in
+// the sidebar; admin/assets/editor-panels.js moves each group into its panel.
 $editorShell = true;
 $editorMode  = $richTextEditor === null ? 'components' : 'rich-text';
 

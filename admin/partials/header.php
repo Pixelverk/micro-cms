@@ -11,8 +11,8 @@
 $editorName = function_exists('current_username') ? (string) current_username() : '';
 $editorInitial = $editorName !== '' ? mb_strtoupper(mb_substr($editorName, 0, 1)) : '?';
 
-// A page may provide its own actions (the content editor does). It is trusted
-// markup built by that page, not user input.
+// A page may provide its own top-bar actions. It is trusted markup built by
+// that page, not user input.
 $headerActions = $headerActions ?? '';
 ?>
 <header>
