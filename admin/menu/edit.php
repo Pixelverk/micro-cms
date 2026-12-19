@@ -211,8 +211,23 @@ ob_start();
         </aside>
 
         <!-- The menu itself -->
-        <section class="menu-items-panel">
+        <section class="menu-items-panel"<?= count(site_locales()) > 1 ? ' data-language-tabs data-language-storage-key="menu-label-language"' : '' ?>>
             <h3><?= e(admin_trans('menu_items')) ?></h3>
+            <?php if (count(site_locales()) > 1): ?>
+                <div class="field">
+                    <span class="field-label"><?= e(admin_trans('menu_label_language')) ?></span>
+                    <?php
+                    $languageTabs = [
+                        'locales' => site_locales(),
+                        'default' => default_locale(),
+                        'active'  => default_locale(),
+                        'label'   => admin_trans('menu_label_language'),
+                        'mode'    => 'group',
+                    ];
+                    include CMS_PATH . '/admin/partials/language-tabs.php';
+                    ?>
+                </div>
+            <?php endif; ?>
             <div id="menu-items-container"></div>
         </section>
     </div>

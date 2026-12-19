@@ -328,3 +328,110 @@ if (nameField && slugField) {
         }
     });
 }
+
+/* Language tabs keep every language in the form and only swap which panel is
+   visible. The active tab is remembered per form across a save redirect. */
+document.querySelectorAll('[data-language-tabs]').forEach(root => {
+    const buttons = Array.from(root.querySelectorAll('[data-language-tab]'));
+
+    if (!buttons.length) return;
+
+    const codes = buttons.map(button => button.dataset.languageTab);
+    const storageKey = root.dataset.languageStorageKey
+        ? 'admin-language-tab:' + root.dataset.languageStorageKey
+        : '';
+    const tabMode = buttons[0].getAttribute('role') === 'tab';
+    let active = codes[0];
+
+    if (storageKey) {
+        try {
+            const stored = window.sessionStorage.getItem(storageKey);
+            if (stored && codes.includes(stored)) active = stored;
+        } catch (e) {
+            // A private browser or disabled storage just loses the remembered tab.
+        }
+    }
+
+    const remember = () => {
+        if (!storageKey) return;
+        try {
+            window.sessionStorage.setItem(storageKey, active);
+        } catch (e) {
+            // Ignore storage failures; the tab still switches for this page.
+        }
+    };
+
+    const apply = () => {
+        buttons.forEach(button => {
+            const selected = button.dataset.languageTab === active;
+
+            button.classList.toggle('is-active', selected);
+            if (button.hasAttribute('aria-selected')) {
+                button.setAttribute('aria-selected', selected ? 'true' : 'false');
+            }
+            if (button.hasAttribute('aria-pressed')) {
+                button.setAttribute('aria-pressed', selected ? 'true' : 'false');
+            }
+            if (tabMode) button.tabIndex = selected ? 0 : -1;
+        });
+
+        root.querySelectorAll('[data-language-panel]').forEach(panel => {
+            const visible = panel.dataset.languagePanel === active;
+            panel.hidden = !visible;
+
+            // A required field in a hidden panel would block submission with
+            // "not focusable"; the server still validates the posted value.
+            panel.querySelectorAll('[required], [data-language-required]').forEach(control => {
+                if (!visible) {
+                    if (control.hasAttribute('required')) {
+                        control.dataset.languageRequired = '1';
+                        control.required = false;
+                    }
+                } else if (control.dataset.languageRequired === '1') {
+                    control.required = true;
+                    delete control.dataset.languageRequired;
+                }
+            });
+        });
+    };
+
+    buttons.forEach(button => {
+        button.addEventListener('click', () => {
+            active = button.dataset.languageTab;
+            remember();
+            apply();
+        });
+
+        if (!tabMode) return;
+
+        button.addEventListener('keydown', event => {
+            if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+
+            event.preventDefault();
+
+            const current = codes.indexOf(active);
+            let next = current;
+
+            if (event.key === 'Home') {
+                next = 0;
+            } else if (event.key === 'End') {
+                next = codes.length - 1;
+            } else {
+                const step = event.key === 'ArrowRight' ? 1 : -1;
+                const direction = document.documentElement.dir === 'rtl' ? -step : step;
+                next = (current + direction + codes.length) % codes.length;
+            }
+
+            active = codes[next];
+            remember();
+            apply();
+            buttons[next].focus();
+        });
+    });
+
+    // Menu label tabs control inputs that are added as menu rows are built.
+    const observer = new MutationObserver(apply);
+    observer.observe(root, { childList: true, subtree: true });
+
+    apply();
+});

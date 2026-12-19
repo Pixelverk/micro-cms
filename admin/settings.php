@@ -233,7 +233,7 @@ $settingGroups = [
         'label'   => 'settings_group_general',
         'icon'    => 'settings',
         'columns' => 2,
-        'fields'  => ['site_title', 'homepage_id', 'site_url', 'contact_email', 'site_description', 'timezone', 'date_format'],
+        'fields'  => ['homepage_id', 'site_url', 'contact_email', 'timezone', 'date_format'],
     ],
     'languages' => [
         'label'   => 'settings_group_languages',
@@ -241,11 +241,12 @@ $settingGroups = [
         'columns' => 2,
         'fields'  => ['locales'],
     ],
-    'localized' => [
-        'label'   => 'settings_group_localized_site',
-        'icon'    => 'group',
+    'identity' => [
+        'label'   => 'settings_group_site_identity',
+        'icon'    => 'settings',
         'columns' => 2,
-        'fields'  => [],
+        'fields'  => ['site_title', 'site_description', 'seo_title_suffix', 'default_og_image'],
+        'language_tabs' => true,
     ],
     'account' => [
         'label'   => 'settings_group_account',
@@ -263,7 +264,7 @@ $settingGroups = [
         'label'   => 'settings_group_seo',
         'icon'    => 'open-in-browser',
         'columns' => 2,
-        'fields'  => ['seo_title_suffix', 'default_og_image', 'twitter_site', 'theme_color', 'robots_extra'],
+        'fields'  => ['twitter_site', 'theme_color', 'robots_extra'],
     ],
     'media' => [
         'label'   => 'settings_group_media',
@@ -365,8 +366,6 @@ foreach ($localizedLocaleCodes as $localeCode) {
         continue;
     }
 
-    $localeLabel = (string) (site_locales()[$localeCode] ?? $localeCode);
-
     foreach (localized_site_setting_keys() as $field) {
         $baseMeta = $settingFields[$field] ?? null;
 
@@ -381,22 +380,58 @@ foreach ($localizedLocaleCodes as $localeCode) {
 
         $settingFields[$key] = [
             'type'          => $baseMeta['type'],
-            'label'         => 'settings_localized_label',
-            'label_replace' => [
-                'field'  => admin_trans((string) $baseMeta['label']),
-                'locale' => $localeLabel,
-            ],
+            'label'         => $baseMeta['label'],
+            'label_replace' => $baseMeta['label_replace'] ?? [],
             'help'          => 'settings_localized_help',
             'default'       => $stored,
             'localized_key' => $field,
             'locale'        => $localeCode,
         ];
-        $settingGroups['localized']['fields'][] = $key;
+        $settingGroups['identity']['fields'][] = $key;
 
         if (($baseMeta['type'] ?? '') === 'textarea') {
             $settingSpanFields[] = $key;
         }
     }
+}
+
+$settingLanguageTabs = [];
+$defaultLocaleCode = default_locale();
+$defaultLocaleLabel = (string) (site_locales()[$defaultLocaleCode] ?? $defaultLocaleCode);
+$defaultIdentityFields = [];
+
+foreach (localized_site_setting_keys() as $field) {
+    if (isset($settingFields[$field])) {
+        $defaultIdentityFields[] = $field;
+    }
+}
+
+$settingLanguageTabs[$defaultLocaleCode] = [
+    'label'  => $defaultLocaleLabel,
+    'fields' => $defaultIdentityFields,
+];
+
+foreach ($localizedLocaleCodes as $localeCode) {
+    $localeCode = (string) $localeCode;
+
+    if ($localeCode === $defaultLocaleCode) {
+        continue;
+    }
+
+    $fields = [];
+
+    foreach (localized_site_setting_keys() as $field) {
+        $key = 'localized_' . $field . '_' . $localeCode;
+
+        if (isset($settingFields[$key])) {
+            $fields[] = $key;
+        }
+    }
+
+    $settingLanguageTabs[$localeCode] = [
+        'label'  => (string) (site_locales()[$localeCode] ?? $localeCode),
+        'fields' => $fields,
+    ];
 }
 
 // ----------------------------
@@ -693,7 +728,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             : ($settingFields[$key]['default'] ?? null);
 
         if (setting_value_changed($before, $value)) {
-            $changedLabels[] = admin_trans((string) ($settingFields[$key]['label'] ?? $key), $settingFields[$key]['label_replace'] ?? []);
+            $label = admin_trans((string) ($settingFields[$key]['label'] ?? $key), $settingFields[$key]['label_replace'] ?? []);
+            if (!empty($settingFields[$key]['locale'])) {
+                $label .= ' (' . locale_label((string) $settingFields[$key]['locale']) . ')';
+            }
+            $changedLabels[] = $label;
         }
     }
 
@@ -725,7 +764,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     );
 
     if ($localizedSiteChanged) {
-        $changedLabels[] = admin_trans('settings_group_localized_site');
+        $changedLabels[] = admin_trans('settings_group_site_identity');
     }
 
     $localesChanged = array_key_exists('locales', $newValues)
@@ -796,6 +835,85 @@ ob_start();
     </div>
 </div>
 
+<?php
+$renderSettingField = static function (string $key, array $meta) use ($settings, $settingSpanFields): void {
+    if ($key === 'locales') {
+        $value = locale_lines(locale_setting_entries($settings));
+    } elseif ($key === 'homepage_id') {
+        $value = $settings['homepage_id'] ?? $meta['default'] ?? '';
+    } elseif (str_starts_with($key, 'prefix_')) {
+        $type  = substr($key, strlen('prefix_'));
+        $value = $settings['content_prefixes'][$type] ?? $meta['default'] ?? '';
+    } else {
+        $value = $settings[$key] ?? $meta['default'] ?? '';
+    }
+
+    $fieldId = 'setting-' . str_replace('_', '-', $key);
+    $label   = admin_trans($meta['label'], $meta['label_replace'] ?? []);
+    $help    = !empty($meta['help'])
+        ? admin_trans($meta['help'], $meta['help_replace'] ?? [])
+        : '';
+
+    $classes = ['field'];
+    if (in_array($key, $settingSpanFields, true)) {
+        $classes[] = 'field-span';
+    }
+    ?>
+
+    <?php if ($meta['type'] === 'checkbox'): ?>
+        <div class="<?= e(implode(' ', $classes)) ?> field-check">
+            <input type="checkbox" id="<?= e($fieldId) ?>" name="<?= e($key) ?>" value="1" <?= $value ? 'checked' : '' ?>>
+            <label class="field-label" for="<?= e($fieldId) ?>"><?= e($label) ?></label>
+            <?php if ($help !== ''): ?>
+                <small><?= e($help) ?></small>
+            <?php endif; ?>
+        </div>
+
+    <?php elseif ($meta['type'] === 'textarea'): ?>
+        <div class="<?= e(implode(' ', $classes)) ?>">
+            <label class="field-label" for="<?= e($fieldId) ?>"><?= e($label) ?></label>
+            <textarea class="field-input" id="<?= e($fieldId) ?>" name="<?= e($key) ?>" rows="6"><?= e((string) $value) ?></textarea>
+            <?php if ($help !== ''): ?>
+                <small><?= e($help) ?></small>
+            <?php endif; ?>
+        </div>
+
+    <?php elseif ($meta['type'] === 'select'): ?>
+        <div class="<?= e(implode(' ', $classes)) ?>">
+            <label class="field-label" for="<?= e($fieldId) ?>"><?= e($label) ?></label>
+            <select class="field-input" id="<?= e($fieldId) ?>" name="<?= e($key) ?>">
+                <?php foreach ($meta['options'] as $optionValue => $optionLabel): ?>
+                    <option value="<?= e($optionValue) ?>" <?= ((string) $optionValue === (string) $value) ? 'selected' : '' ?>>
+                        <?= e($optionLabel) ?>
+                    </option>
+                <?php endforeach; ?>
+            </select>
+            <?php if ($help !== ''): ?>
+                <small><?= e($help) ?></small>
+            <?php endif; ?>
+        </div>
+
+    <?php else: ?>
+        <div class="<?= e(implode(' ', $classes)) ?>">
+            <label class="field-label" for="<?= e($fieldId) ?>"><?= e($label) ?></label>
+            <input
+                class="field-input<?= str_starts_with($key, 'prefix_') ? ' content-prefix' : '' ?>"
+                type="<?= $meta['type'] === 'number' ? 'number' : 'text' ?>"
+                id="<?= e($fieldId) ?>"
+                name="<?= e($key) ?>"
+                value="<?= is_array($value) ? e(implode(',', $value)) : e($value) ?>"
+                <?= $meta['min'] ?? '' ? "min=\"{$meta['min']}\"" : '' ?>
+                <?= $meta['max'] ?? '' ? "max=\"{$meta['max']}\"" : '' ?>
+            >
+            <?php if ($help !== ''): ?>
+                <small><?= e($help) ?></small>
+            <?php endif; ?>
+        </div>
+    <?php endif; ?>
+    <?php
+};
+?>
+
 <form id="settings" method="post">
     <?= csrf_field() ?>
     <?php foreach ($settingGroups as $groupKey => $group): ?>
@@ -803,10 +921,16 @@ ob_start();
         $groupFields = array_filter(
             array_map(fn($name) => isset($settingFields[$name]) ? [$name, $settingFields[$name]] : null, $group['fields'])
         );
+        $useLanguageTabs = !empty($group['language_tabs']) && count($settingLanguageTabs) > 1;
 
-        if (!$groupFields) {
+        if (!$groupFields && !$useLanguageTabs) {
             continue;
         }
+
+        $groupColumns = max(1, (int) ($group['columns'] ?? 2));
+        // The column count is expressed as a class so no inline style is
+        // needed; the stylesheet owns the widths.
+        $gridClass = 'field-grid' . ($groupColumns === 2 ? '' : ' field-grid-' . $groupColumns);
         ?>
         <fieldset class="settings-group">
             <legend>
@@ -814,90 +938,47 @@ ob_start();
                 <?= e(admin_trans($group['label'])) ?>
             </legend>
 
-            <?php
-            $groupColumns = max(1, (int) ($group['columns'] ?? 2));
-            // The column count is expressed as a class so no inline style is
-            // needed; the stylesheet owns the widths.
-            $gridClass = 'field-grid' . ($groupColumns === 2 ? '' : ' field-grid-' . $groupColumns);
-            ?>
-            <div class="<?= e($gridClass) ?> card">
-                <?php foreach ($groupFields as [$key, $meta]): ?>
-                    <?php
-                    if ($key === 'locales') {
-                        $value = locale_lines(locale_setting_entries($settings));
-                    } elseif ($key === 'homepage_id') {
-                        $value = $settings['homepage_id'] ?? $meta['default'] ?? '';
-                    } elseif (str_starts_with($key, 'prefix_')) {
-                        $type  = substr($key, strlen('prefix_'));
-                        $value = $settings['content_prefixes'][$type] ?? $meta['default'] ?? '';
-                    } else {
-                        $value = $settings[$key] ?? $meta['default'] ?? '';
-                    }
+            <?php if ($useLanguageTabs): ?>
+                <?php
+                $identityTabLocales = [];
+                foreach ($settingLanguageTabs as $localeCode => $languageTab) {
+                    $identityTabLocales[(string) $localeCode] = (string) $languageTab['label'];
+                }
 
-                    $fieldId = 'setting-' . str_replace('_', '-', $key);
-                    $label   = admin_trans($meta['label'], $meta['label_replace'] ?? []);
-                    $help    = !empty($meta['help'])
-                        ? admin_trans($meta['help'], $meta['help_replace'] ?? [])
-                        : '';
+                $languageTabs = [
+                    'locales' => $identityTabLocales,
+                    'default' => $defaultLocaleCode,
+                    'active'  => $defaultLocaleCode,
+                    'id'      => 'settings-identity',
+                    'label'   => admin_trans($group['label']),
+                ];
+                ?>
+                <div data-language-tabs data-language-storage-key="settings-identity-language">
+                    <?php include CMS_PATH . '/admin/partials/language-tabs.php'; ?>
 
-                    $classes = ['field'];
-                    if (in_array($key, $settingSpanFields, true)) {
-                        $classes[] = 'field-span';
-                    }
-                    ?>
-
-                    <?php if ($meta['type'] === 'checkbox'): ?>
-                        <div class="<?= e(implode(' ', $classes)) ?> field-check">
-                            <input type="checkbox" id="<?= e($fieldId) ?>" name="<?= e($key) ?>" value="1" <?= $value ? 'checked' : '' ?>>
-                            <label class="field-label" for="<?= e($fieldId) ?>"><?= e($label) ?></label>
-                            <?php if ($help !== ''): ?>
-                                <small><?= e($help) ?></small>
-                            <?php endif; ?>
-                        </div>
-
-                    <?php elseif ($meta['type'] === 'textarea'): ?>
-                        <div class="<?= e(implode(' ', $classes)) ?>">
-                            <label class="field-label" for="<?= e($fieldId) ?>"><?= e($label) ?></label>
-                            <textarea class="field-input" id="<?= e($fieldId) ?>" name="<?= e($key) ?>" rows="6"><?= e((string) $value) ?></textarea>
-                            <?php if ($help !== ''): ?>
-                                <small><?= e($help) ?></small>
-                            <?php endif; ?>
-                        </div>
-
-                    <?php elseif ($meta['type'] === 'select'): ?>
-                        <div class="<?= e(implode(' ', $classes)) ?>">
-                            <label class="field-label" for="<?= e($fieldId) ?>"><?= e($label) ?></label>
-                            <select class="field-input" id="<?= e($fieldId) ?>" name="<?= e($key) ?>">
-                                <?php foreach ($meta['options'] as $optionValue => $optionLabel): ?>
-                                    <option value="<?= e($optionValue) ?>" <?= ((string) $optionValue === (string) $value) ? 'selected' : '' ?>>
-                                        <?= e($optionLabel) ?>
-                                    </option>
+                    <?php foreach ($settingLanguageTabs as $localeCode => $languageTab): ?>
+                        <div class="language-panel"
+                             id="settings-identity-panel-<?= e($localeCode) ?>"
+                             data-language-panel="<?= e($localeCode) ?>"
+                             role="tabpanel"
+                             aria-labelledby="settings-identity-tab-<?= e($localeCode) ?>"<?= $localeCode === $defaultLocaleCode ? '' : ' hidden' ?>>
+                            <div class="<?= e($gridClass) ?> card">
+                                <?php foreach ($languageTab['fields'] as $fieldKey): ?>
+                                    <?php if (isset($settingFields[$fieldKey])): ?>
+                                        <?php $renderSettingField($fieldKey, $settingFields[$fieldKey]); ?>
+                                    <?php endif; ?>
                                 <?php endforeach; ?>
-                            </select>
-                            <?php if ($help !== ''): ?>
-                                <small><?= e($help) ?></small>
-                            <?php endif; ?>
+                            </div>
                         </div>
-
-                    <?php else: ?>
-                        <div class="<?= e(implode(' ', $classes)) ?>">
-                            <label class="field-label" for="<?= e($fieldId) ?>"><?= e($label) ?></label>
-                            <input
-                                class="field-input<?= str_starts_with($key, 'prefix_') ? ' content-prefix' : '' ?>"
-                                type="<?= $meta['type'] === 'number' ? 'number' : 'text' ?>"
-                                id="<?= e($fieldId) ?>"
-                                name="<?= e($key) ?>"
-                                value="<?= is_array($value) ? e(implode(',', $value)) : e($value) ?>"
-                                <?= $meta['min'] ?? '' ? "min=\"{$meta['min']}\"" : '' ?>
-                                <?= $meta['max'] ?? '' ? "max=\"{$meta['max']}\"" : '' ?>
-                            >
-                            <?php if ($help !== ''): ?>
-                                <small><?= e($help) ?></small>
-                            <?php endif; ?>
-                        </div>
-                    <?php endif; ?>
-                <?php endforeach; ?>
-            </div>
+                    <?php endforeach; ?>
+                </div>
+            <?php else: ?>
+                <div class="<?= e($gridClass) ?> card">
+                    <?php foreach ($groupFields as [$key, $meta]): ?>
+                        <?php $renderSettingField($key, $meta); ?>
+                    <?php endforeach; ?>
+                </div>
+            <?php endif; ?>
         </fieldset>
     <?php endforeach; ?>
 </form>

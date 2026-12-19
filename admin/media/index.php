@@ -95,6 +95,8 @@ $usage = $rows ? media_usage_map() : [];
 
 $mediaTranslationLocales = site_locales();
 unset($mediaTranslationLocales[default_locale()]);
+$mediaDefaultLocaleCode = default_locale();
+$mediaDefaultLocaleLabel = (string) (site_locales()[$mediaDefaultLocaleCode] ?? $mediaDefaultLocaleCode);
 
 $mediaTranslations = $mediaTranslationLocales
     ? media_translation_map(array_map(static fn(array $row): int => (int) $row['id'], $rows))
@@ -397,6 +399,26 @@ if ((int) $result['pages'] > 1) {
                 <input type="hidden" name="_token" value="<?= e(csrf_token()) ?>">
                 <input type="hidden" name="replace_id" id="media-view-id" value="">
 
+                <?php if ($mediaTranslationLocales): ?>
+                    <?php
+                    $languageTabs = [
+                        'locales' => [$mediaDefaultLocaleCode => $mediaDefaultLocaleLabel] + $mediaTranslationLocales,
+                        'default' => $mediaDefaultLocaleCode,
+                        'active'  => $mediaDefaultLocaleCode,
+                        'id'      => 'media-language',
+                        'label'   => admin_trans('editor_locale_switcher'),
+                    ];
+                    ?>
+                    <div data-language-tabs data-language-storage-key="media-inspector-language">
+                        <?php include CMS_PATH . '/admin/partials/language-tabs.php'; ?>
+
+                        <div class="language-panel"
+                             id="media-language-panel-<?= e($mediaDefaultLocaleCode) ?>"
+                             data-language-panel="<?= e($mediaDefaultLocaleCode) ?>"
+                             role="tabpanel"
+                             aria-labelledby="media-language-tab-<?= e($mediaDefaultLocaleCode) ?>">
+                <?php endif; ?>
+
                 <div class="field">
                     <label class="field-label" for="media-view-alt"><?= e(admin_trans('media_alt_label')) ?></label>
                     <input class="field-input" type="text" id="media-view-alt" name="alt_text" value="">
@@ -408,28 +430,36 @@ if ((int) $result['pages'] > 1) {
                 </div>
 
                 <?php if ($mediaTranslationLocales): ?>
-                    <h4><?= e(admin_trans('media_translations_heading')) ?></h4>
-                    <p class="text-muted"><?= e(admin_trans('media_translations_help')) ?></p>
-
-                    <?php foreach ($mediaTranslationLocales as $localeCode => $localeLabel): ?>
-                        <div class="field">
-                            <label class="field-label" for="media-view-alt-<?= e($localeCode) ?>">
-                                <?= e(admin_trans('media_alt_label_locale', ['locale' => $localeLabel])) ?>
-                            </label>
-                            <input class="field-input" type="text" id="media-view-alt-<?= e($localeCode) ?>"
-                                   name="translations[<?= e($localeCode) ?>][alt_text]" value=""
-                                   data-media-translation-locale="<?= e($localeCode) ?>" data-media-translation-field="alt">
                         </div>
+                    <?php foreach (array_keys($mediaTranslationLocales) as $localeCode): ?>
+                        <div class="language-panel"
+                             id="media-language-panel-<?= e($localeCode) ?>"
+                             data-language-panel="<?= e($localeCode) ?>"
+                             role="tabpanel"
+                             aria-labelledby="media-language-tab-<?= e($localeCode) ?>"
+                             hidden>
+                            <p class="text-muted"><?= e(admin_trans('media_translations_help')) ?></p>
 
-                        <div class="field">
-                            <label class="field-label" for="media-view-description-<?= e($localeCode) ?>">
-                                <?= e(admin_trans('media_description_label_locale', ['locale' => $localeLabel])) ?>
-                            </label>
-                            <textarea class="field-input" id="media-view-description-<?= e($localeCode) ?>"
-                                      name="translations[<?= e($localeCode) ?>][description]" rows="3"
-                                      data-media-translation-locale="<?= e($localeCode) ?>" data-media-translation-field="description"></textarea>
+                            <div class="field">
+                                <label class="field-label" for="media-view-alt-<?= e($localeCode) ?>">
+                                    <?= e(admin_trans('media_alt_label')) ?>
+                                </label>
+                                <input class="field-input" type="text" id="media-view-alt-<?= e($localeCode) ?>"
+                                       name="translations[<?= e($localeCode) ?>][alt_text]" value=""
+                                       data-media-translation-locale="<?= e($localeCode) ?>" data-media-translation-field="alt">
+                            </div>
+
+                            <div class="field">
+                                <label class="field-label" for="media-view-description-<?= e($localeCode) ?>">
+                                    <?= e(admin_trans('media_description_label')) ?>
+                                </label>
+                                <textarea class="field-input" id="media-view-description-<?= e($localeCode) ?>"
+                                          name="translations[<?= e($localeCode) ?>][description]" rows="3"
+                                          data-media-translation-locale="<?= e($localeCode) ?>" data-media-translation-field="description"></textarea>
+                            </div>
                         </div>
                     <?php endforeach; ?>
+                    </div>
                 <?php endif; ?>
 
                 <div class="form-actions">

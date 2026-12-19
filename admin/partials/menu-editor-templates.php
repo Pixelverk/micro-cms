@@ -14,10 +14,20 @@ foreach (site_locales() as $localeCode => $localeLabel) {
         </legend>
 
         <div class="menu-fields">
-            <label class="menu-field menu-field-label">
-                <?= e(admin_trans('common_label')) ?>
-                <input type="text" class="field-input" data-field="label" placeholder="<?= e(admin_trans('common_label')) ?>">
-            </label>
+            <div class="menu-field menu-field-label">
+                <span><?= e(admin_trans('common_label')) ?></span>
+                <input type="text" class="field-input"
+                       data-field="label"
+                       data-language-panel="<?= e(default_locale()) ?>"
+                       aria-label="<?= e(admin_trans('common_label')) ?>"
+                       placeholder="<?= e(admin_trans('common_label')) ?>">
+                <?php foreach ($menuLabelLocales as $localeCode => $localeLabel): ?>
+                    <input type="text" class="field-input"
+                           data-label-locale="<?= e($localeCode) ?>"
+                           data-language-panel="<?= e($localeCode) ?>"
+                           aria-label="<?= e(admin_trans('menu_label_locale', ['locale' => $localeLabel])) ?>">
+                <?php endforeach; ?>
+            </div>
 
             <label class="menu-field menu-field-wide">
                 <?= e(admin_trans('menu_link')) ?>
@@ -40,18 +50,6 @@ foreach (site_locales() as $localeCode => $localeLabel) {
             <input type="hidden" class="field-input" data-field="content_id" value="">
             <input type="hidden" class="field-input" data-field="taxonomy" value="">
 
-            <?php if ($menuLabelLocales !== []): ?>
-                <div class="menu-label-translations">
-                    <span class="field-label"><?= e(admin_trans('menu_translations')) ?></span>
-
-                    <?php foreach ($menuLabelLocales as $localeCode => $localeLabel): ?>
-                        <label class="menu-label-translation">
-                            <?= e(admin_trans('menu_label_locale', ['locale' => $localeLabel])) ?>
-                            <input type="text" class="field-input" data-label-locale="<?= e($localeCode) ?>">
-                        </label>
-                    <?php endforeach; ?>
-                </div>
-            <?php endif; ?>
         </div>
 
         <p class="menu-item-warning" data-item-warning hidden></p>
@@ -63,20 +61,20 @@ foreach (site_locales() as $localeCode => $localeLabel) {
         <div class="children-container menu-children"></div>
 
         <div class="menu-actions">
-            <?php /* The hidden switch reads as a fourth icon button: an eye while
-                     the item is on the site, a struck-through one while it is not.
-                     It stays a checkbox underneath, so the form posts it and the
-                     row's own state class drives which icon is shown. */ ?>
-            <label class="menu-hidden-toggle" title="<?= e(admin_trans('menu_hidden')) ?>">
-                <input type="checkbox" class="field-input" data-field="hidden">
-                <span class="off-screen"><?= e(admin_trans('menu_hidden')) ?></span>
-                <span class="menu-hidden-eye" aria-hidden="true">
-                    <?= icon('eye', 16) ?>
-                    <?= icon('eye-slash', 16) ?>
-                </span>
-            </label>
-
             <div class="menu-action-buttons">
+                <?php /* The hidden switch reads as another icon button in this
+                         row: an eye while the item is on the site, a
+                         struck-through one while it is not. It stays a checkbox
+                         underneath, so the form posts it and the row's own state
+                         class drives which icon is shown. */ ?>
+                <label class="menu-hidden-toggle" title="<?= e(admin_trans('menu_hidden')) ?>">
+                    <input type="checkbox" class="field-input" data-field="hidden">
+                    <span class="off-screen"><?= e(admin_trans('menu_hidden')) ?></span>
+                    <span class="menu-hidden-eye" aria-hidden="true">
+                        <?= icon('eye', 16) ?>
+                        <?= icon('eye-slash', 16) ?>
+                    </span>
+                </label>
                 <button type="button" class="add-child btn-small btn-icon" title="<?= e(admin_trans('editor_child')) ?>">
                     <?= icon('corner-down-right', 16, 'rtl-flip') ?>
                     <span class="off-screen"><?= e(admin_trans('editor_child')) ?></span>

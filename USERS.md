@@ -128,9 +128,9 @@ list. Which content types use a taxonomy is shown on its page ("Used by …").
 * Terms are **shared**: a term can be used by every content type that offers its
   taxonomy.
 * A term has a name, a slug (its archive URL) and an optional description. When
-  the site has more than one language, each term can have those three fields in
-  every language; an untranslated language shows the default term at its locale
-  URL and marks the page noindex.
+  the site has more than one language, language tabs (including the default
+  language) switch between each language's fields; an untranslated language
+  shows the default term at its locale URL and marks the page noindex.
 * The archive page for a term lives at the taxonomy's URL prefix, e.g.
   `/category/news/` for the default language and `/sv/kategori/nyheter/` for a
   Swedish prefix and term slug. Themes supply a default prefix per language;
@@ -203,8 +203,9 @@ accessible and searchable, and an optional description.
   with a JPEG or PNG fallback; the original is kept.
 * Selecting a file opens an inspector with the preview, name, size, upload date,
   alt text, description and an optional replacement file. When more than one
-  language is enabled, the inspector adds alt text and description fields for
-  each other language; leave one blank to use the shared value.
+  language is enabled, language tabs (including the default language) switch
+  between the shared alt text/description and each translation; leave a
+  translation blank to use the shared value.
 * Rendered image alt text follows the page's language; a language without an
   override falls back to the shared alt text.
 * **Choose size/format** lists every stored variant with its pixel dimensions,
@@ -259,8 +260,9 @@ that the theme prints in a location such as the main navigation or the footer.
   link. A link whose page was deleted, trashed or unpublished is marked broken
   and renders as plain text rather than a dead link.
 * The menu structure is shared, but each item can have a label per site
-  language. The default label is used when a language has none. Taxonomy links
-  follow the language's prefix and term slug.
+  language. With more than one language, the **Label language** tabs above the
+  list switch which label each item shows; the default label is used when a
+  language has none. Taxonomy links follow the language's prefix and term slug.
 * Deleting a menu leaves its locations empty until another menu is assigned.
 
 ---
@@ -296,10 +298,11 @@ fields as you type.
   site account.
 * Site-wide defaults (title suffix, social image, handle) live under
   **Settings → SEO and social**; anything set on an item overrides them.
-* The site title, site description, title suffix and default social image can
-  each have a value for a non-default language under
-  **Settings → Localized site settings**. Leave a field blank to use the shared
-  value. The global web app manifest uses the default language's values.
+* The site title, site description, title suffix and default social image live
+  under **Settings → Site title and SEO**. With more than one language, the
+  group has a tab for the default language and one for each translation; leave
+  a translation field blank to use the shared value. The global web app
+  manifest uses the default language's values.
 
 ---
 
@@ -339,11 +342,11 @@ signs out any session opened with the old password.
 
 ## 16. Settings
 
-**Settings** is grouped by what you are changing: Site, Languages, Localized
-site settings, Editor account, Layout, SEO and social, Media uploads, Custom
-code, Maintenance, and URL prefixes (one per content type, plus one per taxonomy
-and site language). Related fields sit side by side, with the Save button at
-the top right. Saving settings clears the page cache.
+**Settings** is grouped by what you are changing: Site, Languages, Site title
+and SEO, Editor account, Layout, SEO and social, Media uploads, Custom code,
+Maintenance, and URL prefixes (one per content type, plus one per taxonomy and
+site language). Related fields sit side by side, with the Save button at the
+top right. Saving settings clears the page cache.
 
 * **Site URL** matters most: set it to the site's real address so canonical
   URLs, the sitemap and social sharing are correct. Leave it blank and the CMS
@@ -351,10 +354,11 @@ the top right. Saving settings clears the page cache.
 * **URL prefixes** — change one only on a site that is not yet public, or with
   redirects ready: links to the old paths will otherwise break. Taxonomy
   prefixes are per language; leaving a field blank uses the theme default.
-* **Localized site settings** — per-language overrides for the site title,
-  description, title suffix and default social image. A blank field falls back
-  to the shared value; changing the default language is refused while these
-  overrides exist.
+* **Site title and SEO** — the site title, description, title suffix and default
+  social image. With more than one language, tabs switch between the default
+  (shared) values and each language's overrides. A blank translation field
+  falls back to the shared value; changing the default language is refused
+  while these overrides exist.
 * **Custom code and custom CSS** are written into every public page exactly as
   typed, so treat them as trusted-administrator-only input.
 * **Maintenance mode** closes the public site (a 503 for visitors) while

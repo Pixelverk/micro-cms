@@ -412,7 +412,7 @@ t('media_usage_map() finds where a file is referenced', function () {
     $map = media_usage_map();
 
     assert_eq(
-        ['Page “Usage Page”', 'Site settings (logo)', 'Localized site settings (sv, default_og_image)'],
+        ['Page “Usage Page”', 'Site settings (logo)', 'Site title and SEO (sv, default_og_image)'],
         $map[$id] ?? [],
         'an image prop and a setting'
     );

@@ -2302,7 +2302,7 @@ button.header-icon:hover { background: transparent; }
     opacity: 0.55;
 }
 
-.menu-field { display: block; }
+.menu-field { display: block; margin-bottom: 0.75rem; }
 
 /* One row for the four controls, aligned on their inputs rather than on their
    labels. Label and slug share the spare width; the two selects are only as
@@ -2330,27 +2330,6 @@ button.header-icon:hover { background: transparent; }
 .menu-field-label { flex: 4 1 10rem; }
 .menu-field-wide { flex: 4 1 12rem; }
 
-.menu-label-translations {
-    display: flex;
-    flex: 1 1 100%;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    gap: 0.5rem 0.75rem;
-}
-
-.menu-label-translations > .field-label { flex: 1 1 100%; }
-
-.menu-label-translation {
-    display: flex;
-    flex: 1 1 10rem;
-    flex-direction: column;
-    gap: 0.2rem;
-    min-width: 0;
-    font-size: 0.75rem;
-    font-weight: var(--font-weight-medium);
-    color: var(--text-muted);
-}
-
 /* A content or archive link is resolved on the server, so its stored slug stays
    hidden and the row shows where the item really points. A custom link is typed
    instead, in the same slot. */
@@ -2370,16 +2349,16 @@ button.header-icon:hover { background: transparent; }
     color: var(--danger);
 }
 
-/* The hidden switch, drawn as a fourth icon button beside the row actions. The
-   eye swap follows .menu-item-is-hidden, the same class that dims the row and
-   marks its legend, so the three show one state. */
+/* The hidden switch is grouped with the other row action buttons. The eye swap
+   follows .menu-item-is-hidden, the same class that dims the row and marks its
+   legend, so the three show one state. */
 .menu-hidden-toggle {
     position: relative;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    /* It is a <label>, so the global label rule would otherwise give it a bottom
-       margin and sit it above the buttons it should line up with. */
+    /* It is a <label>, so the global label rule would otherwise give it a
+       bottom margin and sit it above the buttons it should line up with. */
     margin: 0;
     padding: 0.3rem;
     color: var(--text-muted);
@@ -2466,7 +2445,7 @@ button.header-icon:hover { background: transparent; }
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
+    justify-content: flex-end;
     gap: 0.6rem;
     margin-top: 0.7rem;
 }
@@ -4115,14 +4094,16 @@ body.editor-shell .main-container {
     white-space: nowrap;
 }
 
-.editor-locales {
+.editor-locales,
+.language-tabs {
     display: flex;
     flex-wrap: wrap;
     gap: 0.35rem;
     margin-bottom: 0.85rem;
 }
 
-.editor-locale {
+.editor-locale,
+.language-tab {
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
@@ -4130,17 +4111,24 @@ body.editor-shell .main-container {
     padding: 0.25rem 0.55rem;
     border: 1px solid var(--border);
     border-radius: var(--radius-sm);
+    background: transparent;
+    box-shadow: none;
     color: var(--text-muted);
+    font-family: inherit;
     font-size: 0.78rem;
+    line-height: 1.4;
     text-decoration: none;
+    cursor: pointer;
 }
 
-.editor-locale:hover {
+.editor-locale:hover,
+.language-tab:hover {
     background: var(--surface-muted);
     color: var(--text);
 }
 
-.editor-locale.is-active {
+.editor-locale.is-active,
+.language-tab.is-active {
     border-color: var(--info);
     background: var(--info-soft);
     color: var(--info);
@@ -4150,11 +4138,13 @@ body.editor-shell .main-container {
     border-style: dashed;
 }
 
-.editor-locale-label {
+.editor-locale-label,
+.language-tab-label {
     font-weight: var(--font-weight-semibold);
 }
 
-.editor-locale-state {
+.editor-locale-state,
+.language-tab-state {
     color: var(--text-muted);
     font-size: 0.65rem;
     font-weight: var(--font-weight-semibold);
@@ -4162,8 +4152,13 @@ body.editor-shell .main-container {
     text-transform: uppercase;
 }
 
-.editor-locale.is-active .editor-locale-state {
+.editor-locale.is-active .editor-locale-state,
+.language-tab.is-active .language-tab-state {
     color: inherit;
+}
+
+.language-panel[hidden] {
+    display: none;
 }
 
 .editor-locale-note {

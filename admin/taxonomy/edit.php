@@ -71,6 +71,17 @@ foreach (site_locales() as $localeCode => $localeLabel) {
     }
 }
 
+$defaultLocaleCode = default_locale();
+$defaultLocaleLabel = (string) (site_locales()[$defaultLocaleCode] ?? $defaultLocaleCode);
+$useLanguageTabs = count($translationLocales) > 0;
+$translationStates = [];
+
+foreach (array_keys($translationLocales) as $localeCode) {
+    if (!isset($translations[$localeCode])) {
+        $translationStates[$localeCode] = admin_trans('editor_locale_not_translated');
+    }
+}
+
 // ----------------------------
 // Render
 // ----------------------------
@@ -107,6 +118,27 @@ ob_start();
             <?= icon('bookmark-book', 18) ?>
             <?= e(admin_trans('common_details')) ?>
         </legend>
+
+        <?php if ($useLanguageTabs): ?>
+            <?php
+            $languageTabs = [
+                'locales' => [$defaultLocaleCode => $defaultLocaleLabel] + $translationLocales,
+                'default' => $defaultLocaleCode,
+                'active'  => $defaultLocaleCode,
+                'id'      => 'taxonomy-language',
+                'label'   => admin_trans('editor_locale_switcher'),
+                'states'  => $translationStates,
+            ];
+            ?>
+            <div data-language-tabs data-language-storage-key="taxonomy-language">
+                <?php include CMS_PATH . '/admin/partials/language-tabs.php'; ?>
+
+                <div class="language-panel"
+                     id="taxonomy-language-panel-<?= e($defaultLocaleCode) ?>"
+                     data-language-panel="<?= e($defaultLocaleCode) ?>"
+                     role="tabpanel"
+                     aria-labelledby="taxonomy-language-tab-<?= e($defaultLocaleCode) ?>">
+        <?php endif; ?>
 
         <div class="field-grid field-grid-3 card">
             <div class="field">
@@ -145,62 +177,67 @@ ob_start();
             </div>
 
         </div>
-    </fieldset>
 
-    <?php foreach ($translationLocales as $localeCode => $localeLabel): ?>
-        <?php $translation = $translations[$localeCode] ?? ['name' => '', 'slug' => '', 'description' => '']; ?>
-        <fieldset class="settings-group">
-            <legend>
-                <?= icon('bookmark-book', 18) ?>
-                <?= e(admin_trans('taxonomy_translation_section', ['locale' => $localeLabel])) ?>
-            </legend>
-
-            <div class="field-grid field-grid-3 card">
-                <div class="field">
-                    <label class="field-label" for="translation-<?= e($localeCode) ?>-name"><?= e(admin_trans('common_name')) ?></label>
-                    <input
-                        class="field-input"
-                        type="text"
-                        id="translation-<?= e($localeCode) ?>-name"
-                        name="translations[<?= e($localeCode) ?>][name]"
-                        value="<?= e($translation['name']) ?>"
-                    >
+        <?php if ($useLanguageTabs): ?>
                 </div>
 
-                <div class="field">
-                    <label class="field-label" for="translation-<?= e($localeCode) ?>-slug"><?= e(admin_trans('common_slug')) ?></label>
-                    <input
-                        class="field-input"
-                        type="text"
-                        id="translation-<?= e($localeCode) ?>-slug"
-                        name="translations[<?= e($localeCode) ?>][slug]"
-                        value="<?= e($translation['slug']) ?>"
-                    >
-                </div>
+                <?php foreach (array_keys($translationLocales) as $localeCode): ?>
+                    <?php $translation = $translations[$localeCode] ?? ['name' => '', 'slug' => '', 'description' => '']; ?>
+                    <div class="language-panel"
+                         id="taxonomy-language-panel-<?= e($localeCode) ?>"
+                         data-language-panel="<?= e($localeCode) ?>"
+                         role="tabpanel"
+                         aria-labelledby="taxonomy-language-tab-<?= e($localeCode) ?>"
+                         hidden>
+                        <div class="field-grid field-grid-3 card">
+                            <div class="field">
+                                <label class="field-label" for="translation-<?= e($localeCode) ?>-name"><?= e(admin_trans('common_name')) ?></label>
+                                <input
+                                    class="field-input"
+                                    type="text"
+                                    id="translation-<?= e($localeCode) ?>-name"
+                                    name="translations[<?= e($localeCode) ?>][name]"
+                                    value="<?= e($translation['name']) ?>"
+                                >
+                            </div>
 
-                <div class="field field-span">
-                    <label class="field-label" for="translation-<?= e($localeCode) ?>-description"><?= e(admin_trans('common_description')) ?></label>
-                    <textarea
-                        class="field-input"
-                        id="translation-<?= e($localeCode) ?>-description"
-                        name="translations[<?= e($localeCode) ?>][description]"
-                        rows="3"
-                    ><?= e((string) ($translation['description'] ?? '')) ?></textarea>
-                </div>
+                            <div class="field">
+                                <label class="field-label" for="translation-<?= e($localeCode) ?>-slug"><?= e(admin_trans('common_slug')) ?></label>
+                                <input
+                                    class="field-input"
+                                    type="text"
+                                    id="translation-<?= e($localeCode) ?>-slug"
+                                    name="translations[<?= e($localeCode) ?>][slug]"
+                                    value="<?= e($translation['slug']) ?>"
+                                >
+                            </div>
+
+                            <div class="field field-span">
+                                <label class="field-label" for="translation-<?= e($localeCode) ?>-description"><?= e(admin_trans('common_description')) ?></label>
+                                <textarea
+                                    class="field-input"
+                                    id="translation-<?= e($localeCode) ?>-description"
+                                    name="translations[<?= e($localeCode) ?>][description]"
+                                    rows="3"
+                                ><?= e((string) ($translation['description'] ?? '')) ?></textarea>
+                            </div>
+                        </div>
+
+                        <small><?= e(admin_trans('taxonomy_translation_help')) ?></small>
+
+                        <?php if (isset($translations[$localeCode])): ?>
+                            <div class="form-actions">
+                                <button type="submit" form="delete-taxonomy-translation-<?= e($localeCode) ?>" class="btn-small btn-text-danger">
+                                    <?= icon('trash', 16) ?>
+                                    <?= e(admin_trans('taxonomy_translation_delete')) ?>
+                                </button>
+                            </div>
+                        <?php endif; ?>
+                    </div>
+                <?php endforeach; ?>
             </div>
-
-            <small><?= e(admin_trans('taxonomy_translation_help')) ?></small>
-
-            <?php if (isset($translations[$localeCode])): ?>
-                <div class="form-actions">
-                    <button type="submit" form="delete-taxonomy-translation-<?= e($localeCode) ?>" class="btn-small btn-text-danger">
-                        <?= icon('trash', 16) ?>
-                        <?= e(admin_trans('taxonomy_translation_delete')) ?>
-                    </button>
-                </div>
-            <?php endif; ?>
-        </fieldset>
-    <?php endforeach; ?>
+        <?php endif; ?>
+    </fieldset>
 
     <div class="form-actions">
         <button class="btn-primary">

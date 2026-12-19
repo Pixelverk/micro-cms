@@ -41,7 +41,7 @@ These are not up for renegotiation inside a phase:
 * **C — running a site** (the editor/operator side).
 * **D — multi-language front end** (site locales in Settings, a translation per
   content item, non-default locale URL prefixes and the editor's locale
-  switcher; default URLs unchanged). Phases D1–D16, all shipped, in the track at
+  switcher; default URLs unchanged). Phases D1–D17, all shipped, in the track at
   the end of this file. No localization follow-ups are currently planned.
 * **E — structure refactor** (organisational only: `core/` grouped into modules
   plus the boundary fixes that make the modules point one way; no behaviour
@@ -2645,7 +2645,7 @@ comment describe the policy and the public-page exception.
 
 # Track D — multi-language front end
 
-**Status:** D1–D16 shipped. Decisions confirmed; no localization follow-ups are
+**Status:** D1–D17 shipped. Decisions confirmed; no localization follow-ups are
 currently planned.
 Revives the deferred design from `old-plan.md` and adapts it to the current
 admin shell, generic taxonomies, content package, search, static export and
@@ -2822,6 +2822,7 @@ a one-locale site do not change.
 | **D14** | Render localized taxonomy descriptions in both stock archive layouts. **Shipped.** | S |
 | **D15** | Localize public form validation and endpoint messages through theme language keys. **Shipped.** | S |
 | **D16** | RTL direction for the public theme and admin, with logical CSS and mirrored controls. **Shipped.** | M |
+| **D17** | Language tabs for admin language-aware forms, including the default language and no tabs on one-language sites. **Shipped.** | M |
 
 ### D1 — Locales, schema and locale context
 
@@ -3169,6 +3170,23 @@ admin automatically. Tests cover the direction helper, RTL site HTML and
 manifest; browser checks covered Arabic frontend layout, an RTL admin language
 (temporary for verification), desktop and mobile off-canvas behavior.
 
+### D17 — Language tabs in admin forms
+
+**Shipped.** Settings, taxonomy, media and menu editors use a shared language
+tab strip that includes the default language. A tab shows only that language's
+fields; every panel stays in the form, so existing single-POST saves are
+unchanged. The selected tab is remembered across reloads, and required fields
+in hidden panels are relaxed client-side while server validation stays in
+place.
+
+The four site title, description, SEO suffix and social image fields now live
+together under **Site title and SEO**, with a default-language tab and one for
+each translation. Single-language sites render the fields directly with no
+tabs; the content editor keeps its existing locale navigation tabs. Tests
+cover the tab markup and single-language omission; browser checks cover tab
+switching, required-field restoration, dynamically added menu rows and all
+single-language screens.
+
 ## Verification
 
 * `php tests/run.php` passes after every phase, with the suites named in each
@@ -3180,12 +3198,13 @@ manifest; browser checks covered Arabic frontend layout, an RTL admin language
   shared fields untouched); front default and locale URLs (translation,
   fallback, canonical, robots, hreflang); language switcher, locale-aware menu
   content links, search and static export output. D8 covers menu labels,
-  taxonomy archives and their static-export pages; D9 covers the Localized site
-  settings save and the default-locale refusal; D10 covers search and 404
+  taxonomy archives and their static-export pages; D9 covers the Site title and
+  SEO save and the default-locale refusal; D10 covers search and 404
   switchers; D11 covers theme-language content and form labels; D12 covers
   localized media metadata; D13 covers content and taxonomy translation
   deletion; D14 covers archive descriptions; D15 covers public form messages;
-  D16 covers RTL direction and mirrored layouts.
+  D16 covers RTL direction and mirrored layouts; D17 covers admin language tabs
+  and single-language omission.
 * Migration idempotence; purge cleanup; media/link scans; content package
   round-trip; `find admin core theme *.php -type f ! -perm -o=r` prints nothing.
 
@@ -3280,12 +3299,15 @@ manifest; browser checks covered Arabic frontend layout, an RTL admin language
 14. **RTL support (D16).** `language_direction()` drives document direction for
     site and admin languages. CSS uses inline logical properties with targeted
     RTL overrides; the manifest declares language and direction.
+15. **Admin language tabs (D17).** Language-aware admin forms include the
+    default language as a tab; single-language sites show no tabs. Every
+    language panel stays in the form, so existing saves are unchanged.
 
 ---
 
 # Localization follow-ups
 
-All identified localization follow-ups are shipped through D16. No
+All identified localization follow-ups are shipped through D17. No
 localization follow-ups are currently planned.
 
 ---
@@ -3349,7 +3371,7 @@ Utilities Export/Import cards. It is not a non-goal.
 
 # Open decisions
 
-Track F's, Track H's, Track J's and Track D's D1–D16 decisions are settled and
+Track F's, Track H's, Track J's and Track D's D1–D17 decisions are settled and
 recorded at the end of their tracks.
 
 # Notes

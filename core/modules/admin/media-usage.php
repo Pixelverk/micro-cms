@@ -193,7 +193,7 @@ function media_usage_map(): array
         : [];
 
     foreach ($localizedImages as $locale => $image) {
-        $label = 'Localized site settings (' . locale_label((string) $locale) . ', default_og_image)';
+        $label = 'Site title and SEO (' . locale_label((string) $locale) . ', default_og_image)';
         $noteId($image, $label);
         $notePaths($image, $label);
     }

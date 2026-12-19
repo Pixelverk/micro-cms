@@ -3082,6 +3082,9 @@ t('the taxonomy editor saves a translation', function () use ($base) {
         assert_eq(200, $status);
         assert_contains('name="translations[sv][name]"', $page, 'the editor exposes the translation fields');
         assert_contains('name="translations[sv][slug]"', $page, 'including the localized slug');
+        assert_contains('data-language-tab="en"', $page, 'the default language is a tab');
+        assert_contains('data-language-tab="sv"', $page, 'the translation language is a tab');
+        assert_contains('taxonomy-language-panel-sv', $page, 'the translation panel is present');
 
         if (!preg_match('/name="_token" value="([^"]+)"/', $page, $matches)) {
             throw new RuntimeException('the taxonomy editor did not contain a CSRF token');
@@ -3165,7 +3168,10 @@ t('the settings page renders per-locale taxonomy prefix fields', function () use
         assert_contains('name="localized_seo_title_suffix_sv"', $page, 'the title suffix has one too');
         assert_contains('name="localized_default_og_image_sv"', $page, 'and the default social image');
         assert_contains('value="Delad webbplats"', $page, 'the stored localized value is shown');
-        assert_contains('Localized site settings', $page, 'the localized group is labelled');
+        assert_contains('Site title and SEO', $page, 'the identity group is labelled');
+        assert_contains('data-language-tab="en"', $page, 'the default language is a tab');
+        assert_contains('data-language-tab="sv"', $page, 'the translated language is a tab');
+        assert_contains('data-language-panel="sv"', $page, 'the Swedish panel is present');
     } finally {
         if ($oldLocalizedImages === null) {
             db()->prepare("DELETE FROM settings WHERE `key` = 'localized_default_og_images'")->execute();
@@ -3344,6 +3350,9 @@ t('the media editor saves localized alt text and description', function () use (
         assert_eq(200, $status);
         assert_contains('name="translations[sv][alt_text]"', $page, 'the localized alt field is rendered');
         assert_contains('name="translations[sv][description]"', $page, 'so is the localized description');
+        assert_contains('data-language-tab="en"', $page, 'the default language is a tab');
+        assert_contains('data-language-tab="sv"', $page, 'the translation language is a tab');
+        assert_contains('media-language-panel-sv', $page, 'the translation panel is present');
 
         $token = http_csrf_token($base, '/admin/media');
 
@@ -3489,6 +3498,94 @@ t('content and taxonomy translation delete actions remove the translation', func
             db()->prepare("DELETE FROM taxonomy WHERE id = ?")->execute([$taxonomyId]);
         }
 
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        locale_set_current($oldLocale);
+        settings_cache_clear();
+        test_clear_cache_files();
+    }
+});
+
+t('the menu editor shows one label panel per language', function () use ($base) {
+    $oldLocales = get_setting('locales');
+    $oldLocale  = current_locale();
+
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+    locale_set_current('en');
+    test_clear_cache_files();
+
+    try {
+        http_login($base);
+
+        [$status, $page] = http('GET', $base . '/admin/menu/edit?menu=main', true);
+        assert_eq(200, $status);
+        assert_contains('data-language-tab="en"', $page, 'the default language is a label tab');
+        assert_contains('data-language-tab="sv"', $page, 'the translation language is a label tab');
+        assert_contains('data-language-panel="en"', $page, 'the base label is in the default panel');
+        assert_contains('data-label-locale="sv"', $page, 'the translation label input is still present');
+    } finally {
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        locale_set_current($oldLocale);
+        settings_cache_clear();
+        test_clear_cache_files();
+    }
+});
+
+t('language tabs are omitted on a single-language site', function () use ($base) {
+    $oldLocales = get_setting('locales');
+    $oldLocale  = current_locale();
+
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+    ]);
+    locale_set_current('en');
+    test_clear_cache_files();
+
+    try {
+        http_login($base);
+
+        [$status, $menuPage] = http('GET', $base . '/admin/menu/edit?menu=main', true);
+        assert_eq(200, $status);
+        assert_not_contains('data-language-tab=', $menuPage, 'the menu editor has no label language tabs');
+        assert_contains('data-language-panel="en"', $menuPage, 'the base label still carries its language panel marker');
+
+        [$status, $settingsPage] = http('GET', $base . '/admin/settings', true);
+        assert_eq(200, $status);
+        assert_contains('name="site_title"', $settingsPage, 'the shared site title field is still rendered');
+        assert_not_contains('data-language-tab=', $settingsPage, 'the settings page has no language tabs');
+
+        [$status, $mediaPage] = http('GET', $base . '/admin/media', true);
+        assert_eq(200, $status);
+        assert_not_contains('data-language-tab=', $mediaPage, 'the media inspector has no language tabs');
+
+        $termId = (int) db()->query("SELECT id FROM taxonomy WHERE taxonomy_type = 'category' LIMIT 1")->fetchColumn();
+
+        if ($termId > 0) {
+            [$status, $taxonomyPage] = http('GET', $base . '/admin/taxonomy/edit?type=category&id=' . $termId, true);
+            assert_eq(200, $status);
+            assert_not_contains('data-language-tab=', $taxonomyPage, 'the taxonomy editor has no language tabs');
+        }
+
+        $aboutId = (int) db()->query("SELECT id FROM content WHERE slug = 'about' LIMIT 1")->fetchColumn();
+
+        if ($aboutId > 0) {
+            [$status, $contentEditor] = http('GET', $base . '/admin/content/edit?type=page&id=' . $aboutId, true);
+            assert_eq(200, $status);
+            assert_not_contains('class="editor-locales"', $contentEditor, 'the content editor has no locale tabs');
+        }
+    } finally {
         if ($oldLocales === null) {
             db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
         } else {
