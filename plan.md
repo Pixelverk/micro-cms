@@ -39,7 +39,10 @@ These are not up for renegotiation inside a phase:
 * **A — the CMS core** (data model, admin, helpers).
 * **B — building themes** (the developer-facing side).
 * **C — running a site** (the editor/operator side).
-* **D — multi-language front end** (deferred; design kept in `old-plan.md`).
+* **D — multi-language front end** (site locales in Settings, a translation per
+  content item, non-default locale URL prefixes and the editor's locale
+  switcher; default URLs unchanged). Phases D1–D7, with optional D8, in the
+  track at the end of this file. Planned; decisions confirmed.
 * **E — structure refactor** (organisational only: `core/` grouped into modules
   plus the boundary fixes that make the modules point one way; no behaviour
   change). Phases M1–M8, then optional M9, in the track at the end of this file.
@@ -103,8 +106,9 @@ whole-site backup download.
 meta fields — a content type can declare its own meta keys under `'fields'`;
 and component field widths — a component schema field can declare
 `'span' => 'full' | 'half' | 'third'`.
-See both below. **Tracks G, H, I and J are shipped.** What is left is the
-Backlog, which is unscheduled: confirm an item before starting it.
+See both below. **Tracks G, H, I and J are shipped.** What is left is **Track D
+— multi-language front end**, planned at the end of this file, and the Backlog,
+which is unscheduled: confirm an item before starting it.
 
 ---
 
@@ -2639,6 +2643,379 @@ comment describe the policy and the public-page exception.
 
 ---
 
+# Track D — multi-language front end
+
+**Status:** planned; decisions confirmed. No code changed yet. Revives the
+deferred design from `old-plan.md` and adapts it to the current admin shell,
+generic taxonomies, content package, search, static export and CSP.
+
+## Why
+
+A site may serve more than one public language. The site owner chooses the
+locales in Settings, and an editor can open any page or content item in any
+enabled locale from the same editor. The default language keeps every current
+URL; each additional locale gets a prefix. A missing translation is not a 404:
+the default content is served under the locale URL, marked `noindex, follow`
+and canonical to the default, so language switching and internal links do not
+break.
+
+The current model is one content row per item. That row stays the
+default-language record and owns the shared data; a new translation table holds
+the localized fields. Default-language data, URLs, cached HTML and the output of
+a one-locale site do not change.
+
+## Model
+
+### Locales
+
+* A new ordered `locales` setting is the single list of enabled site locales.
+  Settings → Languages edits it as one line per locale, `code` or
+  `code:Label` (for example `en:English`, `sv:Svenska`). The first line is the
+  default and labels fall back to the code. The order is the order of the
+  editor tabs and the front language switcher.
+* The first code is written to the existing `site_language` setting whenever
+  the list is saved, so the installer, CLI and any remaining reader agree.
+  When `locales` is absent (an upgraded site, or an install/CLI profile that
+  only sets `site_language`), the list is that single default. The old single
+  “Site language” field is replaced by the Languages group in Settings.
+* Validation: at least one line; every code passes `validate_language_code()`
+  and is unique; the default cannot change while any translation rows exist; a
+  non-default code cannot equal a content-type prefix, a taxonomy prefix, a
+  reserved front path (`search`, `form-submit`, `form-token`, `sitemap.xml`,
+  `robots.txt`, `site.webmanifest`, `media`) or a root-level default content
+  slug. Removing a locale hides it but keeps its translation rows.
+* Saving the list clears the page cache and rebuilds the sitemap. Health gets a
+  Languages group for invalid, duplicate or colliding entries and for
+  translation rows whose locale is no longer enabled.
+* Helpers: `site_locales()` returns the ordered locale entries, `default_locale()`
+  is the first, `current_locale()` is request state (default outside a locale
+  URL) and `locale_label()` gives the display label. The admin interface
+  language stays the separate `admin_default_language`; site locales do not
+  change the admin.
+
+### Content and translations
+
+* `content` stays the default-locale record and owns the shared fields: status,
+  schedule and publish dates, layout, header, footer, parent_id, taxonomies,
+  authorship and timestamps. Its title, slug, meta and body are the default
+  language.
+* New table, in `setup.php` and an idempotent migration:
+
+  ```text
+  content_translations(
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    content_id INTEGER NOT NULL,
+    locale TEXT NOT NULL,
+    title TEXT NOT NULL,
+    slug TEXT NOT NULL,
+    meta JSON,
+    body JSON NOT NULL,
+    search_text TEXT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    UNIQUE(content_id, locale)
+  )
+  ```
+
+  plus an index on `(locale, slug)`. A default-locale row is never stored.
+  Purging content deletes its translation rows; the trash keeps them.
+* Translated fields are title, slug, meta (SEO fields, content-type meta fields
+  and declared images) and body/components. The top-level Design values live in
+  body and travel with it. Everything shared stays on the base row.
+* Slugs are localized. In locale L an item's slug is its translation's slug when
+  a translation exists, else its default slug; a full path applies the same rule
+  to every ancestor. The default locale's URLs are unchanged; locale L puts
+  `/<L>/` before the type prefix (or at the root for a page). A locale URL
+  renders the translation when one exists; otherwise it renders the default
+  title, meta and body under the locale URL and is served `noindex, follow` with
+  a canonical to the default URL.
+* A translation exists once it is saved. Its title and slug are required and
+  meta/body may be empty, so there is no per-field fallback. Translated pages
+  are self-canonical; fallback pages are canonical to the default.
+* The homepage is the configured content item in every locale: `/<L>/` is the
+  locale home. Unknown paths under a locale keep that locale context for the
+  404.
+
+### Editor
+
+* A locale switcher in the editor lists the default and every enabled locale.
+  It is server-rendered links on the same edit URL with `locale=<code>` (the
+  default omits the parameter), so changing locale reloads that version. The
+  selected locale is a hidden form field, and save and preview keep it.
+* Default locale: editing is today's editor, including shared fields, the
+  publish checklist, autosave and Versions.
+* Non-default locale: the editor edits only the translated fields — title,
+  slug, Details/Images, SEO and the body sections — and notes that status,
+  schedule, parent, layout/header/footer and taxonomies are shared and edited in
+  the default language. The menu card shows the shared status and the translated
+  title/path. Autosave and the Versions row are disabled or hidden.
+* Opening a locale with no saved translation prefills the default title, slug,
+  meta and body and marks the tab “not translated”; saving creates the row. An
+  existing translation opens its saved fields.
+* Translation saves use the same capability and ownership check as the base
+  item. The shared content builder gains a locale branch, so save and preview
+  share one validation path: title/slug required and unique within the locale,
+  type and parent; meta and component validation reused; shared fields taken
+  from the stored row. A translation save never changes the base row's shared
+  fields or status. `preview.php` renders the current locale's draft, not the
+  fallback.
+* A translated slug change records a redirect from the old locale URL to the
+  new one, including the first save when its slug differs from the fallback
+  default slug. A base slug or parent change records redirects for every locale
+  URL that moved (fallback paths follow the base slug). Translation saves
+  invalidate cache and rebuild the sitemap.
+* Content-list rows stay one per item and show language completeness when more
+  than one locale is enabled (the saved locales and a count, with a link to open
+  a missing locale in the editor).
+* New content is created in the default locale; the switcher appears after the
+  first save. There is no delete-translation action in this track; removing a
+  locale from Settings hides its rows.
+* Media usage and broken-link scans include translation meta/body (with the
+  locale in the label/finding), so media used only in a translation is not
+  reported orphan and translated links are checked.
+
+### URLs, cache and SEO
+
+* `current_locale()` is request state, default outside a locale URL. The front
+  router recognizes a leading non-default locale segment, sets the locale and
+  strips it before the existing type routing. Reserved endpoints (`form-submit`,
+  `form-token`, `sitemap.xml`, `robots.txt`, `site.webmanifest`, `media`) stay
+  global. The default locale is never a URL prefix.
+* `content_url()` and the locale-aware loaders take an optional locale; null
+  means the current locale. Admin and menu-editor calls keep the default; front
+  theme calls, listing links and menu items pointing at content follow the
+  current locale. `content_link_resolves()` understands locale paths.
+* Taxonomy archives, taxonomy names and menu labels stay shared in the default
+  language through D1–D7; their links stay default. Per-locale menu labels,
+  taxonomy names and locale taxonomy archives are the optional D8.
+* The page cache key stays the request path (locale prefix included). While more
+  than one locale is enabled, any content, translation, path or locale change
+  clears the whole page cache, because a fallback page's body/canonical and
+  ancestor slugs can change at several URLs; with one locale the current
+  targeted invalidation stays. Preview remains no-store.
+* SEO uses the current locale: `<html lang>`, `og:locale`/`og:locale:alternate`
+  and JSON-LD `inLanguage`. Default and translated pages carry hreflang
+  alternates for the default and every translated locale, with `x-default` at
+  the default. Fallback pages are `noindex, follow`, canonical to the default
+  and absent from the sitemap. The sitemap lists default and translated content
+  URLs with alternates; taxonomy archives wait for D8.
+
+## Phases
+
+| Phase | Work | Size |
+| --- | --- | --- |
+| **D1** | Locale setting, validation/Health, translation table and migration, locale helpers and cleanup. No public URL or editor change yet. | M |
+| **D2** | Locale-aware front routing, loaders, content/menu URLs, fallback noindex, cache invalidation and path redirects. | L |
+| **D3** | Canonical, hreflang, `og:locale`, JSON-LD `inLanguage`, sitemap locale URLs and alternates. | M |
+| **D4** | Admin locale switcher, translation save/preview, completeness, media/link scans. | L |
+| **D5** | Theme UI translation files, front helper and language switcher. | M |
+| **D6** | Locale-aware search and translation index. | M |
+| **D7** | Content package, warm cache and static export for translations/locales. | M |
+| **D8** | Optional, confirmed separately: per-locale menu labels and taxonomy names/archives. | L |
+
+### D1 — Locales, schema and locale context
+
+* Add the ordered `locales` setting and its Settings → Languages textarea
+  (parsed in the same special-case style as `media_sizes`), validation,
+  `site_language` sync, cache and sitemap refresh, and the Health group. Add the
+  keys to both admin language files. Install and CLI need no new flag:
+  `site_language` remains their default and the locale list starts as that one
+  entry until it is edited in Settings.
+* Add `site_locales()`, `default_locale()`, `current_locale()`, `locale_label()`
+  and the collision helpers in platform. Replace direct `site_language` reads
+  in render and maintenance with `default_locale()`.
+* Add `content_translations` in `setup.php` and `migrate_registry()`; index it
+  and delete translations when content is purged.
+* Verify: settings validation, migration idempotence, locale helpers, Health;
+  a one-locale site's HTML, URLs and cache behaviour are unchanged.
+
+### D2 — Locale-aware front content and URLs
+
+* Router: recognize and strip a non-default locale prefix, set the locale
+  context, keep reserved endpoints global and keep 404s in the locale context.
+  The locale home is the configured homepage in that locale.
+* Loaders: merge a translation's title/slug/meta/body into the page, or set the
+  fallback flag; walk localized slugs through parents. `content_url()` and the
+  path helpers take an optional locale; front listings and menu content links
+  follow the current locale, admin keeps the default.
+* Set `<html lang>` from the current locale; mark fallback pages `noindex,
+  follow`. `content_link_resolves()` understands locale paths.
+* Content/base path changes invalidate cache for multiple locales and record
+  redirects for every moved locale URL, including fallback paths.
+* Verify: default URLs and HTML unchanged; `/<L>/` home; translated and fallback
+  pages; nested localized paths; menus; cache refresh after a save; redirects.
+
+### D3 — SEO, hreflang and sitemap
+
+* Fallback canonical to the default URL; hreflang alternates on default and
+  translated pages for the default plus every translated locale; `x-default` at
+  the default; fallback pages omit alternates and stay out of the sitemap.
+* `og:locale`/`og:locale:alternate`, JSON-LD `inLanguage`; add the shared
+  locale-alternates helper (code, label, URL, translated, current) for hreflang
+  and the later theme switcher.
+* Sitemap: default and translated content URLs with alternates and each row's
+  own `lastmod`. Translation saves, base path changes and locale changes rebuild
+  it. Taxonomy archives stay default until D8.
+* Verify: `tests/seo.test.php` and `tests/http.test.php` head/sitemap checks;
+  browser inspection of canonical, robots and hreflang.
+
+### D4 — Admin translation editing
+
+* Locale switcher in the editor, hidden locale field, locale-aware save and
+  preview, translation loading (saved or copied from default) and the
+  page-title/path updates. The shared builder gets a locale branch; save and
+  preview stay in step.
+* Translation validation, slug uniqueness, redirects on translated slug changes,
+  cache/sitemap refresh, activity logging with the locale, and the new language
+  keys and CSS for the switcher/indicator (both admin languages).
+* Non-default editing hides shared fields, disables autosave and the Versions
+  row; the content list shows a language-completeness indicator and links to a
+  missing locale.
+* Media usage and broken-link scans include translation meta/body with the
+  locale in the label/finding.
+* Verify: `tests/editor.test.php`, `tests/editor-http.test.php`,
+  `tests/content.test.php`, `tests/media.test.php`, `tests/http.test.php`;
+  browser round-trip of untranslated → save → preview → reload, and a crafted
+  POST cannot change shared fields. No CSP regression (server-rendered links,
+  nonce on any new inline script).
+
+### D5 — Theme UI strings and language switcher
+
+* Add `theme/lang/<locale>.php` (key => text) and a front helper
+  `theme_trans($key, $replace = [])` — named `theme_trans`, not `t()`, because
+  the test harness already owns `t()`. Missing keys fall back to the default
+  locale file, then the key; `:name` replacement follows `admin_trans()`.
+* Move the shipped theme's user-facing literals (search, pager, archive empty
+  states, form submit/default messages, accessible labels) into
+  `theme/lang/en.php` and a `sv.php` translation. Component labels, schema
+  labels and default prop values stay content/developer data.
+* Render a language switcher in the shipped header when more than one locale is
+  enabled, using the D3 alternates helper (labels from Settings); a fallback link
+  is still a valid locale URL. It appears on content pages and the locale home;
+  taxonomy archives have no locale version until D8. Theme docs show the file
+  and helper.
+* Verify: `tests/theme.test.php` for the fallback chain and switcher markup;
+  browser in each locale.
+
+### D6 — Locale-aware search
+
+* Save translation search text on save (the column exists from D1) and add a
+  translation index beside `content_fts`, using FTS5 when available and LIKE
+  otherwise, like the current dual path. Rebuild the index once in this phase so
+  translations saved before D6 become searchable.
+* `/<locale>/search?q=` searches the translated title/search_text in that
+  locale and returns localized titles, excerpts and URLs. The default `/search`
+  is unchanged. Non-default search returns only items translated into that
+  locale; fallback pages are noindex.
+* Content-type and shared-taxonomy filters stay; the theme search form and
+  links follow the current locale; UI strings come from D5.
+* Verify: `tests/search.test.php` and `tests/http.test.php` for both query
+  paths, result URLs and fallback exclusion; browser search.
+
+### D7 — Content package and static export
+
+* Content package items carry their `translations` (localized title/slug/meta/
+  body and timestamps); the settings document carries the `locales` list, which
+  the importer writes and keeps `site_language` in sync. The package planner
+  validates locales, translation slugs and references; importing replaces and
+  deletes translations with the replaced content. Packages without translations
+  import unchanged. The shipped theme demo can add translations but stays
+  default-only.
+* Warm cache and static export enumerate every accessible locale URL for
+  published content (translated and fallback), render each with its locale
+  context and keep the path/asset rewriting working. The sitemap remains D3's
+  default-plus-translations set.
+* Verify: `tests/export.test.php`, content package round-trip/plan tests, and a
+  browser static-export spot check of a default and a locale page.
+
+### D8 — Optional, confirmed separately
+
+Menus stay shared through D7: menu item labels and taxonomy names/descriptions
+remain the default language, and taxonomy archives keep their default URLs. If
+a site needs them localized, add per-locale menu item labels and a
+taxonomy-translation design (term name/description, possibly slug) with
+locale-prefixed taxonomy archives and sitemap entries. Not part of the first
+version; confirm the data model before starting.
+
+## Verification
+
+* `php tests/run.php` passes after every phase, with the suites named in each
+  phase extended.
+* A one-locale site keeps its current URLs, HTML, sitemap, cache files and
+  editor; that is the regression bar.
+* Browser through the local server: Settings → Languages (add, invalid, save,
+  remove/re-add); the editor locale switcher (untranslated copy, save, preview,
+  shared fields untouched); front default and locale URLs (translation,
+  fallback, canonical, robots, hreflang); language switcher, locale-aware menu
+  content links, search and static export output. Menu labels stay shared until
+  D8.
+* Migration idempotence; purge cleanup; media/link scans; content package
+  round-trip; `find admin core theme *.php -type f ! -perm -o=r` prints nothing.
+
+## Risks and checks
+
+* **Default output must not move.** The default locale is never prefixed; the
+  old suites plus a default-URL/HTML check are the regression bar.
+* **Stale cache.** With more than one locale, content/translation/locale writes
+  clear the whole page cache; tests assert a fallback and a translated URL both
+  refresh after a save.
+* **Prefix collisions.** A locale code can shadow a content type, taxonomy
+  prefix, reserved path or root page; validation and Health reject it.
+* **Editor writes.** A translation save must never change status or shared
+  fields; a crafted POST that includes them is ignored.
+* **Data loss.** Media/link scans include translations, the package round-trip
+  carries them, and purge deletes them; removing a locale keeps rows.
+* **Preview/save drift.** Both use the same locale-aware builder, as today.
+* **Search index.** FTS5 remains optional; the LIKE path must return the same
+  locale results as FTS.
+* **CSP.** New admin locale UI is server-rendered; any new inline script follows
+  the admin nonce and no-inline-handler rules.
+
+## Non-goals
+
+* No automatic locale detection, Accept-Language negotiation, redirect or
+  machine translation.
+* No translation of the admin interface; site locales are content locales.
+* No translation of media metadata, site settings, menus or taxonomy terms in
+  the first version (D8 is optional).
+* No locale-specific date or number formatting; the global date format and
+  timezone stay.
+* No translation version history or autosave; version history and autosave stay
+  default-language only, and the editor disables them for non-default locales.
+* No per-locale permissions, workflows, status, layouts, headers/footers,
+  parent nesting or taxonomies.
+* No separate content-list rows per locale; one row per item. No
+  delete-translation UI; removing a locale hides its rows.
+* No per-locale content type or taxonomy URL prefixes.
+* No change to default-locale URLs or data, and no new dependency.
+
+## Decisions (confirmed)
+
+1. **Locales setting.** One ordered list in Settings → Languages (`code` or
+   `code:Label`), first is the default and writes `site_language`, labels
+   optional; it replaces the old single Site-language field. Removing a locale
+   keeps its rows; changing the default while translations exist is refused.
+2. **Translated fields.** Title, slug, meta (SEO, content-type meta, images) and
+   body for non-default locales; status, schedule, layout/header/footer, parent,
+   taxonomies, authorship and dates shared; the default-locale row is unchanged.
+3. **URLs and fallback.** Default URLs unchanged; non-default `/<locale>/...`;
+   localized slugs with default-slug fallback; missing translation renders the
+   default content at the locale URL, `noindex, follow`, canonical to the
+   default; hreflang and sitemap include only the default and translated
+   locales.
+4. **Editor.** Locale switcher; an untranslated locale opens as a copy of the
+   default and is marked untranslated; non-default edits translated fields only;
+   preview follows the locale; autosave and version history stay default-only;
+   no translation deletion.
+5. **Scope.** Theme UI strings and the switcher (D5), locale-aware search (D6)
+   and package/static export (D7) are in the track; media and broken-link scans
+   include translations; menus and taxonomy labels stay shared and taxonomy
+   archives stay default until optional D8.
+6. **Search.** Non-default search returns only content translated into that
+   locale; default search is unchanged.
+
+---
+
 # Backlog
 
 Confirm each before starting; none is scheduled.
@@ -2652,13 +3029,6 @@ Confirm each before starting; none is scheduled.
 * **One-time reindex on upgrade** — an install upgraded past old phase 20 needs
   Utilities → Rebuild search index before author names are searchable. A
   marker-guarded reindex would remove that manual step.
-
-# Deferred
-
-* **Multi-language front end** — the design is agreed and recorded as Track D in
-  `old-plan.md`: a `content_translations` table, non-default locales under a URL
-  prefix, the default locale unchanged. Do not build it until a real client needs
-  a second locale; start from that design rather than re-deciding it.
 
 # Considered and not planned
 
@@ -2705,14 +3075,8 @@ Utilities Export/Import cards. It is not a non-goal.
 
 # Open decisions
 
-Settle each before starting the work it belongs to.
-
-* **Track D:** schedule the multi-language work when a real client needs a second
-  locale, and decide then whether per-locale menu labels are in its first version.
-
-(Track F's decisions are settled; they are recorded at the end of that track.
-Track H's decisions are settled; they are recorded at the end of that track.
-Track J's decisions are settled; they are recorded at the end of that track.)
+None current. Track F's, Track H's, Track J's and Track D's decisions are
+settled and recorded at the end of their tracks.
 
 # Notes
 
