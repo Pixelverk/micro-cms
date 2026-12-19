@@ -203,4 +203,241 @@ t('the public wrapper appears only when design values are set', function () {
     assert_contains('class="cms-editor-section cms-section cms-variant-dark band-feature"', $editor);
 });
 
+t('the editor builds a translation without changing shared fields', function () {
+    $oldLocales = get_setting('locales');
+    $oldLocale  = current_locale();
+    $id         = 0;
+
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+    locale_set_current('en');
+
+    try {
+        $id = seed_content([
+            'slug'         => 'editor-translation-base',
+            'title'        => 'Base page',
+            'status'       => 'published',
+            'layout'       => 'blog',
+            'header'       => 'site-header',
+            'footer'       => 'site-footer',
+            'meta'         => ['description' => 'Base description'],
+            'body'         => [[
+                'type'     => 'hero-section',
+                'props'    => ['title' => 'Base hero', 'subtitle' => 'Base subtitle'],
+                'children' => [],
+            ]],
+            'published_at' => time() - 100,
+        ]);
+
+        $existing = load_content_by_id_admin($id);
+        $payload  = content_editor_payload('page', [
+            'title'            => 'Translated page',
+            'slug'             => 'editor-translation-sv',
+            'status'           => 'draft',
+            'layout'           => 'landing',
+            'header'           => 'not-a-header',
+            'footer'           => 'not-a-footer',
+            'parent_id'        => '1',
+            'meta_description' => 'Translated description',
+            'taxonomies'       => ['category' => ['999999']],
+            'components'       => [[
+                'type'     => 'hero-section',
+                'props'    => ['title' => 'Translated hero', 'subtitle' => 'Translated subtitle'],
+                'children' => [],
+            ]],
+        ], $existing, $id, 'sv');
+
+        assert_eq([], $payload['errors'], 'the translation form validates');
+        assert_eq('sv', $payload['locale']);
+
+        $content = $payload['content'];
+        assert_eq('Translated page', $content['title']);
+        assert_eq('editor-translation-sv', $content['slug']);
+        assert_eq('Translated description', $content['meta']['description']);
+        assert_eq('Translated hero', $content['body'][0]['props']['title']);
+        assert_eq('published', $content['status'], 'status is shared');
+        assert_eq('blog', $content['layout'], 'layout is shared');
+        assert_eq('site-header', $content['header'], 'header is shared');
+        assert_eq('site-footer', $content['footer'], 'footer is shared');
+        assert_eq(null, $content['parent_id'], 'parent is shared');
+        assert_eq($existing['published_at'], $content['published_at'], 'publish date is shared');
+        assert_eq([], $payload['taxonomies'], 'taxonomies are shared');
+
+        $stored = load_content_by_id_admin($id);
+        assert_eq('Base page', $stored['title'], 'the builder wrote nothing');
+        assert_eq('editor-translation-base', $stored['slug']);
+
+        $preview = content_editor_preview_page('page', $payload, $existing, 'sv');
+        assert_eq('sv/editor-translation-sv', $preview['path']);
+        assert_eq('sv', $preview['locale']);
+        assert_eq(false, $preview['locale_fallback']);
+        assert_eq('Translated page', $preview['title']);
+        assert_eq('published', $preview['status']);
+        assert_eq('blog', $preview['layout']);
+    } finally {
+        if ($id > 0) {
+            db()->prepare("DELETE FROM content_translations WHERE content_id = :id")->execute(['id' => $id]);
+            db()->prepare("DELETE FROM content WHERE id = :id")->execute(['id' => $id]);
+        }
+
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        locale_set_current($oldLocale);
+    }
+});
+
+t('translation slugs must be unique within the locale', function () {
+    $oldLocales = get_setting('locales');
+    $oldLocale  = current_locale();
+    $firstId = 0;
+    $secondId = 0;
+    $thirdId = 0;
+    $translationId = 0;
+
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+    locale_set_current('en');
+
+    try {
+        $firstId = seed_content([
+            'slug'         => 'locale-slug-a',
+            'title'        => 'Locale slug A',
+            'status'       => 'published',
+            'published_at' => time() - 10,
+        ]);
+        $secondId = seed_content([
+            'slug'         => 'locale-slug-b',
+            'title'        => 'Locale slug B',
+            'status'       => 'published',
+            'published_at' => time() - 10,
+        ]);
+        $thirdId = seed_content([
+            'slug'         => 'locale-slug-c',
+            'title'        => 'Locale slug C',
+            'status'       => 'published',
+            'published_at' => time() - 10,
+        ]);
+        $translationId = seed_content_translation($firstId, 'sv', [
+            'title' => 'Locale slug A SV',
+            'slug'  => 'locale-slug-a-sv',
+        ]);
+
+        $first  = load_content_by_id_admin($firstId);
+        $second = load_content_by_id_admin($secondId);
+
+        // The third item's untranslated fallback slug is live in Swedish too.
+        $payload = content_editor_payload('page', [
+            'title'      => 'Locale slug B SV',
+            'slug'       => 'locale-slug-c',
+            'components' => [],
+        ], $second, $secondId, 'sv');
+        assert_true(isset($payload['errors']['slug']), 'a fallback base slug is reserved');
+
+        $payload = content_editor_payload('page', [
+            'title'      => 'Locale slug B SV',
+            'slug'       => 'locale-slug-a-sv',
+            'components' => [],
+        ], $second, $secondId, 'sv');
+        assert_true(isset($payload['errors']['slug']), 'another translation slug is reserved');
+
+        $own = content_editor_payload('page', [
+            'title'      => 'Locale slug A SV',
+            'slug'       => 'locale-slug-a-sv',
+            'components' => [],
+        ], $first, $firstId, 'sv');
+        assert_eq([], $own['errors'], 'an item can update its own translation');
+
+        $free = content_editor_payload('page', [
+            'title'      => 'Locale slug B SV',
+            'slug'       => 'locale-slug-b-sv',
+            'components' => [],
+        ], $second, $secondId, 'sv');
+        assert_eq([], $free['errors'], 'a free translated slug is accepted');
+    } finally {
+        if ($translationId > 0) {
+            db()->prepare("DELETE FROM content_translations WHERE id = :id")->execute(['id' => $translationId]);
+        }
+
+        foreach ([$thirdId, $secondId, $firstId] as $id) {
+            if ($id > 0) {
+                db()->prepare("DELETE FROM content WHERE id = :id")->execute(['id' => $id]);
+            }
+        }
+
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        locale_set_current($oldLocale);
+    }
+});
+
+t('a translation keeps the shared taxonomy terms', function () {
+    $oldLocales = get_setting('locales');
+    $oldLocale  = current_locale();
+
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+    locale_set_current('en');
+
+    try {
+        $post     = load_content_by_slug('blog/welcome-to-our-blog');
+        assert_true(is_array($post), 'the demo blog post exists');
+
+        $existing = load_content_by_id_admin((int) $post['id']);
+        $expected = [];
+
+        foreach (content_type_taxonomies('blog_post') as $taxonomyName) {
+            $expected[$taxonomyName] = array_map(
+                'intval',
+                array_column($existing['taxonomies'][$taxonomyName] ?? [], 'id')
+            );
+        }
+
+        $payload = content_editor_payload('blog_post', [
+            'title'      => 'Translated post',
+            'slug'       => 'translated-post-sv',
+            'taxonomies' => ['category' => ['999999'], 'tag' => []],
+            'components' => [[
+                'type'     => 'quill-editor',
+                'props'    => ['content' => '<p>Translated body</p>'],
+                'children' => [],
+            ]],
+        ], $existing, (int) $post['id'], 'sv');
+
+        assert_eq([], $payload['errors'], 'the translated post validates');
+        assert_eq($expected, $payload['taxonomies'], 'crafted taxonomies are ignored and the base terms stay');
+
+        $preview = content_editor_preview_page('blog_post', $payload, $existing, 'sv');
+
+        foreach ($expected as $taxonomyName => $termIds) {
+            assert_eq(
+                $termIds,
+                array_map('intval', array_column($preview['taxonomies'][$taxonomyName] ?? [], 'id')),
+                "the preview keeps the shared {$taxonomyName} terms"
+            );
+        }
+    } finally {
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        locale_set_current($oldLocale);
+    }
+});
+
 exit(test_summary());

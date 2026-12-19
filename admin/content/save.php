@@ -32,8 +32,30 @@ if ($id === null) {
     }
 }
 
+// ----------------------------
+// Locale
+// ----------------------------
+$locale = content_editor_requested_locale(isset($_POST['locale']) && is_string($_POST['locale']) ? $_POST['locale'] : null);
+
+if ($locale === null) {
+    $query = ['type' => $contentType];
+    if ($id !== null) {
+        $query['id'] = $id;
+    }
+
+    redirect_with_toast('content/edit', 'error', admin_trans('content_error_locale'), $query);
+}
+
+$isTranslation = $locale !== default_locale();
+
+if ($isTranslation && $id === null) {
+    // New content is created in the default locale; the switcher appears once
+    // the item has an id.
+    redirect_with_toast('content/edit', 'error', admin_trans('content_error_locale_new'), ['type' => $contentType]);
+}
+
 // Publishing is a separate capability from editing.
-if (($_POST['status'] ?? 'draft') === 'published' && !admin_can('content.publish')) {
+if ($locale === default_locale() && ($_POST['status'] ?? 'draft') === 'published' && !admin_can('content.publish')) {
     log_activity('security.forbidden', 'content', $id, 'content.publish', []);
     http_response_code(403);
     render_admin_forbidden('content.publish');
@@ -50,13 +72,23 @@ if (!isset($contentTypes[$contentType])) {
     redirect_with_toast('content', 'error', admin_trans('content_error_type'));
 }
 
+if ($isTranslation && $existing && (string) ($existing['type'] ?? '') !== $contentType) {
+    redirect_with_toast('content/edit', 'error', admin_trans('content_error_type'), [
+        'id'   => $id,
+        'type' => $contentType,
+    ]);
+}
+
 // ----------------------------
 // Build the request into a content row; nothing is written yet
 // ----------------------------
-$payload = content_editor_payload($contentType, $_POST, $existing, $id);
+$payload = content_editor_payload($contentType, $_POST, $existing, $id, $locale);
 
 if ($payload['errors']) {
-    validate_throw($payload['errors'], 'content/edit?id=' . (int) $id . '&type=' . urlencode($contentType));
+    $redirect = 'content/edit?id=' . (int) $id . '&type=' . urlencode($contentType)
+        . ($isTranslation ? '&locale=' . urlencode($locale) : '');
+
+    validate_throw($payload['errors'], $redirect);
 }
 
 $contentData        = $payload['content'];
@@ -65,6 +97,57 @@ $title              = $payload['title'];
 $status             = $payload['status'];
 $selectedTaxonomies = $payload['taxonomies'];
 $ctConfig           = $payload['config'];
+
+// ----------------------------
+// Translation save
+// ----------------------------
+// Only the translation row changes; the shared base row and its taxonomies
+// stay exactly as they were. Autosave and Versions are default-language work.
+if ($isTranslation) {
+    if (!empty($_POST['autosave'])) {
+        header('Content-Type: application/json; charset=utf-8');
+        http_response_code(400);
+        echo json_encode(['ok' => false, 'error' => admin_trans('editor_error_translation_autosave')]);
+        exit;
+    }
+
+    try {
+        $translationId = save_content_translation((int) $id, $locale, [
+            'title' => $title,
+            'slug'  => $slug,
+            'meta'  => $contentData['meta'],
+            'body'  => $contentData['body'],
+        ]);
+    } catch (RuntimeException $exception) {
+        redirect_with_toast('content/edit', 'error', $exception->getMessage(), [
+            'id'     => (int) $id,
+            'type'   => $contentType,
+            'locale' => $locale,
+        ]);
+    }
+
+    if (!$translationId) {
+        redirect_with_toast('content/edit', 'error', admin_trans('content_error_save', ['type' => $contentType]), [
+            'id'     => (int) $id,
+            'type'   => $contentType,
+            'locale' => $locale,
+        ]);
+    }
+
+    log_activity('content.translated', 'content', (int) $id, $title, [
+        'type'           => $contentType,
+        'status'         => $status,
+        'locale'         => $locale,
+        'translation_id' => (int) $translationId,
+    ]);
+
+    redirect_with_toast('content/edit', 'success', admin_trans('content_translation_saved'), [
+        'id'     => (int) $id,
+        'type'   => $contentType,
+        'saved'  => 1,
+        'locale' => $locale,
+    ]);
+}
 
 // ----------------------------
 // Autosave

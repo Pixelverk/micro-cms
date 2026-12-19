@@ -1090,11 +1090,12 @@ function content_broken_links(): array
 
     $note = static function (array $row, string $field, string $href) use (&$findings): void {
         $findings[] = [
-            'id'    => (int) $row['id'],
-            'type'  => (string) $row['type'],
-            'title' => (string) $row['title'],
-            'field' => $field,
-            'href'  => $href,
+            'id'     => (int) $row['id'],
+            'type'   => (string) $row['type'],
+            'title'  => (string) $row['title'],
+            'field'  => $field,
+            'href'   => $href,
+            'locale' => isset($row['locale']) ? (string) $row['locale'] : null,
         ];
     };
 
@@ -1104,7 +1105,7 @@ function content_broken_links(): array
         }
     };
 
-    foreach ($rows as $row) {
+    $scan = static function (array $row) use ($check): void {
         $meta = json_decode((string) $row['meta'], true);
 
         if (is_array($meta)) {
@@ -1124,7 +1125,7 @@ function content_broken_links(): array
         $body = json_decode((string) $row['body'], true);
 
         if (!is_array($body)) {
-            continue;
+            return;
         }
 
         $walk = static function (array $components) use (&$walk, $check, $row): void {
@@ -1173,6 +1174,24 @@ function content_broken_links(): array
         };
 
         $walk($body);
+    };
+
+    foreach ($rows as $row) {
+        $scan($row);
+    }
+
+    // Translations are checked too, with the locale recorded on each finding.
+    $translationStmt = db()->prepare("
+        SELECT c.id, c.type, c.title, t.locale, t.meta, t.body
+        FROM content_translations t
+        INNER JOIN content c ON c.id = t.content_id
+        WHERE 1 = 1 " . $visible['sql'] . "
+        ORDER BY c.type, c.title, t.locale
+    ");
+    $translationStmt->execute($visible['params']);
+
+    foreach ($translationStmt->fetchAll(PDO::FETCH_ASSOC) ?: [] as $row) {
+        $scan($row);
     }
 
     return $findings;

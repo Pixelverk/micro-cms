@@ -1624,6 +1624,35 @@ html.dark .menu-item .remove {
     color: var(--info);
 }
 
+.language-list {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem;
+}
+
+.language-list .badge {
+    margin-left: 0;
+    text-decoration: none;
+}
+
+.badge-locale:hover {
+    background: var(--primary-soft);
+    color: var(--primary);
+}
+
+.badge-locale-missing {
+    border: 1px dashed var(--border-strong);
+    background: transparent;
+    color: var(--text-muted);
+}
+
+.language-count {
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    white-space: nowrap;
+}
+
 .status-draft {
     background: var(--surface-sunken);
     color: var(--text-muted);
@@ -4055,6 +4084,67 @@ body.editor-shell .main-container {
     font-size: 0.78rem;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+.editor-locales {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    margin-bottom: 0.85rem;
+}
+
+.editor-locale {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    min-height: 2rem;
+    padding: 0.25rem 0.55rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    color: var(--text-muted);
+    font-size: 0.78rem;
+    text-decoration: none;
+}
+
+.editor-locale:hover {
+    background: var(--surface-muted);
+    color: var(--text);
+}
+
+.editor-locale.is-active {
+    border-color: var(--info);
+    background: var(--info-soft);
+    color: var(--info);
+}
+
+.editor-locale.is-missing {
+    border-style: dashed;
+}
+
+.editor-locale-label {
+    font-weight: var(--font-weight-semibold);
+}
+
+.editor-locale-state {
+    color: var(--text-muted);
+    font-size: 0.65rem;
+    font-weight: var(--font-weight-semibold);
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+}
+
+.editor-locale.is-active .editor-locale-state {
+    color: inherit;
+}
+
+.editor-locale-note {
+    margin: 0 0 0.85rem;
+    padding: 0.55rem 0.7rem;
+    border-radius: var(--radius-sm);
+    background: var(--info-soft);
+    color: var(--info);
+    font-size: 0.78rem;
+    line-height: 1.45;
 }
 
 .editor-menu-list {

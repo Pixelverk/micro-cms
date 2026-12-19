@@ -140,9 +140,12 @@ function editor_http_login(string $base, string $username = 'admin', string $pas
     }
 }
 
-function editor_http_token(string $base, int $id, string $type): string
+function editor_http_token(string $base, int $id, string $type, string $locale = ''): string
 {
-    [, $editor] = editor_http('GET', $base . '/admin/content/edit?id=' . $id . '&type=' . $type);
+    $path = '/admin/content/edit?id=' . $id . '&type=' . $type
+        . ($locale !== '' ? '&locale=' . urlencode($locale) : '');
+
+    [, $editor] = editor_http('GET', $base . $path);
 
     if (!preg_match('/name="_token" value="([^"]+)"/', $editor, $matches)) {
         throw new RuntimeException('editor page did not contain a CSRF token');
@@ -333,6 +336,104 @@ t('a blog post previews its rich-text body and taxonomy badges', function () use
     assert_contains((string) $category['name'], $body);
     assert_contains((string) $tag['name'], $body);
     assert_eq($before, content_row_state((int) $post['id']), 'the blog row is unchanged');
+});
+
+t('a translation preview renders its draft in the selected locale without writing', function () use ($base) {
+    $oldLocales = get_setting('locales');
+    $oldLocale  = current_locale();
+    $id         = 0;
+
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+    locale_set_current('en');
+
+    try {
+        $id = seed_content([
+            'slug'         => 'preview-translation-base',
+            'title'        => 'Preview translation base',
+            'status'       => 'published',
+            'published_at' => time() - 10,
+            'body'         => [],
+        ]);
+
+        editor_http_login($base);
+        $token = editor_http_token($base, $id, 'page', 'sv');
+
+        $beforeRow        = content_row_state($id);
+        $beforeTranslations = (int) db()->query("SELECT COUNT(*) FROM content_translations WHERE content_id = {$id}")->fetchColumn();
+        $beforeActivity   = (int) db()->query('SELECT COUNT(*) FROM activity_log')->fetchColumn();
+        $beforeCache      = count(test_cache_files());
+
+        [$status, $body, $headers] = editor_http('POST', $base . '/admin/content/preview', true, [
+            '_token'           => $token,
+            'id'               => (string) $id,
+            'type'             => 'page',
+            'locale'           => 'sv',
+            'title'            => 'Preview translation SV',
+            'slug'             => 'preview-translation-sv',
+            'status'           => 'draft',
+            'layout'           => 'landing',
+            'parent_id'        => '1',
+            'meta_description' => 'Preview translated description',
+            'components'       => [[
+                'type'     => 'hero-section',
+                'props'    => ['title' => 'Preview translation SV', 'subtitle' => 'Draft preview'],
+                'children' => [],
+            ]],
+        ], ['X-Requested-With: XMLHttpRequest']);
+
+        assert_eq(200, $status, 'the translation preview renders');
+        assert_contains("<html lang='sv'>", $body);
+        assert_contains('Preview translation SV', $body);
+        assert_contains("rel='canonical' href='" . $base . "/sv/preview-translation-sv'", $body);
+        assert_contains("name='robots' content='index, follow'", $body, 'the shared published status is used');
+        assert_contains('"inLanguage":"sv"', $body);
+        assert_contains('no-store', $headers);
+        assert_contains('noindex', $headers);
+
+        assert_eq($beforeRow, content_row_state($id), 'preview does not change the base row');
+        assert_eq(
+            $beforeTranslations,
+            (int) db()->query("SELECT COUNT(*) FROM content_translations WHERE content_id = {$id}")->fetchColumn(),
+            'preview creates no translation row'
+        );
+        assert_eq($beforeActivity, (int) db()->query('SELECT COUNT(*) FROM activity_log')->fetchColumn(), 'preview logs nothing');
+        assert_eq($beforeCache, count(test_cache_files()), 'preview writes no cache');
+
+        [$invalidLocale] = editor_http('POST', $base . '/admin/content/preview', true, [
+            '_token' => $token,
+            'id'     => (string) $id,
+            'type'   => 'page',
+            'locale' => 'zz',
+            'title'  => 'Unknown locale',
+            'slug'   => 'unknown-locale',
+        ], ['X-Requested-With: XMLHttpRequest']);
+        assert_eq(400, $invalidLocale, 'an unknown locale is refused');
+
+        [$newTranslation] = editor_http('POST', $base . '/admin/content/preview', true, [
+            '_token' => $token,
+            'type'   => 'page',
+            'locale' => 'sv',
+            'title'  => 'Unsaved translation',
+            'slug'   => 'unsaved-translation',
+        ], ['X-Requested-With: XMLHttpRequest']);
+        assert_eq(400, $newTranslation, 'new content cannot be translated before it exists');
+    } finally {
+        if ($id > 0) {
+            db()->prepare("DELETE FROM content_translations WHERE content_id = :id")->execute(['id' => $id]);
+            db()->prepare("DELETE FROM content WHERE id = :id")->execute(['id' => $id]);
+        }
+
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        locale_set_current($oldLocale);
+    }
 });
 
 /**

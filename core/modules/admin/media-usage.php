@@ -16,8 +16,9 @@ declare(strict_types=1);
 /**
  * Where every media file is referenced, keyed by media id.
  *
- * One pass over content, settings and menus, so a page can show what a delete
- * would break without a query per file. A reference is found in two ways:
+ * One pass over content and its translations, settings and menus, so a page
+ * can show what a delete would break without a query per file. A reference is
+ * found in two ways:
  *
  *  - **by id**, but only where an id is what gets stored: image-typed component
  *    props and the image settings. Matching any number anywhere would collide
@@ -93,17 +94,7 @@ function media_usage_map(): array
     // Content: image props by id, anything at all by path.
     $contentTypes = theme_config()['content_types'] ?? [];
 
-    $rows = db()->query("SELECT type, title, meta, body FROM content WHERE deleted_at IS NULL")->fetchAll();
-
-    foreach ($rows as $row) {
-        $type  = (string) $row['type'];
-        $label = ($contentTypes[$type]['label'] ?? ucfirst($type)) . ' “' . (string) $row['title'] . '”';
-
-        $meta = json_decode((string) $row['meta'], true);
-        $meta = is_array($meta) ? $meta : [];
-        $body = json_decode((string) $row['body'], true);
-        $body = is_array($body) ? $body : [];
-
+    $scanContent = static function (string $type, string $label, array $meta, array $body) use ($contentTypes, $noteId, $notePaths): void {
         // The meta keys a content type stores an image in: the images it
         // declares for the editor, the media fields among its other meta
         // fields, plus the older keys a layout reads directly.
@@ -150,6 +141,42 @@ function media_usage_map(): array
         };
 
         $walk($body);
+    };
+
+    $rows = db()->query("SELECT type, title, meta, body FROM content WHERE deleted_at IS NULL")->fetchAll();
+
+    foreach ($rows as $row) {
+        $type  = (string) $row['type'];
+        $label = ($contentTypes[$type]['label'] ?? ucfirst($type)) . ' “' . (string) $row['title'] . '”';
+
+        $meta = json_decode((string) $row['meta'], true);
+        $meta = is_array($meta) ? $meta : [];
+        $body = json_decode((string) $row['body'], true);
+        $body = is_array($body) ? $body : [];
+
+        $scanContent($type, $label, $meta, $body);
+    }
+
+    // A media reference used only in a translation still keeps the file in use.
+    $translationRows = db()->query("
+        SELECT c.type, c.title, t.locale, t.meta, t.body
+        FROM content_translations t
+        INNER JOIN content c ON c.id = t.content_id
+        WHERE c.deleted_at IS NULL
+    ")->fetchAll();
+
+    foreach ($translationRows as $row) {
+        $type  = (string) $row['type'];
+        $label = ($contentTypes[$type]['label'] ?? ucfirst($type))
+            . ' “' . (string) $row['title'] . '”'
+            . ' (' . locale_label((string) $row['locale']) . ')';
+
+        $meta = json_decode((string) $row['meta'], true);
+        $meta = is_array($meta) ? $meta : [];
+        $body = json_decode((string) $row['body'], true);
+        $body = is_array($body) ? $body : [];
+
+        $scanContent($type, $label, $meta, $body);
     }
 
     // Settings: only the fields that hold an image can hold a media id.
@@ -207,6 +234,16 @@ function media_referenced_paths(): array
     foreach (db()->query("SELECT meta, body FROM content WHERE deleted_at IS NULL") as $row) {
         // Decode first: JSON escapes the slashes in a URL, so a path regex run
         // over the raw column would never match.
+        $walk(json_decode((string) $row['meta'], true));
+        $walk(json_decode((string) $row['body'], true));
+    }
+
+    foreach (db()->query("
+        SELECT t.meta, t.body
+        FROM content_translations t
+        INNER JOIN content c ON c.id = t.content_id
+        WHERE c.deleted_at IS NULL
+    ") as $row) {
         $walk(json_decode((string) $row['meta'], true));
         $walk(json_decode((string) $row['body'], true));
     }

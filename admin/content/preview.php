@@ -68,8 +68,24 @@ if (!isset($contentTypes[$contentType])) {
     content_preview_fail(400, 'Unknown content type');
 }
 
-$payload = content_editor_payload($contentType, $_POST, $existing, $id);
-$page    = content_editor_preview_page($contentType, $payload, $existing);
+$locale = content_editor_requested_locale(isset($_POST['locale']) && is_string($_POST['locale']) ? $_POST['locale'] : null);
+
+if ($locale === null) {
+    content_preview_fail(400, 'Unknown locale');
+}
+
+if ($locale !== default_locale() && $id === null) {
+    content_preview_fail(400, 'Save the default language version first');
+}
+
+if ($locale !== default_locale() && $existing && (string) ($existing['type'] ?? '') !== $contentType) {
+    content_preview_fail(400, 'Unknown content type');
+}
+
+locale_set_current($locale);
+
+$payload = content_editor_payload($contentType, $_POST, $existing, $id, $locale);
+$page    = content_editor_preview_page($contentType, $payload, $existing, $locale);
 
 $page['editor']     = true;
 $page['editor_css'] = admin_asset('admin/assets/editor-canvas.css');

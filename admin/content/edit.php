@@ -13,7 +13,7 @@ $slug = $_GET['slug'] ?? '';
 // ----------------------------
 $theme    = theme_config();
 $settings = load_settings();
-$homepageSlug = content_homepage_slug();
+$homepageId = (int) ($settings['homepage_id'] ?? 0);
 
 $contentTypes = $theme['content_types'] ?? [];
 $ctConfig     = $contentTypes[$type] ?? [];
@@ -47,11 +47,42 @@ if ($id) {
 $isEdit = !empty($contentData);
 
 // ----------------------------
+// Locale
+// ----------------------------
+$siteLocales    = site_locales();
+$defaultLocale  = default_locale();
+$requestedLocale = content_editor_requested_locale(
+    isset($_GET['locale']) && is_string($_GET['locale']) ? $_GET['locale'] : null
+);
+$editorLocale   = $requestedLocale ?? $defaultLocale;
+$isTranslationEditor = $isEdit && $editorLocale !== $defaultLocale;
+$showSharedFields    = !$isTranslationEditor;
+$savedTranslationLocales = [];
+
+if ($isEdit) {
+    $savedTranslationLocales = content_translation_locales([(int) $contentData['id']])[(int) $contentData['id']] ?? [];
+}
+
+if ($isTranslationEditor) {
+    $currentTranslation = content_translation((int) $contentData['id'], $editorLocale);
+
+    if ($currentTranslation !== null) {
+        $contentData['title']      = $currentTranslation['title'];
+        $contentData['slug']       = $currentTranslation['slug'];
+        $contentData['meta']       = $currentTranslation['meta'];
+        $contentData['body']       = $currentTranslation['body'];
+        $contentData['components'] = $currentTranslation['body'];
+    }
+
+    $slug = (string) $contentData['slug'];
+}
+
+// ----------------------------
 // Discard a pending autosave
 // ----------------------------
 // The notice's Dismiss button discards the draft rather than only hiding the
 // notice, so a draft the editor does not want cannot linger forever.
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'discard_autosave') {
+if (!$isTranslationEditor && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'discard_autosave') {
     if (!$isEdit || !can_edit_content($contentData)) {
         log_activity('security.forbidden', 'content', $id !== null ? (int) $id : null, 'content.edit.own', []);
         http_response_code(403);
@@ -79,7 +110,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'disca
 // away. It is reviewed and restored through the normal version history.
 $pendingAutosave = null;
 
-if ($isEdit) {
+if ($isEdit && !$isTranslationEditor) {
     $pendingAutosave = latest_content_autosave((int) $contentData['id']);
 
     if ($pendingAutosave && (int) $pendingAutosave['created_at'] <= (int) ($contentData['updated_at'] ?? 0)) {
@@ -114,7 +145,7 @@ if ($pendingAutosave && (int) ($_GET['restore_version'] ?? 0) === (int) $pending
 
 // Pre-publish checklist for whatever the editor is currently showing, so a
 // loaded draft is checked as well as the saved row.
-$publishChecklist = $isEdit ? content_publish_checklist($contentData) : [];
+$publishChecklist = $isEdit && !$isTranslationEditor ? content_publish_checklist($contentData) : [];
 
 // ----------------------------
 // Content values
@@ -145,8 +176,14 @@ if (!empty($contentData['scheduled_at'])) {
 $allItems = list_content_admin($type);
 
 if ($isEdit) {
-    $fullSlug = build_full_slug($contentData, $allItems);
-    $url = '/' . ($prefix ? $prefix . '/' : '') . $fullSlug;
+    $pathRows = content_path_rows($type, $editorLocale);
+    $fullSlug = build_full_slug([
+        'id'        => (int) $contentData['id'],
+        'slug'      => (string) $contentData['slug'],
+        'parent_id' => $contentData['parent_id'] ?? null,
+    ], $pathRows);
+    $localePrefix = $editorLocale === $defaultLocale ? '' : $editorLocale . '/';
+    $url = '/' . $localePrefix . ($prefix ? $prefix . '/' : '') . $fullSlug;
 }
 
 // Parent options
@@ -386,9 +423,30 @@ if ($needsQuill) {
 $editorShell = true;
 $editorMode  = $richTextEditor === null ? 'components' : 'rich-text';
 
-$editorVisitUrl   = $isEdit ? url($slug === $homepageSlug ? '' : $url) : '';
+$isHomepage     = $isEdit && $homepageId > 0 && (int) $contentData['id'] === $homepageId;
+$editorVisitUrl = $isEdit ? ($isHomepage ? locale_home_url($editorLocale) : url($url)) : '';
 $editorPreviewUrl = $isEdit ? preview_url($editorVisitUrl) : '';
 $historyCount     = $isEdit ? count_content_versions((int) $contentData['id']) : 0;
+
+$localeTabs = [];
+
+if ($isEdit && count($siteLocales) > 1) {
+    foreach ($siteLocales as $code => $label) {
+        $query = ['type' => $type, 'id' => (int) $contentData['id']];
+
+        if ($code !== $defaultLocale) {
+            $query['locale'] = $code;
+        }
+
+        $localeTabs[] = [
+            'code'       => $code,
+            'label'      => $label,
+            'url'        => url('admin/content/edit') . '?' . http_build_query($query),
+            'translated' => $code === $defaultLocale || in_array($code, $savedTranslationLocales, true),
+            'current'    => $code === $editorLocale,
+        ];
+    }
+}
 
 ob_start();
 ?>
@@ -455,6 +513,7 @@ $previewPage = [
     'status'       => (string) ($contentData['status'] ?? 'draft'),
     'path'         => trim((string) ($url ?? ''), '/'),
     'meta'         => $meta,
+    'locale'       => $editorLocale,
     'published_at' => $contentData['published_at'] ?? null,
     'updated_at'   => $contentData['updated_at'] ?? null,
 ];
@@ -483,15 +542,36 @@ $seoPreviewAttrs = 'data-seo-preview'
     . ' data-canonical="' . e((string) ($meta['canonical'] ?? '')) . '"';
 ?>
 
-<form class="flex flex-row content-editor-form gap-lg" id="save" method="post" action="<?= url('admin/content/save') ?>">
+<form class="flex flex-row content-editor-form gap-lg" id="save" method="post"
+      action="<?= url('admin/content/save') ?>"
+      data-autosave="<?= $isTranslationEditor ? 'off' : 'on' ?>">
     <?= csrf_field() ?>
     <?php /* The canvas preview is inserted with srcdoc, so it inherits this
              page's CSP; the preview endpoint stamps its inline scripts with this
              same nonce. */ ?>
     <input type="hidden" name="csp_nonce" value="<?= e(csp_nonce()) ?>">
     <input type="hidden" name="type" value="<?= e($type) ?>">
+    <input type="hidden" name="locale" value="<?= e($editorLocale) ?>">
     <?php if ($isEdit): ?>
         <input type="hidden" name="id" value="<?= (int)$contentData['id'] ?>">
+    <?php endif; ?>
+
+    <?php if ($localeTabs): ?>
+        <nav class="editor-locales" aria-label="<?= e(admin_trans('editor_locale_switcher')) ?>">
+            <?php foreach ($localeTabs as $tab): ?>
+                <a class="editor-locale<?= $tab['current'] ? ' is-active' : '' ?><?= $tab['translated'] ? '' : ' is-missing' ?>"
+                   href="<?= e($tab['url']) ?>"<?= $tab['current'] ? ' aria-current="page"' : '' ?>>
+                    <span class="editor-locale-label" lang="<?= e($tab['code']) ?>"><?= e($tab['label']) ?></span>
+                    <?php if (!$tab['translated']): ?>
+                        <span class="editor-locale-state"><?= e(admin_trans('editor_locale_not_translated')) ?></span>
+                    <?php endif; ?>
+                </a>
+            <?php endforeach; ?>
+        </nav>
+    <?php endif; ?>
+
+    <?php if ($isTranslationEditor): ?>
+        <p class="editor-locale-note"><?= e(admin_trans('editor_locale_shared_note')) ?></p>
     <?php endif; ?>
 
     <!-- The editor's own navigation. Fields stay inside this one form; the
@@ -523,7 +603,7 @@ $seoPreviewAttrs = 'data-seo-preview'
                     <span><?= e(admin_trans('editor_panel_seo')) ?></span>
                     <span class="editor-menu-chevron" aria-hidden="true">&rsaquo;</span>
                 </button>
-                <?php if ($isEdit): ?>
+                <?php if ($isEdit && !$isTranslationEditor): ?>
                     <a class="editor-menu-row" href="<?= e(url('admin/content/versions') . '?type=' . urlencode($type) . '&id=' . (int) $contentData['id']) ?>">
                         <?= icon('clock', 16) ?>
                         <span><?= e(admin_trans('editor_panel_versions')) ?></span>
@@ -785,6 +865,7 @@ $seoPreviewAttrs = 'data-seo-preview'
                 <input type="text" id="slug" name="slug" value="<?= e($slug) ?>">
             </label>
 
+            <?php if ($showSharedFields): ?>
             <?php foreach ($editorTaxonomies as $taxonomy): ?>
             <label>
                 <?= e($taxonomy['label']) ?>
@@ -861,10 +942,12 @@ $seoPreviewAttrs = 'data-seo-preview'
                 >
                 <small><?= e(admin_trans('editor_schedule_help')) ?></small>
             </label>
+            <?php endif; ?>
 
         </fieldset>
 
         <!-- Layout -->
+        <?php if ($showSharedFields): ?>
         <fieldset class="card" data-editor-group="page" data-editor-order="20">
             <legend><?= e(admin_trans('editor_layout_theme')) ?></legend>
 
@@ -901,6 +984,7 @@ $seoPreviewAttrs = 'data-seo-preview'
                 </select>
             </label>
         </fieldset>
+        <?php endif; ?>
 
         <?php if ($publishChecklist): ?>
             <!-- Pre-publish checklist -->

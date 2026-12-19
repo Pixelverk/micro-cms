@@ -2429,6 +2429,169 @@ t('taxonomy terms are shared across the content types that offer them', function
     $pdo->prepare("DELETE FROM taxonomy WHERE slug = 'shared-marker'")->execute();
 });
 
+t('an editor saves a translation without changing the shared content', function () use ($base) {
+    $oldLocales = get_setting('locales');
+    $oldLocale  = current_locale();
+    $id         = 0;
+
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+    locale_set_current('en');
+    test_clear_cache_files();
+
+    try {
+        $id = seed_content([
+            'slug'         => 'http-translation-base',
+            'title'        => 'HTTP translation base',
+            'status'       => 'published',
+            'published_at' => time() - 20,
+            'layout'       => 'blog',
+            'meta'         => ['description' => 'Base description'],
+            'body'         => [],
+        ]);
+
+        $before = load_content_by_id_admin($id);
+        http_login($base);
+
+        $editorPath = '/admin/content/edit?id=' . $id . '&type=page&locale=sv';
+        $token      = http_csrf_token($base, $editorPath);
+
+        [$status, $editor] = http('GET', $base . $editorPath, true);
+        assert_eq(200, $status, 'the missing translation opens in the editor');
+        assert_contains('name="locale" value="sv"', $editor);
+        assert_contains('data-autosave="off"', $editor);
+        assert_contains('value="HTTP translation base"', $editor, 'the default title is prefilled');
+        assert_contains('value="http-translation-base"', $editor, 'and the default slug is prefilled');
+        assert_contains('editor-locale-state', $editor, 'the missing tab is marked');
+        assert_not_contains('admin/content/versions', $editor, 'Versions is hidden for a translation');
+        assert_not_contains('<select name="status">', $editor, 'the shared status field is hidden');
+        assert_not_contains('<select name="layout">', $editor, 'the shared layout field is hidden');
+        assert_not_contains('<select name="parent_id">', $editor, 'the shared parent field is hidden');
+        assert_not_contains('name="taxonomies[', $editor, 'shared taxonomies are hidden');
+
+        $rowHtml = static function (string $html, int $contentId): string {
+            $start = strpos($html, '<tr data-content-id="' . $contentId . '">');
+
+            if ($start === false) {
+                return '';
+            }
+
+            $end = strpos($html, '</tr>', $start);
+
+            return $end === false ? '' : substr($html, $start, $end - $start);
+        };
+
+        $localeLink = url('admin/content/edit') . '?type=page&id=' . $id . '&locale=sv';
+
+        [, $listBefore] = http('GET', $base . '/admin/content?type=page', true);
+        $beforeRow = $rowHtml($listBefore, $id);
+
+        assert_contains('badge-locale-missing', $beforeRow, 'the missing locale is marked in the list');
+        assert_contains('1/2', $beforeRow, 'the list shows one of two languages complete');
+        assert_contains('href="' . e($localeLink) . '"', $beforeRow, 'the missing locale links to its editor');
+
+        [$status, $saveBody, $headers] = http('POST', $base . '/admin/content/save', true, [
+            '_token'           => $token,
+            'id'               => $id,
+            'type'             => 'page',
+            'locale'           => 'sv',
+            'title'            => 'HTTP translation SV',
+            'slug'             => 'http-translation-sv',
+            'status'           => 'draft',
+            'layout'           => 'landing',
+            'parent_id'        => '1',
+            'meta_description' => 'Translated description',
+            'taxonomies'       => ['category' => ['999999']],
+            'components'       => [[
+                'type'     => 'hero-section',
+                'props'    => ['title' => 'Translated hero', 'subtitle' => 'Translated subtitle'],
+                'children' => [],
+            ]],
+        ]);
+
+        assert_eq(302, $status, 'a translation save redirects');
+        assert_contains('locale=sv', $headers, 'and returns to the same language');
+
+        $translation = content_translation($id, 'sv');
+        assert_true($translation !== null, 'the translation row is created');
+        assert_eq('HTTP translation SV', $translation['title']);
+        assert_eq('http-translation-sv', $translation['slug']);
+        assert_eq('Translated description', $translation['meta']['description'] ?? null);
+
+        $after = load_content_by_id_admin($id);
+
+        foreach (['title', 'slug', 'status', 'layout', 'meta', 'body', 'published_at', 'updated_at'] as $field) {
+            assert_eq($before[$field], $after[$field], "the shared {$field} is unchanged");
+        }
+
+        assert_eq(null, $after['parent_id'], 'the crafted parent did not change the shared parent');
+
+        [$status, $editorAfter] = http('GET', $base . $editorPath, true);
+        assert_eq(200, $status);
+        assert_contains('value="HTTP translation SV"', $editorAfter, 'the saved translation reloads');
+        assert_contains('value="http-translation-sv"', $editorAfter);
+        assert_not_contains('editor-locale-state', $editorAfter, 'the tab is no longer marked missing');
+
+        [$status, $page] = http('GET', $base . '/sv/http-translation-sv/', false);
+        assert_eq(200, $status, 'the translation renders on the front end');
+        assert_contains('HTTP translation SV', $page);
+        assert_contains('Translated hero', $page);
+
+        [$status, , $redirectHeaders] = http('GET', $base . '/sv/http-translation-base/', false);
+        assert_eq(301, $status, 'the old fallback locale URL redirects');
+        assert_contains('/sv/http-translation-sv/', $redirectHeaders);
+
+        $sitemap = (string) @file_get_contents(STORAGE_PATH . '/sitemap.xml');
+        assert_contains('sv/http-translation-sv', $sitemap, 'the translation save rebuilt the sitemap');
+
+        $activity = db()->prepare("SELECT action, meta FROM activity_log WHERE action = 'content.translated' AND object_id = :id ORDER BY id DESC LIMIT 1");
+        $activity->execute(['id' => $id]);
+        $activityRow = $activity->fetch(PDO::FETCH_ASSOC) ?: [];
+
+        assert_eq('content.translated', $activityRow['action'] ?? null);
+        assert_contains('"locale":"sv"', (string) ($activityRow['meta'] ?? ''));
+
+        [, $listAfter] = http('GET', $base . '/admin/content?type=page', true);
+        $afterRow = $rowHtml($listAfter, $id);
+
+        assert_contains('2/2', $afterRow, 'the list shows both languages complete');
+        assert_not_contains('badge-locale-missing', $afterRow);
+        assert_contains('href="' . e($localeLink) . '"', $afterRow);
+
+        [$autosaveStatus, $autosaveBody] = http('POST', $base . '/admin/content/save', true, [
+            '_token'   => $token,
+            'autosave' => '1',
+            'id'       => $id,
+            'type'     => 'page',
+            'locale'   => 'sv',
+            'title'    => 'Should not autosave',
+            'slug'     => 'http-translation-sv',
+        ]);
+
+        assert_eq(400, $autosaveStatus, 'translation autosave is refused');
+        assert_not_contains('"ok":true', $autosaveBody);
+        assert_eq('HTTP translation SV', content_translation($id, 'sv')['title'] ?? null, 'and changes nothing');
+    } finally {
+        db()->prepare("DELETE FROM redirects WHERE from_path LIKE 'sv/http-translation-%'")->execute();
+
+        if ($id > 0) {
+            db()->prepare("DELETE FROM content_translations WHERE content_id = :id")->execute(['id' => $id]);
+            db()->prepare("DELETE FROM content WHERE id = :id")->execute(['id' => $id]);
+        }
+
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        locale_set_current($oldLocale);
+        test_clear_cache_files();
+    }
+});
+
 t('a locale URL renders its translation, falls back with noindex and leaves the default site alone', function () use ($base) {
     $oldLocales = get_setting('locales');
     $oldLocale  = current_locale();

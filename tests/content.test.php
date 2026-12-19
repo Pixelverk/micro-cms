@@ -966,4 +966,205 @@ t('front listing helpers and theme links follow the current locale', function ()
     }
 });
 
+t('saving a translation writes only its row and refreshes the public outputs', function () {
+    $oldLocales = get_setting('locales');
+    $oldLocale  = current_locale();
+    $id         = 0;
+
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+    locale_set_current('en');
+
+    try {
+        $id = seed_content([
+            'slug'         => 'translation-base-row',
+            'title'        => 'Base row',
+            'status'       => 'published',
+            'published_at' => time() - 50,
+            'layout'       => 'blog',
+            'meta'         => ['description' => 'Base description'],
+            'body'         => [],
+        ]);
+
+        $before         = load_content_by_id_admin($id);
+        $beforeVersions = count_content_versions($id);
+
+        test_clear_cache_files();
+        cache_write('translation-base-row', '<html>default</html>');
+        cache_write('sv/translation-base-row', '<html>fallback</html>');
+
+        $translationId = save_content_translation($id, 'sv', [
+            'title' => 'Translated row',
+            'slug'  => 'translation-base-sv',
+            'meta'  => ['description' => 'Translated description'],
+            'body'  => [[
+                'type'     => 'hero-section',
+                'props'    => ['title' => 'Translated hero', 'subtitle' => 'Translated subtitle'],
+                'children' => [],
+            ]],
+        ]);
+
+        assert_true($translationId > 0, 'the translation row is created');
+
+        $translation = content_translation($id, 'sv');
+        assert_eq('Translated row', $translation['title'] ?? null);
+        assert_eq('translation-base-sv', $translation['slug'] ?? null);
+        assert_eq('Translated description', $translation['meta']['description'] ?? null);
+
+        $after = load_content_by_id_admin($id);
+
+        foreach (['title', 'slug', 'status', 'layout', 'meta', 'body', 'published_at', 'updated_at'] as $field) {
+            assert_eq($before[$field], $after[$field], "the base {$field} is shared and unchanged");
+        }
+
+        assert_eq($beforeVersions, count_content_versions($id), 'a translation save writes no base version');
+        assert_count(0, test_cache_files(), 'a translation save clears the page cache');
+
+        $sitemap = (string) @file_get_contents(STORAGE_PATH . '/sitemap.xml');
+        assert_contains('sv/translation-base-sv/', $sitemap, 'the sitemap lists the translation');
+
+        db()->prepare("DELETE FROM content_translations WHERE content_id = :id")->execute(['id' => $id]);
+    } finally {
+        if ($id > 0) {
+            db()->prepare("DELETE FROM redirects WHERE from_path LIKE 'sv/translation-base-%'")->execute();
+            db()->prepare("DELETE FROM content_translations WHERE content_id = :id")->execute(['id' => $id]);
+            db()->prepare("DELETE FROM content WHERE id = :id")->execute(['id' => $id]);
+        }
+
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        locale_set_current($oldLocale);
+        invalidate_cache();
+    }
+});
+
+t('a translation save keeps old locale URLs alive', function () {
+    $oldLocales = get_setting('locales');
+    $oldLocale  = current_locale();
+    $id         = 0;
+
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+    locale_set_current('en');
+
+    try {
+        $id = seed_content([
+            'slug'         => 'translation-redirect-base',
+            'title'        => 'Translation redirect base',
+            'status'       => 'published',
+            'published_at' => time() - 50,
+        ]);
+
+        save_content_translation($id, 'sv', [
+            'title' => 'Translation redirect SV',
+            'slug'  => 'translation-redirect-sv',
+            'meta'  => [],
+            'body'  => [],
+        ]);
+
+        assert_eq(
+            'sv/translation-redirect-sv',
+            redirect_find('sv/translation-redirect-base')['to_path'] ?? null,
+            'the first save redirects the fallback locale URL'
+        );
+
+        save_content_translation($id, 'sv', [
+            'title' => 'Translation redirect SV 2',
+            'slug'  => 'translation-redirect-sv2',
+            'meta'  => [],
+            'body'  => [],
+        ]);
+
+        assert_eq(
+            'sv/translation-redirect-sv2',
+            redirect_find('sv/translation-redirect-sv')['to_path'] ?? null,
+            'a later slug change redirects the old translated URL'
+        );
+    } finally {
+        db()->prepare("DELETE FROM redirects WHERE from_path LIKE 'sv/translation-redirect-%'")->execute();
+
+        if ($id > 0) {
+            db()->prepare("DELETE FROM content_translations WHERE content_id = :id")->execute(['id' => $id]);
+            db()->prepare("DELETE FROM content WHERE id = :id")->execute(['id' => $id]);
+        }
+
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        locale_set_current($oldLocale);
+    }
+});
+
+t('content_broken_links() scans translations with their locale', function () {
+    $oldLocales = get_setting('locales');
+    $oldLocale  = current_locale();
+    $id         = 0;
+    $translationId = 0;
+
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+    locale_set_current('en');
+
+    try {
+        $id = seed_content([
+            'slug'         => 'translated-broken-links',
+            'title'        => 'Translated broken links',
+            'status'       => 'published',
+            'published_at' => time(),
+            'meta'         => [],
+            'body'         => [],
+        ]);
+
+        $translationId = seed_content_translation($id, 'sv', [
+            'title' => 'Översatt sida',
+            'slug'  => 'translated-broken-links-sv',
+            'meta'  => ['project_url' => '/sv/broken-meta-target/'],
+            'body'  => [[
+                'type'     => 'cta-section',
+                'props'    => ['title' => 'Go', 'text' => 't', 'url' => '/sv/broken-body-target/', 'linktext' => 'Go'],
+                'children' => [],
+            ]],
+        ]);
+
+        $findings = array_values(array_filter(
+            content_broken_links(),
+            static fn(array $finding): bool => $finding['id'] === $id
+        ));
+
+        assert_count(2, $findings, 'only the translated links are broken');
+        assert_eq(['sv', 'sv'], array_column($findings, 'locale'), 'the finding names the locale');
+        assert_eq(['meta.project_url', 'url'], array_column($findings, 'field'));
+        assert_eq(['/sv/broken-meta-target/', '/sv/broken-body-target/'], array_column($findings, 'href'));
+    } finally {
+        if ($translationId > 0) {
+            db()->prepare("DELETE FROM content_translations WHERE id = :id")->execute(['id' => $translationId]);
+        }
+
+        if ($id > 0) {
+            db()->prepare("DELETE FROM content WHERE id = :id")->execute(['id' => $id]);
+        }
+
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        locale_set_current($oldLocale);
+    }
+});
+
 exit(test_summary());

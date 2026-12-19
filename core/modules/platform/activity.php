@@ -101,6 +101,7 @@ function activity_action_label(string $action): string
         'content.duplicated'  => 'Duplicated content',
         'content.updated'     => 'Updated content',
         'content.published'   => 'Published content',
+        'content.translated'  => 'Translated content',
         'content.scheduled'   => 'Scheduled content',
         'content.drafted'     => 'Reverted to draft',
         'content.archived'    => 'Archived content',

@@ -737,10 +737,14 @@ $importReady   = $importPreview && !$importRefused;
                         </thead>
                         <tbody>
                             <?php foreach ($linkScan as $finding): ?>
+                                <?php $findingLocale = (string) ($finding['locale'] ?? ''); ?>
                                 <tr>
                                     <td>
-                                        <a href="<?= e(url('admin/content/edit') . '?id=' . (int) $finding['id'] . '&type=' . urlencode((string) $finding['type'])) ?>">
+                                        <a href="<?= e(url('admin/content/edit') . '?id=' . (int) $finding['id'] . '&type=' . urlencode((string) $finding['type']) . ($findingLocale !== '' ? '&locale=' . urlencode($findingLocale) : '')) ?>">
                                             <?= e($finding['title']) ?>
+                                            <?php if ($findingLocale !== ''): ?>
+                                                <span class="badge"><?= e(locale_label($findingLocale)) ?></span>
+                                            <?php endif; ?>
                                         </a>
                                     </td>
                                     <td><code><?= e($finding['field']) ?></code></td>

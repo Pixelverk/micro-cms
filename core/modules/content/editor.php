@@ -14,12 +14,30 @@ declare(strict_types=1);
 */
 
 /**
+ * Resolve an editor locale from a query or form value.
+ *
+ * A blank value means the default locale. Null means the posted locale is not
+ * currently enabled, so a caller can refuse it instead of writing hidden rows.
+ */
+function content_editor_requested_locale(?string $raw): ?string
+{
+    $locale = trim((string) $raw);
+
+    if ($locale === '') {
+        return default_locale();
+    }
+
+    return isset(site_locales()[$locale]) ? $locale : null;
+}
+
+/**
  * Build the content row from an editor form submission.
  *
  * @param string                    $contentType Content type key from the form.
  * @param array<string, mixed>      $post        The submitted fields.
  * @param array<string, mixed>|null $existing    Stored row when editing.
  * @param int|null                  $id          Stored id when editing.
+ * @param string|null               $locale      Editor locale; defaults to the site default.
  *
  * @return array{
  *     type: string,
@@ -29,16 +47,24 @@ declare(strict_types=1);
  *     title: string,
  *     status: string,
  *     errors: array<string, string>,
- *     taxonomies: array<string, list<int>>
+ *     taxonomies: array<string, list<int>>,
+ *     locale: string
  * }
  */
-function content_editor_payload(string $contentType, array $post, ?array $existing = null, ?int $id = null): array
+function content_editor_payload(
+    string $contentType,
+    array $post,
+    ?array $existing = null,
+    ?int $id = null,
+    ?string $locale = null
+): array
 {
     $theme        = theme_config();
     $contentTypes = $theme['content_types'] ?? [];
     $ctConfig     = is_array($contentTypes[$contentType] ?? null) ? $contentTypes[$contentType] : [];
     $contentData  = is_array($existing) ? $existing : [];
     $errors       = [];
+    $locale       = $locale ?? default_locale();
 
     if ($ctConfig === []) {
         return [
@@ -50,7 +76,26 @@ function content_editor_payload(string $contentType, array $post, ?array $existi
             'status'     => 'draft',
             'errors'     => ['type' => admin_trans('content_error_type')],
             'taxonomies' => [],
+            'locale'     => $locale,
         ];
+    }
+
+    if (!isset(site_locales()[$locale])) {
+        return [
+            'type'       => $contentType,
+            'config'     => $ctConfig,
+            'content'    => $contentData,
+            'slug'       => '',
+            'title'      => '',
+            'status'     => (string) ($contentData['status'] ?? 'draft'),
+            'errors'     => ['locale' => admin_trans('content_error_locale')],
+            'taxonomies' => [],
+            'locale'     => $locale,
+        ];
+    }
+
+    if ($locale !== default_locale()) {
+        return content_editor_translation_payload($contentType, $post, $existing, $id, $locale, $ctConfig);
     }
 
     // ----------------------------
@@ -227,38 +272,7 @@ function content_editor_payload(string $contentType, array $post, ?array $existi
     $contentData['type']  = $contentType;
     $contentData['title'] = $title;
     $contentData['meta']  = is_array($contentData['meta'] ?? null) ? $contentData['meta'] : [];
-
-    $contentData['meta']['description'] = trim((string) (
-        $post['meta_description'] ?? $contentData['meta']['description'] ?? ''
-    ));
-
-    // SEO & social fields: trimmed, length-capped and validated.
-    $contentData['meta'] = seo_collect_meta($post, $contentData['meta']);
-
-    // Presentation images (thumbnail, gallery) the content type declares.
-    $contentData['meta'] = content_collect_images(
-        $post,
-        $contentData['meta'],
-        is_array($ctConfig['images'] ?? null) ? $ctConfig['images'] : []
-    );
-
-    // Meta fields the content type declares (a project URL, an excerpt, …).
-    $ctMetaFields = content_meta_fields($ctConfig);
-    $contentData['meta'] = content_collect_meta_fields($post, $contentData['meta'], $ctMetaFields);
-
-    foreach ($ctMetaFields as $metaFieldKey => $metaField) {
-        $metaFieldError = content_meta_field_error($metaField, $contentData['meta'][$metaFieldKey] ?? '');
-
-        if ($metaFieldError !== '') {
-            $errors['meta_' . $metaFieldKey] = $metaFieldError;
-        }
-    }
-
-    $canonical = (string) ($contentData['meta']['canonical'] ?? '');
-
-    if ($canonical !== '' && !seo_validate_canonical($canonical)) {
-        $errors['meta_canonical'] = admin_trans('content_error_canonical');
-    }
+    $contentData['meta']  = content_editor_meta($ctConfig, $post, $contentData['meta'], $errors);
 
     // ----------------------------
     // Layout / header / footer
@@ -284,6 +298,167 @@ function content_editor_payload(string $contentType, array $post, ?array $existi
     // ----------------------------
     // Components
     // ----------------------------
+    $contentData['body'] = content_editor_body($ctConfig, $post, $errors);
+
+    return [
+        'type'       => $contentType,
+        'config'     => $ctConfig,
+        'content'    => $contentData,
+        'slug'       => $slug,
+        'title'      => $title,
+        'status'     => $status,
+        'errors'     => $errors,
+        'taxonomies' => $selectedTaxonomies,
+        'locale'     => $locale,
+    ];
+}
+
+/**
+ * Build the translated fields for an existing item; shared fields stay as stored.
+ */
+function content_editor_translation_payload(
+    string $contentType,
+    array $post,
+    ?array $existing,
+    ?int $id,
+    string $locale,
+    array $ctConfig
+): array {
+    $errors      = [];
+    $contentData = is_array($existing) ? $existing : [];
+    $translation = null;
+
+    if ($existing === null || $id === null) {
+        $errors['locale'] = admin_trans('content_error_locale_new');
+    } else {
+        $translation = content_translation($id, $locale);
+    }
+
+    $rawSlug = trim((string) ($post['slug'] ?? ''));
+
+    if ($rawSlug === '') {
+        $slug = '';
+        $errors['slug'] = admin_trans('content_error_missing_slug', ['type' => $contentType]);
+    } else {
+        $slug = sanitize_slug($rawSlug);
+
+        if ($slug === '') {
+            $errors['slug'] = admin_trans('content_error_invalid_slug', ['type' => $contentType]);
+        }
+    }
+
+    $title = trim((string) ($post['title'] ?? ($translation['title'] ?? $contentData['title'] ?? '')));
+
+    if ($title === '') {
+        $errors['title'] = admin_trans('content_error_title');
+    }
+
+    $parentId = isset($contentData['parent_id']) && $contentData['parent_id'] !== null
+        ? (int) $contentData['parent_id']
+        : null;
+
+    if ($id !== null && $existing !== null && $slug !== ''
+        && content_translation_slug_taken($contentType, $parentId, $locale, $slug, $id)
+    ) {
+        $errors['slug'] = admin_trans('content_error_slug_taken', [
+            'slug' => $slug,
+            'type' => strtolower((string) ($ctConfig['label'] ?? $contentType)),
+        ]);
+    }
+
+    $contentData['type']  = $contentType;
+    $contentData['title'] = $title;
+    $contentData['slug']  = $slug;
+
+    $baseMeta = $translation !== null
+        ? $translation['meta']
+        : (is_array($contentData['meta'] ?? null) ? $contentData['meta'] : []);
+    $contentData['meta'] = content_editor_meta($ctConfig, $post, $baseMeta, $errors);
+    $contentData['body'] = content_editor_body($ctConfig, $post, $errors);
+    $contentData['components'] = $contentData['body'];
+
+    $selectedTaxonomies = [];
+
+    foreach (content_type_taxonomies($contentType) as $taxonomyName) {
+        $terms = is_array($contentData['taxonomies'][$taxonomyName] ?? null)
+            ? $contentData['taxonomies'][$taxonomyName]
+            : [];
+        $selectedTaxonomies[$taxonomyName] = array_values(array_filter(
+            array_map(
+                static fn(array $term): int => (int) ($term['id'] ?? 0),
+                $terms
+            ),
+            static fn(int $termId): bool => $termId > 0
+        ));
+    }
+
+    return [
+        'type'       => $contentType,
+        'config'     => $ctConfig,
+        'content'    => $contentData,
+        'slug'       => $slug,
+        'title'      => $title,
+        'status'     => (string) ($contentData['status'] ?? 'draft'),
+        'errors'     => $errors,
+        'taxonomies' => $selectedTaxonomies,
+        'locale'     => $locale,
+    ];
+}
+
+/**
+ * Collect the translated SEO, image and content-type meta fields.
+ *
+ * @param array<string, mixed> $post
+ * @param array<string, mixed> $meta
+ * @param array<string, string> $errors
+ * @return array<string, mixed>
+ */
+function content_editor_meta(array $ctConfig, array $post, array $meta, array &$errors): array
+{
+    $meta['description'] = trim((string) (
+        $post['meta_description'] ?? $meta['description'] ?? ''
+    ));
+
+    // SEO & social fields: trimmed, length-capped and validated.
+    $meta = seo_collect_meta($post, $meta);
+
+    // Presentation images (thumbnail, gallery) the content type declares.
+    $meta = content_collect_images(
+        $post,
+        $meta,
+        is_array($ctConfig['images'] ?? null) ? $ctConfig['images'] : []
+    );
+
+    // Meta fields the content type declares (a project URL, an excerpt, …).
+    $ctMetaFields = content_meta_fields($ctConfig);
+    $meta = content_collect_meta_fields($post, $meta, $ctMetaFields);
+
+    foreach ($ctMetaFields as $metaFieldKey => $metaField) {
+        $metaFieldError = content_meta_field_error($metaField, $meta[$metaFieldKey] ?? '');
+
+        if ($metaFieldError !== '') {
+            $errors['meta_' . $metaFieldKey] = $metaFieldError;
+        }
+    }
+
+    $canonical = (string) ($meta['canonical'] ?? '');
+
+    if ($canonical !== '' && !seo_validate_canonical($canonical)) {
+        $errors['meta_canonical'] = admin_trans('content_error_canonical');
+    }
+
+    return $meta;
+}
+
+/**
+ * Build and validate the body from the submitted components.
+ *
+ * @param array<string, mixed> $post
+ * @param array<string, string> $errors
+ * @return array<int, array<string, mixed>>
+ */
+function content_editor_body(array $ctConfig, array $post, array &$errors): array
+{
     $postedComponents = is_array($post['components'] ?? null) ? $post['components'] : [];
 
     // A component is anything that names a type or carries props. A request from
@@ -295,27 +470,18 @@ function content_editor_payload(string $contentType, array $post, ?array $existi
             && ((string) ($component['type'] ?? '') !== '' || ($component['props'] ?? []) !== [])
     );
 
-    $contentData['body'] = content_editor_reindex_components(
+    $body = content_editor_reindex_components(
         content_editor_component_tree($postedComponents)
     );
 
     // A rich-text-only content type stores exactly the one component its
     // manifest names, whatever the request posted, so the editor's output and
     // the stored body cannot drift apart.
-    $contentData['body'] = content_rich_text_body($ctConfig, $contentData['body']);
+    $body = content_rich_text_body($ctConfig, $body);
 
-    $errors = array_merge($errors, content_editor_design_errors($contentData['body']));
+    $errors = array_merge($errors, content_editor_design_errors($body));
 
-    return [
-        'type'       => $contentType,
-        'config'     => $ctConfig,
-        'content'    => $contentData,
-        'slug'       => $slug,
-        'title'      => $title,
-        'status'     => $status,
-        'errors'     => $errors,
-        'taxonomies' => $selectedTaxonomies,
-    ];
+    return $body;
 }
 
 /**
@@ -494,18 +660,24 @@ function content_editor_taxonomy_terms(array $selected): array
  * @param array<string, mixed>|null $existing Stored row when editing.
  * @return array<string, mixed>
  */
-function content_editor_preview_page(string $contentType, array $payload, ?array $existing = null): array
+function content_editor_preview_page(
+    string $contentType,
+    array $payload,
+    ?array $existing = null,
+    ?string $locale = null
+): array
 {
     $content = is_array($payload['content'] ?? null) ? $payload['content'] : [];
     $id      = isset($content['id'])
         ? (int) $content['id']
         : (isset($existing['id']) ? (int) $existing['id'] : null);
     $slug    = (string) ($payload['slug'] ?? '');
+    $locale  = $locale ?? (string) ($payload['locale'] ?? current_locale());
 
     $parentId = $content['parent_id'] ?? null;
     $parentId = $parentId !== null ? (int) $parentId : null;
 
-    $allRows = content_path_rows($contentType);
+    $allRows = content_path_rows($contentType, $locale);
     $full    = build_full_slug([
         'id'        => $id,
         'slug'      => $slug,
@@ -513,7 +685,12 @@ function content_editor_preview_page(string $contentType, array $payload, ?array
     ], $allRows);
 
     $prefix = content_url_prefix($contentType);
-    $path   = trim(($prefix !== '' ? $prefix . '/' : '') . $full, '/');
+    $path   = trim(
+        ($locale === default_locale() ? '' : trim($locale, '/') . '/')
+        . ($prefix !== '' ? $prefix . '/' : '')
+        . $full,
+        '/'
+    );
 
     $taxonomies = content_editor_taxonomy_terms($payload['taxonomies'] ?? []);
 
@@ -523,6 +700,8 @@ function content_editor_preview_page(string $contentType, array $payload, ?array
     $page['type']       = $contentType;
     $page['slug']       = $slug;
     $page['path']       = $path;
+    $page['locale']     = $locale;
+    $page['locale_fallback'] = false;
     $page['title']      = (string) ($payload['title'] ?? '');
     $page['status']     = (string) ($payload['status'] ?? 'draft');
     $page['components'] = is_array($content['body'] ?? null) ? $content['body'] : [];

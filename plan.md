@@ -42,7 +42,7 @@ These are not up for renegotiation inside a phase:
 * **D — multi-language front end** (site locales in Settings, a translation per
   content item, non-default locale URL prefixes and the editor's locale
   switcher; default URLs unchanged). Phases D1–D7, with optional D8, in the
-  track at the end of this file. D1–D3 shipped; D4–D7 planned; decisions
+  track at the end of this file. D1–D4 shipped; D5–D7 planned; decisions
   confirmed.
 * **E — structure refactor** (organisational only: `core/` grouped into modules
   plus the boundary fixes that make the modules point one way; no behaviour
@@ -2646,7 +2646,7 @@ comment describe the policy and the public-page exception.
 
 # Track D — multi-language front end
 
-**Status:** D1–D3 shipped; D4–D7 planned; D8 optional. Decisions confirmed.
+**Status:** D1–D4 shipped; D5–D7 planned; D8 optional. Decisions confirmed.
 Revives the deferred design from `old-plan.md` and adapts it to the current
 admin shell, generic taxonomies, content package, search, static export and
 CSP.
@@ -2809,7 +2809,7 @@ a one-locale site do not change.
 | **D1** | Locale setting, validation/Health, translation table and migration, locale helpers and cleanup. No public URL or editor change yet. **Shipped.** | M |
 | **D2** | Locale-aware front routing, loaders, content/menu URLs, fallback noindex, cache invalidation and path redirects. **Shipped.** | L |
 | **D3** | Canonical, hreflang, `og:locale`, JSON-LD `inLanguage`, sitemap locale URLs and alternates. **Shipped.** | M |
-| **D4** | Admin locale switcher, translation save/preview, completeness, media/link scans. | L |
+| **D4** | Admin locale switcher, translation save/preview, completeness, media/link scans. **Shipped.** | L |
 | **D5** | Theme UI translation files, front helper and language switcher. | M |
 | **D6** | Locale-aware search and translation index. | M |
 | **D7** | Content package, warm cache and static export for translations/locales. | M |
@@ -2900,6 +2900,24 @@ call into `save_sitemap()` arrives with D4's translation save path.
   browser inspection of canonical, robots and hreflang.
 
 ### D4 — Admin translation editing
+
+**Shipped.** The editor has server-rendered locale tabs (the default omits the
+query parameter), a hidden locale field, a missing-translation marker and a
+shared-fields note. An untranslated locale opens with the default title, slug,
+meta and body prefilled; a saved translation opens its own fields. Non-default
+editing hides status, schedule, parent, layout/header/footer and taxonomies,
+disables autosave and the Versions row, and saves only the translation row. The
+shared builder validates the translated title/slug/meta/body, reserves
+effective locale slugs (including fallback base slugs), keeps the stored shared
+fields and previews the locale draft rather than the fallback. Translation
+saves log the locale, redirect moved locale URLs (including the first save from
+a fallback slug), clear the page cache and rebuild the sitemap. The content
+list shows saved/missing language badges and a count with links to the editor.
+Media usage and broken-link scans include translations with their locale. Tests
+cover the payload/preview/save paths, slug uniqueness, redirects, cache and
+sitemap refresh, list completeness, scans and crafted shared-field posts; the
+browser round-trip covered untranslated → save → preview → reload with no
+console/CSP errors.
 
 * Locale switcher in the editor, hidden locale field, locale-aware save and
   preview, translation loading (saved or copied from default) and the

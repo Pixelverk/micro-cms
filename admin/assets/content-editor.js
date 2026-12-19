@@ -554,7 +554,10 @@ if (titleInput && slugInput) {
 document.addEventListener('DOMContentLoaded', () => {
     const statusSelect = document.querySelector('select[name="status"]');
     const scheduledContainer = document.getElementById('scheduled-container');
-    const scheduledInput = scheduledContainer.querySelector('input[name="scheduled_at"]');
+    const scheduledInput = scheduledContainer?.querySelector('input[name="scheduled_at"]');
+
+    // A translation editor hides the shared status and schedule fields.
+    if (!statusSelect || !scheduledContainer || !scheduledInput) return;
 
     function updateScheduledVisibility() {
         if (statusSelect.value === 'scheduled') {
@@ -839,6 +842,8 @@ document.addEventListener('DOMContentLoaded', () => {
     // one to until the first real save has created the item.
     if (!editorForm || !editorForm.querySelector('input[name="id"]')) return;
 
+    const autosaveEnabled = editorForm.dataset.autosave !== 'off';
+
     // Compare the whole form with its state on load, so adding, removing or
     // reordering components counts as unsaved work just like typing does.
     const serialize = () => new URLSearchParams(new FormData(editorForm)).toString();
@@ -858,7 +863,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     async function autosave() {
-        if (submitting || !isDirty()) return;
+        if (!autosaveEnabled || submitting || !isDirty()) return;
 
         const body = new FormData(editorForm);
         body.set('autosave', '1');
@@ -875,7 +880,9 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    window.setInterval(autosave, 60000);
+    if (autosaveEnabled) {
+        window.setInterval(autosave, 60000);
+    }
 });
 
 // ----------------------------

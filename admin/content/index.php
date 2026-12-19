@@ -108,6 +108,11 @@ usort($items, function ($a, $b) {
     return ($a['parent_id'] ?? 0) <=> ($b['parent_id'] ?? 0);
 });
 
+$siteLocales   = site_locales();
+$defaultLocale = default_locale();
+$showLanguages = count($siteLocales) > 1;
+$translationLocales = $showLanguages ? content_translation_locales(array_column($items, 'id')) : [];
+
 // URL that preserves the current filters while changing one of them.
 $filterUrl = function (array $overrides = []) use ($type, $statusFilter, $searchFilter): string {
     $query = array_filter(array_merge([
@@ -253,6 +258,9 @@ $tabs['trash'] = ['label' => admin_trans('trash_title'), 'count' => count($trash
                     </th>
                 <?php endif; ?>
                 <th><?= e(admin_trans('content_title')) ?></th>
+                <?php if ($showLanguages): ?>
+                    <th><?= e(admin_trans('content_languages')) ?></th>
+                <?php endif; ?>
                 <th><?= e(admin_trans('common_slug')) ?></th>
                 <th><?= e(admin_trans('common_status')) ?></th>
                 <th><?= e(admin_trans('status_published')) ?></th>
@@ -273,6 +281,14 @@ $tabs['trash'] = ['label' => admin_trans('trash_title'), 'count' => count($trash
             $isLive = $itemStatus === 'published'
                 && !empty($item['published_at'])
                 && (int) $item['published_at'] <= time();
+            $itemTranslationLocales = $showLanguages ? ($translationLocales[(int) $item['id']] ?? []) : [];
+            $savedLocaleCount = 0;
+
+            foreach (array_keys($siteLocales) as $localeCode) {
+                if ($localeCode === $defaultLocale || in_array($localeCode, $itemTranslationLocales, true)) {
+                    $savedLocaleCount++;
+                }
+            }
         ?>
             <tr data-content-id="<?= (int) $item['id'] ?>">
                 <?php if (admin_can('content.bulk')): ?>
@@ -296,6 +312,38 @@ $tabs['trash'] = ['label' => admin_trans('trash_title'), 'count' => count($trash
                         <?php endif; ?>
                     <?php endif; ?>
                 </td>
+
+                <?php if ($showLanguages): ?>
+                    <td>
+                        <div class="language-list">
+                            <?php foreach ($siteLocales as $localeCode => $localeLabel): ?>
+                                <?php
+                                $hasTranslation = $localeCode === $defaultLocale
+                                    || in_array($localeCode, $itemTranslationLocales, true);
+                                $localeEditUrl = $editUrl
+                                    . ($localeCode === $defaultLocale ? '' : '&locale=' . urlencode($localeCode));
+                                $localeTitle = $hasTranslation
+                                    ? admin_trans('content_edit_locale', ['language' => $localeLabel])
+                                    : admin_trans('content_add_locale', ['language' => $localeLabel]);
+                                $localeBadge = ($hasTranslation ? '' : '+') . strtoupper((string) $localeCode);
+                                ?>
+                                <?php if ($canEditThis && !$isTrashView): ?>
+                                    <a class="badge badge-locale<?= $hasTranslation ? '' : ' badge-locale-missing' ?>"
+                                       href="<?= e($localeEditUrl) ?>"
+                                       title="<?= e($localeTitle) ?>"
+                                       aria-label="<?= e($localeTitle) ?>"><?= e($localeBadge) ?></a>
+                                <?php else: ?>
+                                    <span class="badge badge-locale<?= $hasTranslation ? '' : ' badge-locale-missing' ?>"
+                                          title="<?= e($localeTitle) ?>"><?= e($localeBadge) ?></span>
+                                <?php endif; ?>
+                            <?php endforeach; ?>
+                            <span class="language-count"
+                                  title="<?= e(admin_trans('content_languages_count', ['saved' => $savedLocaleCount, 'total' => count($siteLocales)])) ?>">
+                                <?= (int) $savedLocaleCount ?>/<?= count($siteLocales) ?>
+                            </span>
+                        </div>
+                    </td>
+                <?php endif; ?>
 
                 <td><code><?= e($fullSlug) ?></code></td>
 

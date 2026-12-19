@@ -452,4 +452,74 @@ t('media_orphans() reports both directions and the repair is careful', function 
     assert_eq(0, (int) db()->query("SELECT COUNT(*) FROM media WHERE id = {$ghostId}")->fetchColumn(), 'and it is gone');
 });
 
+t('media usage and referenced paths include translations with their locale', function () {
+    $oldLocales = get_setting('locales');
+    $oldLocale  = current_locale();
+    $imageBase  = '2026/03/trans001';
+    $pathBase   = '2026/03/trans002';
+    $imageId    = 0;
+    $pathId     = 0;
+    $pageId     = 0;
+    $translationId = 0;
+
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+    locale_set_current('en');
+
+    try {
+        $imageId = seed_media(['base_path' => $imageBase]);
+        $pathId  = seed_media(['base_path' => $pathBase]);
+        $pageId  = seed_content([
+            'slug'         => 'translation-media-usage',
+            'title'        => 'Translated media usage',
+            'status'       => 'published',
+            'published_at' => time() - 10,
+            'meta'         => [],
+            'body'         => [],
+        ]);
+
+        $translationId = seed_content_translation($pageId, 'sv', [
+            'title' => 'Översatt media',
+            'slug'  => 'translation-media-usage-sv',
+            'meta'  => ['thumbnail' => (string) $imageId],
+            'body'  => [[
+                'type'     => 'quill-editor',
+                'props'    => ['content' => '<img src="/media/' . $pathBase . '/photo.jpg">'],
+                'children' => [],
+            ]],
+        ]);
+
+        $map   = media_usage_map();
+        $label = 'Page “Translated media usage” (Svenska)';
+
+        assert_eq([$label], $map[$imageId] ?? [], 'an image used only in a translation is not orphaned');
+        assert_eq([$label], $map[$pathId] ?? [], 'and a path only in a translation is attributed to it');
+        assert_true(in_array($pathBase, media_referenced_paths(), true), 'translation references survive orphan cleanup');
+    } finally {
+        if ($translationId > 0) {
+            db()->prepare("DELETE FROM content_translations WHERE id = :id")->execute(['id' => $translationId]);
+        }
+
+        if ($pageId > 0) {
+            db()->prepare("DELETE FROM content WHERE id = :id")->execute(['id' => $pageId]);
+        }
+
+        foreach ([$imageId, $pathId] as $id) {
+            if ($id > 0) {
+                db()->prepare("DELETE FROM media WHERE id = :id")->execute(['id' => $id]);
+            }
+        }
+
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        locale_set_current($oldLocale);
+    }
+});
+
 exit(test_summary());
