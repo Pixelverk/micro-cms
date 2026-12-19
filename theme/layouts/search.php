@@ -45,36 +45,38 @@ $pageUrl = function (int $pageNumber) use ($action, $query, $filters): string {
     <div class="inner flex-column search-inner">
 
         <header class="search-header">
-            <h1><?= $query !== '' ? 'Search results' : 'Search' ?></h1>
+            <h1><?= e($query !== '' ? theme_trans('search_results_title') : theme_trans('search_title')) ?></h1>
 
             <?php if ($query !== ''): ?>
                 <p class="text-muted">
-                    <?= (int) $results['total'] ?> result<?= (int) $results['total'] === 1 ? '' : 's' ?>
-                    for &ldquo;<?= e($query) ?>&rdquo;
+                    <?= e(theme_trans(
+                        (int) $results['total'] === 1 ? 'search_result_count_one' : 'search_result_count_other',
+                        ['count' => (int) $results['total'], 'query' => $query]
+                    )) ?>
                 </p>
             <?php endif; ?>
 
             <form class="search-form" method="get" action="<?= e($action) ?>" role="search">
                 <input type="search" name="q" value="<?= e($query) ?>"
-                       placeholder="Search this site…" aria-label="Search this site" required>
+                       placeholder="<?= e(theme_trans('search_placeholder')) ?>" aria-label="<?= e(theme_trans('search_label')) ?>" required>
 
                 <?php if (!empty($filters['type'])): ?>
                     <input type="hidden" name="type" value="<?= e($filters['type']) ?>">
                 <?php endif; ?>
 
-                <button type="submit" class="btn btn-primary">Search</button>
+                <button type="submit" class="btn btn-primary"><?= e(theme_trans('search_title')) ?></button>
             </form>
         </header>
 
         <?php if ($query !== '' && !search_query_is_valid($query)): ?>
             <p class="search-empty">
-                Please enter at least <?= (int) search_min_length() ?> characters.
+                <?= e(theme_trans('search_min_length', ['min' => (int) search_min_length()])) ?>
             </p>
         <?php elseif ($query === ''): ?>
-            <p class="search-empty">Type a word or phrase to search the site.</p>
+            <p class="search-empty"><?= e(theme_trans('search_prompt')) ?></p>
         <?php elseif (empty($results['items'])): ?>
             <p class="search-empty">
-                Nothing matched &ldquo;<?= e($query) ?>&rdquo;. Try a different word.
+                <?= e(theme_trans('search_no_results', ['query' => $query])) ?>
             </p>
         <?php else: ?>
             <ul class="search-results">
@@ -103,17 +105,17 @@ $pageUrl = function (int $pageNumber) use ($action, $query, $filters): string {
             </ul>
 
             <?php if ((int) $results['pages'] > 1): ?>
-                <nav class="search-pagination" aria-label="Search result pages">
+                <nav class="search-pagination" aria-label="<?= e(theme_trans('search_pagination_label')) ?>">
                     <?php if ((int) $results['page'] > 1): ?>
-                        <a class="btn btn-outline-primary" href="<?= e($pageUrl((int) $results['page'] - 1)) ?>">&larr; Previous</a>
+                        <a class="btn btn-outline-primary" href="<?= e($pageUrl((int) $results['page'] - 1)) ?>">&larr; <?= e(theme_trans('pager_previous')) ?></a>
                     <?php endif; ?>
 
                     <span class="text-muted">
-                        Page <?= (int) $results['page'] ?> of <?= (int) $results['pages'] ?>
+                        <?= e(theme_trans('pager_page_of', ['page' => (int) $results['page'], 'pages' => (int) $results['pages']])) ?>
                     </span>
 
                     <?php if ((int) $results['page'] < (int) $results['pages']): ?>
-                        <a class="btn btn-outline-primary" href="<?= e($pageUrl((int) $results['page'] + 1)) ?>">Next &rarr;</a>
+                        <a class="btn btn-outline-primary" href="<?= e($pageUrl((int) $results['page'] + 1)) ?>"><?= e(theme_trans('pager_next')) ?> &rarr;</a>
                     <?php endif; ?>
                 </nav>
             <?php endif; ?>

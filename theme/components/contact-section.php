@@ -103,7 +103,7 @@ return [
                         $form = [
                             'type'     => (string) $form_type,
                             'id'       => $id,
-                            'submit'   => 'Send',
+                            'submit'   => theme_trans('form_send'),
                             'success'  => (string) ($success_message ?? ''),
                             'error'    => (string) ($error_message ?? ''),
                             'redirect' => (string) ($redirect_url ?? ''),

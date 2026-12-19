@@ -100,7 +100,7 @@ CSS,
             <?php endif; ?>
 
             <?php if (!$result['items']): ?>
-                <p class="text-muted">Nothing published yet.</p>
+                <p class="text-muted"><?= e(theme_trans('blog_empty_list')) ?></p>
             <?php else: ?>
                 <ul class="list-section-items">
                     <?php foreach ($result['items'] as $item): ?>
@@ -123,7 +123,7 @@ CSS,
                 // The pager markup is shared with the archive layouts.
                 $pagination = $result;
                 $pagerUrl   = $baseUrl;
-                $pagerLabel = 'List pages';
+                $pagerLabel = theme_trans('pager_list');
                 require theme('partials/pager.php');
                 ?>
             <?php endif; ?>

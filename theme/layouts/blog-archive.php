@@ -28,26 +28,26 @@ $taxonomy = $page['taxonomy'] ?? null;
 $items    = $page['items'] ?? [];
 
 if (!$taxonomy) {
-    echo '<p>Taxonomy not found.</p>';
+    echo '<p>' . e(theme_trans('taxonomy_not_found')) . '</p>';
 } else {
     echo '<header>';
-    echo '<h1>' . htmlspecialchars($taxonomy['name'], ENT_QUOTES, 'UTF-8') . '</h1>';
-    echo '<p>Type: ' . htmlspecialchars($taxonomy['taxonomy_type'], ENT_QUOTES, 'UTF-8') . '</p>';
+    echo '<h1>' . e($taxonomy['name']) . '</h1>';
+    echo '<p>' . e(theme_trans('taxonomy_type_label', ['type' => $taxonomy['taxonomy_type']])) . '</p>';
     echo '</header>';
 
     if (empty($items)) {
-        echo '<p>No items found in this ' . htmlspecialchars($taxonomy['taxonomy_type']) . '.</p>';
+        echo '<p>' . e(theme_trans('taxonomy_empty', ['type' => $taxonomy['taxonomy_type']])) . '</p>';
     } else {
         echo '<ul class="taxonomy-items">';
         foreach ($items as $item) {
-            $title = htmlspecialchars($item['title'] ?? 'Untitled', ENT_QUOTES, 'UTF-8');
-            $url   = htmlspecialchars(content_url($item), ENT_QUOTES, 'UTF-8');
+            $title = e($item['title'] ?? theme_trans('untitled'));
+            $url   = e(content_url($item));
 
             echo '<li class="taxonomy-item">';
 
             // Optional thumbnail
             if (!empty($item['meta']['thumbnail'])) {
-                echo "<a href=\"{$url}\">" . render_image($item['meta']['thumbnail'], ['class' => 'taxonomy-item-thumb', 'alt' => $item['title'] ?? 'Untitled']) . '</a>';
+                echo "<a href=\"{$url}\">" . render_image($item['meta']['thumbnail'], ['class' => 'taxonomy-item-thumb', 'alt' => $item['title'] ?? theme_trans('untitled')]) . '</a>';
             }
 
             // Title
@@ -56,12 +56,12 @@ if (!$taxonomy) {
             // Published date
             if (!empty($item['published_at'])) {
                 $date = format_date((int) $item['published_at']);
-                echo "<p class=\"taxonomy-item-date\">Published: {$date}</p>";
+                echo '<p class="taxonomy-item-date">' . e(theme_trans('taxonomy_published', ['date' => $date])) . '</p>';
             }
 
             // Optional excerpt
             if (!empty($item['meta']['excerpt'])) {
-                $excerpt = htmlspecialchars($item['meta']['excerpt'], ENT_QUOTES, 'UTF-8');
+                $excerpt = e($item['meta']['excerpt']);
                 echo "<p class=\"taxonomy-item-excerpt\">{$excerpt}</p>";
             }
 
@@ -71,10 +71,10 @@ if (!$taxonomy) {
             $tags       = array_column($itemTaxonomies['tag'] ?? [], 'name');
 
             if ($categories) {
-                echo '<span class="taxonomy-categories">Category: ' . implode(', ', array_map('htmlspecialchars', $categories)) . '</span>';
+                echo '<span class="taxonomy-categories">' . e(theme_trans('taxonomy_category_label')) . ': ' . implode(', ', array_map('e', $categories)) . '</span>';
             }
             if ($tags) {
-                echo '<span class="taxonomy-tags">Tags: ' . implode(', ', array_map('htmlspecialchars', $tags)) . '</span>';
+                echo '<span class="taxonomy-tags">' . e(theme_trans('taxonomy_tags_label')) . ': ' . implode(', ', array_map('e', $tags)) . '</span>';
             }
 
             echo '</li>';
@@ -85,7 +85,7 @@ if (!$taxonomy) {
         // The partial reads $pagination; the layout holds it under $page.
         $pagination = $page['pagination'] ?? null;
         $pagerUrl   = url($page['path'] ?? '');
-        $pagerLabel = 'Blog archive pages';
+        $pagerLabel = theme_trans('pager_blog_archive');
         require theme('partials/pager.php');
     }
 }

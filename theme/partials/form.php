@@ -45,6 +45,20 @@ $formVariant = ($form['variant'] ?? 'stacked') === 'inline' ? 'inline' : 'stacke
 $formId      = (string) ($form['id'] ?? uniqid('theme-form-'));
 $formInline  = $formVariant === 'inline';
 
+$formSubmit  = (string) ($form['submit'] ?? '');
+$formSuccess = (string) ($form['success'] ?? '');
+$formError   = (string) ($form['error'] ?? '');
+
+if (trim($formSubmit) === '') {
+    $formSubmit = theme_trans('form_send');
+}
+if (trim($formSuccess) === '') {
+    $formSuccess = theme_trans('form_success_default');
+}
+if (trim($formError) === '') {
+    $formError = theme_trans('form_error_default');
+}
+
 collect_css($collectedCss, 'theme-form', <<<'CSS'
 .theme-form .special-field { position: absolute; left: -9999px; top: -9999px; height: 0; overflow: hidden; }
 .theme-form .message { margin-top: 1rem; display: none; }
@@ -148,8 +162,8 @@ $formField = static function (array $cfg, string $name, string $formId): array {
 
 ?>
 <form class="theme-form theme-form--<?= e($formVariant) ?>" action="<?= url('form-submit') ?>" method="post"
-      data-success="<?= e((string) ($form['success'] ?? '')) ?>"
-      data-error="<?= e((string) ($form['error'] ?? '')) ?>">
+      data-success="<?= e($formSuccess) ?>"
+      data-error="<?= e($formError) ?>">
 
     <input type="hidden" name="form_type" value="<?= e($formType) ?>">
     <?= form_token_field($formType) ?>
@@ -164,7 +178,7 @@ $formField = static function (array $cfg, string $name, string $formId): array {
 
     <!-- Honeypot -->
     <label class="special-field">
-        Company
+        <?= e(theme_trans('form_honeypot')) ?>
         <input type="text" name="company" tabindex="-1" autocomplete="off">
     </label>
 
@@ -188,7 +202,7 @@ $formField = static function (array $cfg, string $name, string $formId): array {
                 <?php endif; ?>
             <?php endforeach; ?>
 
-            <button class="btn btn-outline-light" type="submit"><?= e((string) ($form['submit'] ?? 'Send')) ?></button>
+            <button class="btn btn-outline-light" type="submit"><?= e($formSubmit) ?></button>
         </div>
     <?php endif; ?>
 
@@ -238,7 +252,7 @@ $formField = static function (array $cfg, string $name, string $formId): array {
 
     <?php if (!$formInline): ?>
         <div class="d-grid">
-            <button class="btn btn-primary btn-lg" type="submit"><?= e((string) ($form['submit'] ?? 'Send')) ?></button>
+            <button class="btn btn-primary btn-lg" type="submit"><?= e($formSubmit) ?></button>
         </div>
     <?php endif; ?>
 

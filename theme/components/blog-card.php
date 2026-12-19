@@ -63,7 +63,7 @@ return [
         <div class="card h-100 shadow border-0">
             <?= render_image($img ?? '', ['class' => 'card-img-top', 'alt' => '...']) ?>
             <div class="card-body p-4">
-                <div class="badge bg-primary bg-gradient rounded-pill mb-2">News</div>
+                <div class="badge bg-primary bg-gradient rounded-pill mb-2"><?= e(theme_trans('badge_news')) ?></div>
                 <a class="text-decoration-none link-dark stretched-link" href="#!"><h2 class="h5 card-title mb-3"><?= e($title)?></h2></a>
                 <p class="card-text mb-0"><?= e($text)?></p>
             </div>
@@ -72,8 +72,8 @@ return [
                     <div class="d-flex align-items-center">
                         <div class="avatar me-3"><?= render_image($img2 ?? '', ['class' => 'rounded-circle', 'alt' => '...', 'ratio' => '1']) ?></div>
                         <div class="small">
-                            <div class="fw-bold">Kelly Rowan</div>
-                            <div class="text-muted">March 12, 2023 &middot; 6 min read</div>
+                            <div class="fw-bold"><?= e(theme_trans('blog_card_author')) ?></div>
+                            <div class="text-muted"><?= e(theme_trans('blog_card_meta')) ?></div>
                         </div>
                     </div>
                 </div>

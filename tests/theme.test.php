@@ -795,4 +795,128 @@ t('a rendered page versions its stylesheets and scripts', function () {
     assert_not_contains('?v=4', $html);
 });
 
+t('theme_trans() follows the locale fallback chain and replaces placeholders', function () {
+    $oldLocales = get_setting('locales');
+    $oldLocale  = current_locale();
+
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+    locale_set_current('sv');
+
+    try {
+        assert_eq('Nästa', theme_trans('pager_next'));
+        assert_eq(
+            'Sida 2 av 5',
+            theme_trans('pager_page_of', ['page' => 2, 'pages' => 5]),
+            'the longest placeholder is replaced first'
+        );
+
+        locale_set_current('de');
+        assert_eq('Next', theme_trans('pager_next'), 'a locale without a language file falls back to the default');
+        assert_eq('not_a_theme_key', theme_trans('not_a_theme_key'), 'a missing key falls back to the key');
+    } finally {
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        locale_set_current($oldLocale);
+    }
+});
+
+t('the header shows a language switcher on content pages and the locale home only', function () {
+    $oldLocales  = get_setting('locales');
+    $oldLocale   = current_locale();
+    $oldHomepage = get_setting('homepage_id');
+    $id          = 0;
+    $translationId = 0;
+
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+        ['code' => 'de', 'label' => 'Deutsch'],
+    ]);
+    locale_set_current('en');
+
+    try {
+        $id = seed_content([
+            'slug'         => 'theme-locale-switch',
+            'title'        => 'Theme locale switch',
+            'status'       => 'published',
+            'published_at' => time() - 10,
+        ]);
+        $translationId = seed_content_translation($id, 'sv', [
+            'title' => 'Tema språkväxling',
+            'slug'  => 'theme-locale-switch-sv',
+        ]);
+
+        $html = render_page(load_content_by_slug('theme-locale-switch'))['body'];
+
+        assert_contains('class="site-locales"', $html, 'the switcher is rendered');
+        assert_contains('aria-label="Language"', $html, 'its label comes from the current locale');
+        assert_contains('href="' . e(absolute_url(url('theme-locale-switch'))) . '"', $html);
+        assert_contains('href="' . e(absolute_url(url('sv/theme-locale-switch-sv'))) . '"', $html);
+        assert_contains('href="' . e(absolute_url(url('de/theme-locale-switch'))) . '"', $html);
+        assert_contains('>English</a>', $html, 'labels come from Settings');
+        assert_contains('>Svenska</a>', $html);
+        assert_contains('>Deutsch</a>', $html);
+        assert_contains('class="site-locale is-current"', $html, 'the current locale is marked');
+        assert_contains('class="site-locale is-fallback"', $html, 'a locale without a translation still links to its fallback URL');
+
+        foreach (['en', 'sv', 'de'] as $code) {
+            assert_contains('hreflang="' . $code . '"', $html);
+        }
+
+        set_setting('homepage_id', $id);
+        locale_set_current('sv');
+
+        $homeHtml = render_page(load_content_by_id($id))['body'];
+
+        assert_contains('aria-label="Språk"', $homeHtml, 'the locale home switches language too');
+        assert_contains('href="' . e(absolute_url(locale_home_url('en'))) . '"', $homeHtml);
+        assert_contains('href="' . e(absolute_url(locale_home_url('sv'))) . '"', $homeHtml);
+        assert_contains('href="' . e(absolute_url(locale_home_url('de'))) . '"', $homeHtml);
+
+        $taxonomyPage = ['id' => null, 'type' => 'category', 'status' => 'published', 'title' => 'News'];
+        $js = [];
+        $css = [];
+        ob_start();
+        component('site-header', [], $taxonomyPage, $js, $css);
+        $taxonomyHeader = (string) ob_get_clean();
+
+        assert_not_contains('class="site-locales"', $taxonomyHeader, 'taxonomy archives have no locale version yet');
+
+        set_setting('locales', [['code' => 'en', 'label' => 'English']]);
+        locale_set_current('en');
+
+        $singleHtml = render_page(load_content_by_slug('theme-locale-switch'))['body'];
+        assert_not_contains('class="site-locales"', $singleHtml, 'a one-locale site renders no switcher');
+    } finally {
+        if ($translationId > 0) {
+            db()->prepare("DELETE FROM content_translations WHERE id = :id")->execute(['id' => $translationId]);
+        }
+
+        if ($id > 0) {
+            db()->prepare("DELETE FROM content WHERE id = :id")->execute(['id' => $id]);
+        }
+
+        if ($oldHomepage === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'homepage_id'")->execute();
+        } else {
+            set_setting('homepage_id', $oldHomepage);
+        }
+
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        locale_set_current($oldLocale);
+    }
+});
+
 exit(test_summary());

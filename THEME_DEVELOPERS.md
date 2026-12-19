@@ -30,6 +30,7 @@ theme/
   layouts/           page wrappers (default, blog, search, …)
   components/        one file per component
   partials/          shared PHP/CSS includes (form.php, pager.php, …)
+  lang/              interface strings (one <locale>.php file per locale)
   assets/            css, js, images, vendored libraries
     icons/           SVG icons the icon field and theme_icon() use
     previews/        one image per component for the Add section dialog
@@ -561,3 +562,25 @@ they are all `ok`:
 
 Run it after any manifest change; a name that does not resolve is otherwise a
 blank 500 or a "component not found" placeholder only a visitor would see.
+
+---
+
+## 16. Theme interface strings and the language switcher
+
+`theme/lang/<locale>.php` returns an array of `key => text`.
+`theme_trans($key, $replace = [])` uses the current locale's file, then the
+default locale's file, then the key itself; `:name` placeholders are replaced
+longest-name first. Keep component labels, schema labels and default prop
+values in the component — they are content/developer data, not interface text.
+
+The shipped theme puts its search, pager, empty-state, form and accessible
+labels in `theme/lang/en.php` and `theme/lang/sv.php`. A locale enabled in
+Settings uses the default theme strings until a matching
+`theme/lang/<locale>.php` exists.
+
+The shipped header renders a language switcher from
+`content_locale_alternates($page)` whenever more than one locale is enabled.
+Labels come from Settings and links are absolute; a locale without a
+translation still links to its valid fallback URL. The switcher appears on
+content pages and the locale home; taxonomy archives have no locale versions
+yet, so the header leaves it off there.

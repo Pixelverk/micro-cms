@@ -67,7 +67,7 @@ return [
                             <div class="text-center">
                                 <?php if (!empty($props['contact_title'])): ?><div class="h6 fw-bolder"><?= e($props['contact_title']) ?></div><?php endif; ?>
                                 <?php if (!empty($props['contact_email'])): ?>
-                                    <p class="text-muted mb-0">Contact us at<br /><a href="mailto:<?= e($props['contact_email']) ?>"><?= e($props['contact_email']) ?></a></p>
+                                    <p class="text-muted mb-0"><?= e(theme_trans('contact_us_at')) ?><br /><a href="mailto:<?= e($props['contact_email']) ?>"><?= e($props['contact_email']) ?></a></p>
                                 <?php endif; ?>
                             </div>
                         </div>

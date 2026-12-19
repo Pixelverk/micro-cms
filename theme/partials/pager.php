@@ -25,20 +25,20 @@ if (!is_array($pager) || (int) ($pager['pages'] ?? 1) <= 1) {
 }
 
 $pagerUrl   = $pagerUrl ?? url();
-$pagerLabel = $pagerLabel ?? 'Listing pages';
+$pagerLabel = $pagerLabel ?? theme_trans('pager_listing');
 $current    = (int) $pager['page'];
 $last       = (int) $pager['pages'];
 ?>
 <nav class="pagination search-pagination" aria-label="<?= e($pagerLabel) ?>">
     <?php if ($current > 1): ?>
-        <a class="btn btn-outline-primary" href="<?= e(pagination_url($pagerUrl, $current - 1)) ?>">&larr; Previous</a>
+        <a class="btn btn-outline-primary" href="<?= e(pagination_url($pagerUrl, $current - 1)) ?>">&larr; <?= e(theme_trans('pager_previous')) ?></a>
     <?php endif; ?>
 
     <span class="text-muted">
-        Page <?= $current ?> of <?= $last ?>
+        <?= e(theme_trans('pager_page_of', ['page' => $current, 'pages' => $last])) ?>
     </span>
 
     <?php if ($current < $last): ?>
-        <a class="btn btn-outline-primary" href="<?= e(pagination_url($pagerUrl, $current + 1)) ?>">Next &rarr;</a>
+        <a class="btn btn-outline-primary" href="<?= e(pagination_url($pagerUrl, $current + 1)) ?>"><?= e(theme_trans('pager_next')) ?> &rarr;</a>
     <?php endif; ?>
 </nav>

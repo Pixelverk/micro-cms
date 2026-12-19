@@ -88,7 +88,7 @@ CSS,
         <div class="container px-5">
             <div class="row align-items-center justify-content-between flex-column flex-sm-row">
                 <div class="col-auto">
-                    <div class="small m-0 text-white">Copyright &copy; Your Website <?= $year ?></div>
+                    <div class="small m-0 text-white"><?= e(theme_trans('footer_copyright', ['year' => $year])) ?></div>
                 </div>
                 <div class="col-auto">
                     <?php foreach ($menu['items'] as $index => $item): ?>

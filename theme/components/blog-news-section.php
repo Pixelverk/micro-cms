@@ -29,12 +29,12 @@ return [
                             <a class="link-dark" href="<?= e(content_url($post)) ?>"><h3><?= e($post['title']) ?></h3></a>
                         </div>
                     <?php endforeach; ?>
-                    <?php if (!$posts): ?><p class="text-muted">No published posts yet.</p><?php endif; ?>
+                    <?php if (!$posts): ?><p class="text-muted"><?= e(theme_trans('blog_news_empty')) ?></p><?php endif; ?>
                 </div>
                 <div class="col-xl-4">
                     <div class="card border-0 h-100">
                         <div class="card-body p-4 d-flex align-items-center justify-content-center">
-                            <div class="text-center"><div class="h6 fw-bolder">Contact</div><p class="text-muted mb-0">For press inquiries, email us at<br /><a href="mailto:<?= e($props['contact_email'] ?? '') ?>"><?= e($props['contact_email'] ?? '') ?></a></p></div>
+                            <div class="text-center"><div class="h6 fw-bolder"><?= e(theme_trans('contact_label')) ?></div><p class="text-muted mb-0"><?= e(theme_trans('press_inquiries')) ?><br /><a href="mailto:<?= e($props['contact_email'] ?? '') ?>"><?= e($props['contact_email'] ?? '') ?></a></p></div>
                         </div>
                     </div>
                 </div>

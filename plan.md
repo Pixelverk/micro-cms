@@ -42,7 +42,7 @@ These are not up for renegotiation inside a phase:
 * **D — multi-language front end** (site locales in Settings, a translation per
   content item, non-default locale URL prefixes and the editor's locale
   switcher; default URLs unchanged). Phases D1–D7, with optional D8, in the
-  track at the end of this file. D1–D4 shipped; D5–D7 planned; decisions
+  track at the end of this file. D1–D5 shipped; D6–D7 planned; decisions
   confirmed.
 * **E — structure refactor** (organisational only: `core/` grouped into modules
   plus the boundary fixes that make the modules point one way; no behaviour
@@ -2646,7 +2646,7 @@ comment describe the policy and the public-page exception.
 
 # Track D — multi-language front end
 
-**Status:** D1–D4 shipped; D5–D7 planned; D8 optional. Decisions confirmed.
+**Status:** D1–D5 shipped; D6–D7 planned; D8 optional. Decisions confirmed.
 Revives the deferred design from `old-plan.md` and adapts it to the current
 admin shell, generic taxonomies, content package, search, static export and
 CSP.
@@ -2810,7 +2810,7 @@ a one-locale site do not change.
 | **D2** | Locale-aware front routing, loaders, content/menu URLs, fallback noindex, cache invalidation and path redirects. **Shipped.** | L |
 | **D3** | Canonical, hreflang, `og:locale`, JSON-LD `inLanguage`, sitemap locale URLs and alternates. **Shipped.** | M |
 | **D4** | Admin locale switcher, translation save/preview, completeness, media/link scans. **Shipped.** | L |
-| **D5** | Theme UI translation files, front helper and language switcher. | M |
+| **D5** | Theme UI translation files, front helper and language switcher. **Shipped.** | M |
 | **D6** | Locale-aware search and translation index. | M |
 | **D7** | Content package, warm cache and static export for translations/locales. | M |
 | **D8** | Optional, confirmed separately: per-locale menu labels and taxonomy names/archives. | L |
@@ -2938,6 +2938,22 @@ console/CSP errors.
   nonce on any new inline script).
 
 ### D5 — Theme UI strings and language switcher
+
+**Shipped.** Added `theme_trans()` with current-locale → default-locale → key
+fallback and longest-first `:name` replacement, plus `theme/lang/en.php` and
+`theme/lang/sv.php`. The shipped theme's search, pager, archive, card,
+footer, form (including submit/default messages and the honeypot) and
+accessible labels now use it; component labels, schema labels and default prop
+values stay content/developer data. The header renders a language switcher
+from `content_locale_alternates($page)` only when more than one locale is
+enabled and the page has a locale version: content pages and the locale home.
+Fallback links are valid, and taxonomy archives show no switcher. The in-app
+theme guide and `THEME_DEVELOPERS.md` show the file and helper. Tests cover the
+fallback chain, placeholder order, switcher markup, labels, fallback URLs and
+the single-locale/taxonomy omissions. Browser checks covered the switcher and
+content UI in English and Swedish, search and form labels in both, the Swedish
+pager, the taxonomy archive's labels and missing switcher, and desktop and
+mobile header layout.
 
 * Add `theme/lang/<locale>.php` (key => text) and a front helper
   `theme_trans($key, $replace = [])` — named `theme_trans`, not `t()`, because

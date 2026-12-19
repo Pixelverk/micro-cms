@@ -128,7 +128,7 @@ function docs_content(): array
                     ]],
                 ],
                 'Folder layout' => [
-                    ['code' => "theme/\n  theme.php          manifest: layouts, content types, assets\n  layouts/           page wrappers (default, blog, search, …)\n  components/        one file per component\n  partials/          shared PHP/CSS includes\n  assets/            css, js, images, vendored libraries"],
+                    ['code' => "theme/\n  theme.php          manifest: layouts, content types, assets\n  layouts/           page wrappers (default, blog, search, …)\n  components/        one file per component\n  partials/          shared PHP/CSS includes\n  lang/              interface strings (one <locale>.php file per locale)\n  assets/            css, js, images, vendored libraries"],
                     ['p' => 'Content, users and settings live in SQLite under storage/. Core code is in core/ — you should rarely need to change it.'],
                 ],
                 'The theme manifest' => [
@@ -181,6 +181,7 @@ function docs_content(): array
                         'asset($path)' => 'Theme asset URL',
                         'theme_icon($name)' => 'Inline SVG icon from theme/assets/icons/',
                         'theme_icons()' => 'Every icon the theme ships, sorted',
+                        'theme_trans($key, $replace = [])' => 'Theme interface text; falls back to the default locale, then the key',
                         'load_content_by_slug($slug)' => 'Load a page by its URL path',
                         'load_content_by_id($id)' => 'Load a page by id',
                         'list_content($type, $filters)' => 'List items of a type',
@@ -221,6 +222,11 @@ function docs_content(): array
                         'notification_email_setting names a Settings value, which may hold several comma-separated addresses',
                         'store_submission => false validates and emails without keeping the submission',
                     ]],
+                ],
+                'Theme interface strings' => [
+                    ['p' => 'theme/lang/<locale>.php returns an array of key => text. theme_trans($key, $replace = []) uses the current locale file, falls back to the default locale file and then the key, and replaces :name placeholders longest-name first. Keep component labels, schema labels and default prop values in the component.'],
+                    ['code' => "<?php\n// theme/lang/en.php\nreturn [\n    'pager_next' => 'Next',\n    'pager_page_of' => 'Page :page of :pages',\n];"],
+                    ['p' => 'The shipped header renders a language switcher with content_locale_alternates($page) when more than one locale is enabled. Labels come from Settings; a locale without a translation still links to its fallback URL. Taxonomy archives have no locale versions yet.'],
                 ],
                 'Layouts' => [
                     ['p' => 'A layout receives $page, $headerComponent, $footerComponent and the CSS/JS arrays by reference. It renders the header, the main content, then the footer:'],

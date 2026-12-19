@@ -526,7 +526,7 @@ t('status feedback is announced and the landmarks are named', function () {
     assert_contains('admin_trans(\'nav_aria_main\')', $sidebar, 'the admin nav is named');
 
     $header = (string) file_get_contents(CMS_PATH . '/theme/components/site-header.php');
-    assert_contains('aria-label="Main"', $header, 'the public nav is named');
+    assert_contains('aria-label="<?= e(theme_trans(\'main_navigation\')) ?>"', $header, 'the public nav is named');
 });
 
 t('core modules only depend downward', function () {

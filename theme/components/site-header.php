@@ -58,6 +58,11 @@ return [
     font-size: 0.9rem;
 }
 .navbar-search input::placeholder { color: rgba(255, 255, 255, 0.6); }
+.site-locales { display: flex; align-items: center; gap: 0.4rem; margin-right: 0.75rem; }
+.site-locale { color: rgba(255, 255, 255, 0.65); font-size: 0.85rem; text-decoration: none; white-space: nowrap; }
+.site-locale:hover, .site-locale:focus { color: #fff; }
+.site-locale.is-current { color: #fff; font-weight: 600; }
+.site-locale.is-fallback:not(.is-current) { color: rgba(255, 255, 255, 0.45); }
 @media (max-width: 991.98px) { .navbar-search { margin-left: 0; } .navbar-search input[type="search"] { width: 100%; } }
 .navbar-brand img { height: 2rem; width: auto; }
 CSS,
@@ -72,6 +77,7 @@ CSS,
     // Items arrive resolved: URL, whether the link still points at something,
     // and which one is the page being served.
     $menu = get_menu_for_location((string) ($props['menu'] ?? 'main'));
+    $localeLinks = content_locale_alternates($page);
 
     $renderItems = function (array $items, bool $nested = false) use (&$renderItems): void {
         foreach ($items as $index => $item) {
@@ -117,18 +123,30 @@ CSS,
             <?php $brandLogo = site_logo_url(); ?>
             <a href="<?= e(locale_home_url()) ?>" class="navbar-brand">
                 <?php if ($brandLogo !== ''): ?>
-                    <img src="<?= e($brandLogo) ?>" alt="<?= e((string) get_setting('site_title', 'Home')) ?>">
+                    <img src="<?= e($brandLogo) ?>" alt="<?= e((string) get_setting('site_title', theme_trans('site_home'))) ?>">
                 <?php else: ?>
                     <?= e((string) get_setting('site_title', 'Start Bootstrap')) ?>
                 <?php endif; ?>
             </a>
             <form class="navbar-search" method="get" action="<?= e(url('search')) ?>" role="search">
                 <input type="search" name="q" value="<?= e($_GET['q'] ?? '') ?>"
-                       placeholder="Search…" aria-label="Search this site">
+                       placeholder="<?= e(theme_trans('search_header_placeholder')) ?>" aria-label="<?= e(theme_trans('search_label')) ?>">
             </form>
 
-            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarSupportedContent" aria-controls="navbarSupportedContent" aria-expanded="false" aria-label="Toggle navigation"><span class="navbar-toggler-icon"></span></button>
-            <nav class="collapse navbar-collapse site-header-menu" id="navbarSupportedContent" aria-label="Main">
+            <?php if (count($localeLinks) > 1): ?>
+                <nav class="site-locales" aria-label="<?= e(theme_trans('language_switcher')) ?>">
+                    <?php foreach ($localeLinks as $alternate): ?>
+                        <a class="site-locale<?= $alternate['current'] ? ' is-current' : '' ?><?= $alternate['translated'] ? '' : ' is-fallback' ?>"
+                           href="<?= e($alternate['url']) ?>"
+                           hreflang="<?= e($alternate['code']) ?>"
+                           lang="<?= e($alternate['code']) ?>"
+                           <?php if ($alternate['current']): ?>aria-current="page"<?php endif; ?>><?= e($alternate['label']) ?></a>
+                    <?php endforeach; ?>
+                </nav>
+            <?php endif; ?>
+
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarSupportedContent" aria-controls="navbarSupportedContent" aria-expanded="false" aria-label="<?= e(theme_trans('toggle_navigation')) ?>"><span class="navbar-toggler-icon"></span></button>
+            <nav class="collapse navbar-collapse site-header-menu" id="navbarSupportedContent" aria-label="<?= e(theme_trans('main_navigation')) ?>">
                 <ul class="navbar-nav ms-auto mb-2 mb-lg-0">
                     <?php $renderItems($menu['items']); ?>
                 </ul>

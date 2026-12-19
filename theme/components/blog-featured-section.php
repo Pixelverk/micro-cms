@@ -33,10 +33,10 @@ CSS,
                     <div class="row gx-0">
                         <div class="col-lg-6 col-xl-5 py-lg-5">
                             <div class="p-4 p-md-5">
-                                <div class="badge bg-primary bg-gradient rounded-pill mb-2">News</div>
+                                <div class="badge bg-primary bg-gradient rounded-pill mb-2"><?= e(theme_trans('badge_news')) ?></div>
                                 <div class="h2 fw-bolder"><?= e($post['title']) ?></div>
                                 <?php if ($excerpt): ?><p><?= e($excerpt) ?></p><?php endif; ?>
-                                <a class="stretched-link text-decoration-none" href="<?= e(content_url($post)) ?>">Read more <?= theme_icon('arrow-right') ?></a>
+                                <a class="stretched-link text-decoration-none" href="<?= e(content_url($post)) ?>"><?= e(theme_trans('read_more')) ?> <?= theme_icon('arrow-right') ?></a>
                             </div>
                         </div>
                         <div class="col-lg-6 col-xl-7">

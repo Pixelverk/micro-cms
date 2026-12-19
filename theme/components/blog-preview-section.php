@@ -64,8 +64,8 @@ return [
             <aside class="bg-primary bg-gradient rounded-3 p-4 p-sm-5 mt-5">
                 <div class="d-flex align-items-center justify-content-between flex-column flex-xl-row text-center text-xl-start">
                     <div class="mb-4 mb-xl-0">
-                        <div class="fs-3 fw-bold text-white">New products, delivered to you.</div>
-                        <div class="text-white-50">Sign up for our newsletter for the latest updates.</div>
+                        <div class="fs-3 fw-bold text-white"><?= e(theme_trans('newsletter_pitch_title')) ?></div>
+                        <div class="text-white-50"><?= e(theme_trans('newsletter_pitch_text')) ?></div>
                     </div>
                     <div class="ms-xl-4">
                         <?php
@@ -76,9 +76,9 @@ return [
                             'type'    => 'newsletter',
                             'variant' => 'inline',
                             'id'      => $id,
-                            'submit'  => 'Sign up',
-                            'success' => 'Thanks for signing up!',
-                            'error'   => 'Something went wrong. Please try again later.',
+                            'submit'  => theme_trans('form_sign_up'),
+                            'success' => theme_trans('form_signup_success'),
+                            'error'   => theme_trans('form_error_default'),
                             'page_id' => (int) ($props['_page_id'] ?? 0),
                         ];
 
