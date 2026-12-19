@@ -140,6 +140,100 @@ t('the homepage canonical is the site root', function () {
     assert_eq('https://example.com/', $seo['canonical']);
 });
 
+t('locale pages carry canonical, hreflang, og locale and inLanguage metadata', function () {
+    $oldLocales = get_setting('locales');
+    $oldSiteUrl = get_setting('site_url');
+    $oldLocale  = current_locale();
+    $sourceId = 0;
+    $fallbackId = 0;
+    $translationId = 0;
+
+    set_setting('site_url', 'https://example.com');
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+    locale_set_current('en');
+
+    try {
+        $sourceId = seed_content([
+            'slug'         => 'seo-locale-source',
+            'title'        => 'SEO Locale Source',
+            'status'       => 'published',
+            'published_at' => time() - 10,
+        ]);
+        $fallbackId = seed_content([
+            'slug'         => 'seo-locale-fallback',
+            'title'        => 'SEO Locale Fallback',
+            'status'       => 'published',
+            'published_at' => time() - 10,
+        ]);
+        $translationId = seed_content_translation($sourceId, 'sv', [
+            'title' => 'SEO Locale Source SV',
+            'slug'  => 'seo-locale-source-sv',
+        ]);
+
+        $default   = load_content_by_slug('seo-locale-source');
+        $translated = load_content_by_slug('seo-locale-source-sv', null, 'sv');
+        $fallback  = load_content_by_slug('seo-locale-fallback', null, 'sv');
+
+        assert_true(is_array($default) && is_array($translated) && is_array($fallback), 'the fixture pages resolve');
+
+        $seo = seo_metadata($default);
+        assert_eq('https://example.com/seo-locale-source', $seo['canonical']);
+        assert_eq([
+            ['hreflang' => 'en', 'href' => 'https://example.com/seo-locale-source/'],
+            ['hreflang' => 'sv', 'href' => 'https://example.com/sv/seo-locale-source-sv/'],
+            ['hreflang' => 'x-default', 'href' => 'https://example.com/seo-locale-source/'],
+        ], $seo['hreflang']);
+        assert_eq('en', $seo['og_locale']);
+        assert_eq(['sv'], $seo['og_locale_alternates']);
+        assert_contains("link rel='alternate' hreflang='sv' href='https://example.com/sv/seo-locale-source-sv/'", seo_head_tags($default));
+        assert_contains("<meta property='og:locale' content='en'>", seo_head_tags($default));
+        assert_contains("<meta property='og:locale:alternate' content='sv'>", seo_head_tags($default));
+        assert_contains('"inLanguage":"en"', seo_json_ld($default));
+
+        $seoSv = seo_metadata($translated);
+        assert_eq('https://example.com/sv/seo-locale-source-sv', $seoSv['canonical']);
+        assert_eq('sv', $seoSv['og_locale']);
+        assert_eq(['en'], $seoSv['og_locale_alternates']);
+        assert_eq([
+            ['hreflang' => 'en', 'href' => 'https://example.com/seo-locale-source/'],
+            ['hreflang' => 'sv', 'href' => 'https://example.com/sv/seo-locale-source-sv/'],
+            ['hreflang' => 'x-default', 'href' => 'https://example.com/seo-locale-source/'],
+        ], $seoSv['hreflang']);
+        assert_contains('"inLanguage":"sv"', seo_json_ld($translated));
+
+        $seoFallback = seo_metadata($fallback);
+        assert_eq('https://example.com/seo-locale-fallback', $seoFallback['canonical'], 'a fallback canonical is the default URL');
+        assert_eq('noindex, follow', $seoFallback['robots']);
+        assert_eq([], $seoFallback['hreflang'], 'fallback pages carry no hreflang set');
+        assert_eq('sv', $seoFallback['og_locale']);
+        assert_eq([], $seoFallback['og_locale_alternates']);
+        assert_not_contains("hreflang='", seo_head_tags($fallback), 'fallback pages omit alternate links');
+    } finally {
+        if ($translationId > 0) {
+            db()->prepare("DELETE FROM content_translations WHERE id = :id")->execute(['id' => $translationId]);
+        }
+
+        foreach ([$sourceId, $fallbackId] as $id) {
+            if ($id > 0) {
+                db()->prepare("DELETE FROM content WHERE id = :id")->execute(['id' => $id]);
+            }
+        }
+
+        foreach (['locales' => $oldLocales, 'site_url' => $oldSiteUrl] as $key => $value) {
+            if ($value === null) {
+                db()->prepare("DELETE FROM settings WHERE `key` = :key")->execute(['key' => $key]);
+            } else {
+                set_setting($key, $value);
+            }
+        }
+
+        locale_set_current($oldLocale);
+    }
+});
+
 t('unpublished states are always noindex', function () {
     foreach (['draft', 'scheduled', 'archived'] as $status) {
         assert_eq('noindex, nofollow', seo_metadata(seo_page(['status' => $status]))['robots']);
@@ -385,6 +479,106 @@ t('the sitemap skips items whose robots override is noindex', function () {
     assert_contains('https://example.com/about/', $xml, 'other pages are still listed');
 
     db()->exec("DELETE FROM content WHERE slug = 'noindex-sitemap'");
+});
+
+t('the sitemap lists translated URLs with locale alternates and each row own lastmod', function () {
+    $oldLocales = get_setting('locales');
+    $oldSiteUrl = get_setting('site_url');
+    $oldLocale  = current_locale();
+    $sourceId = 0;
+    $fallbackId = 0;
+    $translationId = 0;
+
+    set_setting('site_url', 'https://example.com');
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+    locale_set_current('en');
+
+    try {
+        $sourceId = seed_content([
+            'slug'         => 'sitemap-locale-source',
+            'title'        => 'Sitemap Locale Source',
+            'status'       => 'published',
+            'published_at' => strtotime('2022-02-03 04:05:06'),
+        ]);
+        $fallbackId = seed_content([
+            'slug'         => 'sitemap-locale-fallback',
+            'title'        => 'Sitemap Locale Fallback',
+            'status'       => 'published',
+            'published_at' => strtotime('2022-02-03 04:05:06'),
+        ]);
+        $translationId = seed_content_translation($sourceId, 'sv', [
+            'title'      => 'Sitemap Locale Source SV',
+            'slug'       => 'sitemap-locale-source-sv',
+            'created_at' => strtotime('2020-01-01 00:00:00'),
+            'updated_at' => strtotime('2020-01-02 03:04:05'),
+        ]);
+
+        $xmlText = generate_sitemap();
+        $xml = new SimpleXMLElement($xmlText);
+        $xml->registerXPathNamespace('s', 'http://www.sitemaps.org/schemas/sitemap/0.9');
+
+        $defaultNodes = $xml->xpath('//s:url[s:loc="https://example.com/sitemap-locale-source/"]');
+        assert_count(1, $defaultNodes, 'the default URL is listed once');
+
+        $defaultNode = $defaultNodes[0];
+        assert_eq(
+            '2022-02-03',
+            (string) $defaultNode->children('http://www.sitemaps.org/schemas/sitemap/0.9')->lastmod,
+            'the default URL keeps the base row date'
+        );
+
+        $links = [];
+        foreach ($defaultNode->children('http://www.w3.org/1999/xhtml')->link as $link) {
+            $links[(string) $link->attributes()->hreflang] = (string) $link->attributes()->href;
+        }
+
+        assert_eq([
+            'en'        => 'https://example.com/sitemap-locale-source/',
+            'sv'        => 'https://example.com/sv/sitemap-locale-source-sv/',
+            'x-default' => 'https://example.com/sitemap-locale-source/',
+        ], $links, 'the default entry carries the full alternate set');
+
+        $translatedNodes = $xml->xpath('//s:url[s:loc="https://example.com/sv/sitemap-locale-source-sv/"]');
+        assert_count(1, $translatedNodes, 'the translated URL is listed once');
+        assert_eq(
+            '2020-01-02',
+            (string) $translatedNodes[0]->children('http://www.sitemaps.org/schemas/sitemap/0.9')->lastmod,
+            'the translated URL uses its own row date'
+        );
+
+        $translatedLinks = [];
+        foreach ($translatedNodes[0]->children('http://www.w3.org/1999/xhtml')->link as $link) {
+            $translatedLinks[(string) $link->attributes()->hreflang] = (string) $link->attributes()->href;
+        }
+
+        assert_eq($links, $translatedLinks, 'both URL entries carry the same alternates');
+        assert_contains('xmlns:xhtml="http://www.w3.org/1999/xhtml"', $xmlText);
+        assert_not_contains('sv/sitemap-locale-fallback', $xmlText, 'a fallback locale URL stays out');
+        assert_contains('https://example.com/sitemap-locale-fallback/', $xmlText, 'its default URL is still listed');
+    } finally {
+        if ($translationId > 0) {
+            db()->prepare("DELETE FROM content_translations WHERE id = :id")->execute(['id' => $translationId]);
+        }
+
+        foreach ([$sourceId, $fallbackId] as $id) {
+            if ($id > 0) {
+                db()->prepare("DELETE FROM content WHERE id = :id")->execute(['id' => $id]);
+            }
+        }
+
+        foreach (['locales' => $oldLocales, 'site_url' => $oldSiteUrl] as $key => $value) {
+            if ($value === null) {
+                db()->prepare("DELETE FROM settings WHERE `key` = :key")->execute(['key' => $key]);
+            } else {
+                set_setting($key, $value);
+            }
+        }
+
+        locale_set_current($oldLocale);
+    }
 });
 
 t('the rendered page carries the SEO tags end to end', function () {

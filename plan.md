@@ -42,7 +42,7 @@ These are not up for renegotiation inside a phase:
 * **D — multi-language front end** (site locales in Settings, a translation per
   content item, non-default locale URL prefixes and the editor's locale
   switcher; default URLs unchanged). Phases D1–D7, with optional D8, in the
-  track at the end of this file. D1–D2 shipped; D3–D7 planned; decisions
+  track at the end of this file. D1–D3 shipped; D4–D7 planned; decisions
   confirmed.
 * **E — structure refactor** (organisational only: `core/` grouped into modules
   plus the boundary fixes that make the modules point one way; no behaviour
@@ -2646,7 +2646,7 @@ comment describe the policy and the public-page exception.
 
 # Track D — multi-language front end
 
-**Status:** D1–D2 shipped; D3–D7 planned; D8 optional. Decisions confirmed.
+**Status:** D1–D3 shipped; D4–D7 planned; D8 optional. Decisions confirmed.
 Revives the deferred design from `old-plan.md` and adapts it to the current
 admin shell, generic taxonomies, content package, search, static export and
 CSP.
@@ -2808,7 +2808,7 @@ a one-locale site do not change.
 | --- | --- | --- |
 | **D1** | Locale setting, validation/Health, translation table and migration, locale helpers and cleanup. No public URL or editor change yet. **Shipped.** | M |
 | **D2** | Locale-aware front routing, loaders, content/menu URLs, fallback noindex, cache invalidation and path redirects. **Shipped.** | L |
-| **D3** | Canonical, hreflang, `og:locale`, JSON-LD `inLanguage`, sitemap locale URLs and alternates. | M |
+| **D3** | Canonical, hreflang, `og:locale`, JSON-LD `inLanguage`, sitemap locale URLs and alternates. **Shipped.** | M |
 | **D4** | Admin locale switcher, translation save/preview, completeness, media/link scans. | L |
 | **D5** | Theme UI translation files, front helper and language switcher. | M |
 | **D6** | Locale-aware search and translation index. | M |
@@ -2872,6 +2872,20 @@ link and the untouched default page.
   pages; nested localized paths; menus; cache refresh after a save; redirects.
 
 ### D3 — SEO, hreflang and sitemap
+
+**Shipped.** Fallback locale pages canonical to the default URL and carry no
+alternates; default and translated pages carry hreflang for the default plus
+every translated locale and an `x-default` at the default. Head metadata adds
+`og:locale` and `og:locale:alternate`, and JSON-LD carries `inLanguage`. The
+shared `content_locale_alternates()` helper now lives in platform so SEO, the
+sitemap and the later theme switcher use the same URL/translated/current data.
+The sitemap lists default and translated content URLs with alternates and each
+row's own lastmod; fallback and noindex entries stay out, and taxonomy archives
+remain default. Tests cover head metadata, canonical/robots/hreflang,
+`og:locale`, JSON-LD, the served sitemap and translation lastmods; the browser
+check covered canonical, robots, hreflang, Open Graph and `inLanguage` on
+default, translated, fallback and translated-home pages. The translation-save
+call into `save_sitemap()` arrives with D4's translation save path.
 
 * Fallback canonical to the default URL; hreflang alternates on default and
   translated pages for the default plus every translated locale; `x-default` at

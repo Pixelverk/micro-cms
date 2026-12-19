@@ -2433,6 +2433,7 @@ t('a locale URL renders its translation, falls back with noindex and leaves the 
     $oldLocales = get_setting('locales');
     $oldLocale  = current_locale();
     $oldHomepage = get_setting('homepage_id');
+    $oldSiteUrl = get_setting('site_url');
     $translationId = 0;
     $homeTranslationId = 0;
     $pageId        = 0;
@@ -2448,6 +2449,8 @@ t('a locale URL renders its translation, falls back with noindex and leaves the 
     locale_set_current('en');
 
     try {
+        set_setting('site_url', 'https://example.com');
+
         $pageId = seed_content([
             'slug'         => 'locale-source',
             'title'        => 'Locale Source',
@@ -2485,12 +2488,23 @@ t('a locale URL renders its translation, falls back with noindex and leaves the 
         assert_contains("<html lang='sv'>", $body);
         assert_contains('Locale Source SV', $body);
         assert_not_contains("content='noindex, follow'", $body, 'an existing translation is indexable');
+        assert_contains("rel='canonical' href='https://example.com/sv/locale-source-sv'", $body);
+        assert_contains("link rel='alternate' hreflang='en' href='https://example.com/locale-source/'", $body);
+        assert_contains("link rel='alternate' hreflang='sv' href='https://example.com/sv/locale-source-sv/'", $body);
+        assert_contains("link rel='alternate' hreflang='x-default' href='https://example.com/locale-source/'", $body);
+        assert_contains("<meta property='og:locale' content='sv'>", $body);
+        assert_contains("<meta property='og:locale:alternate' content='en'>", $body);
+        assert_contains('"inLanguage":"sv"', $body);
 
         [$status, $fallback] = http('GET', $base . '/sv/locale-fallback/', false);
         assert_eq(200, $status, 'a page without a translation still serves');
         assert_contains("<html lang='sv'>", $fallback);
         assert_contains('Locale Fallback', $fallback);
         assert_contains("<meta name='robots' content='noindex, follow'>", $fallback, 'fallback content is noindex');
+        assert_contains("rel='canonical' href='https://example.com/locale-fallback'", $fallback, 'fallback canonical is the default URL');
+        assert_not_contains("hreflang='", $fallback, 'fallback pages omit hreflang');
+        assert_contains("<meta property='og:locale' content='sv'>", $fallback);
+        assert_not_contains('og:locale:alternate', $fallback);
 
         [$status, $missing] = http('GET', $base . '/sv/locale-source/', false);
         assert_eq(404, $status, 'the default slug is not live under the locale when a translation slug exists');
@@ -2500,6 +2514,7 @@ t('a locale URL renders its translation, falls back with noindex and leaves the 
         assert_eq(200, $status, 'the locale root serves the homepage');
         assert_contains("<html lang='sv'>", $home);
         assert_contains("<meta name='robots' content='noindex, follow'>", $home, 'a fallback homepage is noindex');
+        assert_contains("rel='canonical' href='https://example.com/'", $home);
 
         $homeTranslationId = seed_content_translation($homeId, 'sv', [
             'title' => 'Locale Home SV',
@@ -2511,11 +2526,32 @@ t('a locale URL renders its translation, falls back with noindex and leaves the 
         assert_eq(200, $status, 'the translated locale root serves');
         assert_contains('Locale Home SV', $translatedHome);
         assert_not_contains("content='noindex, follow'", $translatedHome, 'a translated homepage is indexable');
+        assert_contains("rel='canonical' href='https://example.com/sv/'", $translatedHome);
+        assert_contains("link rel='alternate' hreflang='en' href='https://example.com/'", $translatedHome);
+        assert_contains("link rel='alternate' hreflang='sv' href='https://example.com/sv/'", $translatedHome);
+        assert_contains("link rel='alternate' hreflang='x-default' href='https://example.com/'", $translatedHome);
+        assert_contains("<meta property='og:locale' content='sv'>", $translatedHome);
+        assert_contains("<meta property='og:locale:alternate' content='en'>", $translatedHome);
 
         [$status, $default] = http('GET', $base . '/locale-source/', false);
         assert_eq(200, $status, 'the default URL is untouched');
         assert_contains("<html lang='en'>", $default);
         assert_contains('Locale Source', $default);
+        assert_contains("rel='canonical' href='https://example.com/locale-source'", $default);
+        assert_contains("link rel='alternate' hreflang='sv' href='https://example.com/sv/locale-source-sv/'", $default);
+        assert_contains("<meta property='og:locale' content='en'>", $default);
+        assert_contains("<meta property='og:locale:alternate' content='sv'>", $default);
+
+        // Translation saves rebuild the stored sitemap; these seeded rows do
+        // the same so the served XML is current.
+        save_sitemap();
+
+        [$status, $sitemap] = http('GET', $base . '/sitemap.xml', false);
+        assert_eq(200, $status, 'the sitemap serves');
+        assert_contains('<loc>https://example.com/sv/locale-source-sv/</loc>', $sitemap);
+        assert_contains('<loc>https://example.com/sv/</loc>', $sitemap);
+        assert_contains('hreflang="sv" href="https://example.com/sv/locale-source-sv/"', $sitemap);
+        assert_not_contains('sv/locale-fallback', $sitemap, 'fallback locale URLs stay out of the sitemap');
     } finally {
         if ($translationId > 0) {
             db()->prepare("DELETE FROM content_translations WHERE id = :id")->execute(['id' => $translationId]);
@@ -2540,6 +2576,12 @@ t('a locale URL renders its translation, falls back with noindex and leaves the 
             db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
         } else {
             set_setting('locales', $oldLocales);
+        }
+
+        if ($oldSiteUrl === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'site_url'")->execute();
+        } else {
+            set_setting('site_url', $oldSiteUrl);
         }
 
         locale_set_current($oldLocale);

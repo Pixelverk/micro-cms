@@ -887,97 +887,6 @@ function save_content(string $type, string $slug, array $data, ?int $id = null, 
 
 
 /**
- * Build full slug path recursively for a single page
- */
-function build_full_slug(array $item, array $allItems): string {
-    $path = [$item['slug']];
-    $parentId = $item['parent_id'] ?? null;
-    while ($parentId) {
-        $found = false;
-        foreach ($allItems as $p) {
-            if ($p['id'] === $parentId) {
-                array_unshift($path, $p['slug']);
-                $parentId = $p['parent_id'];
-                $found = true;
-                break;
-            }
-        }
-        if (!$found) break; // just in case
-    }
-    return implode('/', $path);
-}
-
-
-
-/**
- * The URL prefix a content type is served under.
- *
- * The Settings value wins, then the type's manifest entry, which is the same
- * order the router, the sitemap and the search index resolve it in.
- */
-function content_url_prefix(string $type): string
-{
-    $settings = load_settings();
-    $theme    = theme_config();
-
-    return (string) ($settings['content_prefixes'][$type] ?? $theme['content_types'][$type]['url_prefix'] ?? '');
-}
-
-
-
-/**
- * Rows of one content type, with just what building a full slug path needs.
- *
- * Trashed rows are excluded; drafts are not, because a published child still
- * lives under its parent's slug. A locale uses each translation's slug where
- * one exists, so a full path can be built for it; the default is the current
- * locale.
- *
- * @return list<array{id: int, type: string, slug: string, parent_id: int|null}>
- */
-function content_path_rows(string $type, ?string $locale = null): array
-{
-    $locale    = $locale ?? current_locale();
-    $localized = $locale !== default_locale();
-    $pdo       = db();
-
-    if ($localized) {
-        $stmt = $pdo->prepare("
-            SELECT c.id, c.type,
-                   CASE WHEN t.slug IS NOT NULL AND t.slug <> '' THEN t.slug ELSE c.slug END AS slug,
-                   c.parent_id
-            FROM content c
-            LEFT JOIN content_translations t
-              ON t.content_id = c.id AND t.locale = :locale
-            WHERE c.type = :type
-              AND c.deleted_at IS NULL
-            ORDER BY c.id ASC
-        ");
-        $stmt->execute(['type' => $type, 'locale' => $locale]);
-    } else {
-        $stmt = $pdo->prepare("
-            SELECT id, type, slug, parent_id
-            FROM content
-            WHERE type = :type
-              AND deleted_at IS NULL
-            ORDER BY id ASC
-        ");
-        $stmt->execute(['type' => $type]);
-    }
-
-    $rows = [];
-
-    foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) ?: [] as $row) {
-        $row['id']        = (int) $row['id'];
-        $row['parent_id'] = $row['parent_id'] !== null ? (int) $row['parent_id'] : null;
-        $rows[]           = $row;
-    }
-
-    return $rows;
-}
-
-
-/**
  * A root-level default-locale content row whose URL starts with this locale
  * code. Non-default locale prefixes are reserved, so such a row would be
  * shadowed by the locale route.
@@ -1032,30 +941,8 @@ function content_locale_root_collision(string $code, ?array $settings = null): ?
  */
 function content_url(array $row, array $allRows = [], ?string $locale = null): string
 {
-    $locale    = $locale ?? current_locale();
-    $type      = (string) ($row['type'] ?? '');
-    $prefix    = content_url_prefix($type);
-    $rows      = $allRows !== [] ? $allRows : content_path_rows($type, $locale);
-    $localized = $row;
-
-    // A caller may hand us the base row (a menu target, for example). Use the
-    // row's localized slug from the path rows when one is there.
-    if (!empty($row['id'])) {
-        foreach ($rows as $candidate) {
-            if ((int) ($candidate['id'] ?? 0) === (int) $row['id']) {
-                $localized['slug'] = (string) ($candidate['slug'] ?? $row['slug'] ?? '');
-                break;
-            }
-        }
-    }
-
-    $path         = build_full_slug($localized, $rows);
-    $localePrefix = $locale === default_locale() ? '' : trim($locale, '/') . '/';
-
-    return url($localePrefix . ($prefix !== '' ? $prefix . '/' : '') . $path);
+    return url(content_path_for_locale($row, $locale, $allRows));
 }
-
-
 
 /**
  * Is a link one we can resolve against this site?

@@ -28,16 +28,31 @@ declare(strict_types=1);
 function seo_canonical_path(array $page): string
 {
     $settings = load_settings();
+    $locale   = (string) ($page['locale'] ?? current_locale());
 
     // Homepage renders at the site root.
     $homepageId = $settings['homepage_id'] ?? null;
+    $isHome     = !empty($page['id']) && $homepageId && (int) $page['id'] === (int) $homepageId;
 
-    if (!empty($page['id']) && $homepageId && (int) $page['id'] === (int) $homepageId) {
-        return '/';
+    if ($isHome) {
+        if (!empty($page['locale_fallback']) || $locale === default_locale()) {
+            return '/';
+        }
+
+        return '/' . trim($locale, '/') . '/';
     }
 
     if (!empty($page['taxonomy']['slug']) && !empty($page['taxonomy']['taxonomy_type'])) {
         return '/' . $page['taxonomy']['taxonomy_type'] . '/' . $page['taxonomy']['slug'] . seo_page_suffix();
+    }
+
+    // A fallback locale page points at the default-language URL.
+    if (!empty($page['locale_fallback']) && ($page['type'] ?? '') !== '') {
+        $path = content_path_for_locale($page, default_locale());
+
+        if ($path !== '') {
+            return '/' . $path . seo_page_suffix();
+        }
     }
 
     return '/' . trim((string) ($page['path'] ?? $page['slug'] ?? ''), '/') . seo_page_suffix();
@@ -58,16 +73,25 @@ function seo_page_suffix(): string
     return $current > 1 ? '?page=' . $current : '';
 }
 
+/**
+ * Open Graph locale values use an underscore between language and region.
+ */
+function seo_og_locale(string $code): string
+{
+    return str_replace('-', '_', $code);
+}
+
 
 /**
  * Resolve every SEO value for a page, applying defaults and fallbacks.
  *
- * @return array<string, string>
+ * @return array<string, mixed>
  */
 function seo_metadata(array $page): array
 {
     $meta      = is_array($page['meta'] ?? null) ? $page['meta'] : [];
     $settings  = load_settings();
+    $locale    = (string) ($page['locale'] ?? current_locale());
 
     $siteTitle = trim((string) ($settings['site_title'] ?? 'My Site'));
     $pageTitle = trim((string) ($page['title'] ?? ''));
@@ -148,12 +172,46 @@ function seo_metadata(array $page): array
         }
     }
 
+    $robots          = seo_robots($page);
+    $hreflang        = [];
+    $ogLocaleAlternates = [];
+    $alternates      = content_locale_alternates($page, $locale);
+
+    // A noindex page, including a fallback page, does not advertise alternates.
+    if (!str_contains($robots, 'noindex') && empty($page['locale_fallback'])) {
+        $translated = array_values(array_filter(
+            $alternates,
+            static fn(array $alternate): bool => $alternate['translated']
+        ));
+
+        if (count($translated) > 1) {
+            foreach ($translated as $alternate) {
+                $hreflang[] = ['hreflang' => $alternate['code'], 'href' => $alternate['url']];
+
+                if (!$alternate['current']) {
+                    $ogLocaleAlternates[] = seo_og_locale($alternate['code']);
+                }
+            }
+
+            foreach ($translated as $alternate) {
+                if ($alternate['code'] === default_locale()) {
+                    $hreflang[] = ['hreflang' => 'x-default', 'href' => $alternate['url']];
+                    break;
+                }
+            }
+        }
+    }
+
     return [
+        'locale'            => $locale,
+        'og_locale'         => seo_og_locale($locale),
+        'og_locale_alternates' => $ogLocaleAlternates,
+        'hreflang'          => $hreflang,
         'title'             => $title,
         'description'       => $description,
         'canonical'         => absolute_url($canonical),
         'canonical_override'=> trim((string) ($meta['canonical'] ?? '')) !== '' ? '1' : '',
-        'robots'            => seo_robots($page),
+        'robots'            => $robots,
         'og_type'           => $ogType,
         'og_title'          => trim((string) ($meta['og_title'] ?? '')) ?: $title,
         'og_description'    => trim((string) ($meta['og_description'] ?? '')) ?: $description,
@@ -240,8 +298,18 @@ function seo_head_tags(array $page): string
     $head .= "<link rel='canonical' href='" . e($seo['canonical']) . "'>\n";
     $head .= "<meta name='robots' content='" . e($seo['robots']) . "'>\n";
 
+    foreach ($seo['hreflang'] as $alternate) {
+        $head .= "<link rel='alternate' hreflang='" . e($alternate['hreflang']) . "' href='" . e($alternate['href']) . "'>\n";
+    }
+
     // Open Graph
     $head .= "<meta property='og:site_name' content='" . e($seo['site_name']) . "'>\n";
+    $head .= "<meta property='og:locale' content='" . e($seo['og_locale']) . "'>\n";
+
+    foreach ($seo['og_locale_alternates'] as $alternate) {
+        $head .= "<meta property='og:locale:alternate' content='" . e($alternate) . "'>\n";
+    }
+
     $head .= "<meta property='og:type' content='" . e($seo['og_type']) . "'>\n";
     $head .= "<meta property='og:title' content='" . e($seo['og_title']) . "'>\n";
     $head .= "<meta property='og:url' content='" . e($seo['canonical']) . "'>\n";
@@ -322,6 +390,7 @@ function seo_json_ld(array $page): string
         '@type'    => $type,
         'name'     => $seo['title'],
         'url'      => $seo['canonical'],
+        'inLanguage' => $seo['locale'],
     ];
 
     if ($seo['description'] !== '') {

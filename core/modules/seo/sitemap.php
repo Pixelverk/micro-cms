@@ -11,7 +11,6 @@ function generate_sitemap(): string
 {
     $theme     = theme_config();
     $settings  = load_settings();
-    $prefixes  = $settings['content_prefixes'] ?? [];
     $types     = array_keys($theme['content_types'] ?? []);
     $homepageId = $settings['homepage_id'] ?? null;
 
@@ -23,10 +22,8 @@ function generate_sitemap(): string
     $now  = time();
 
     foreach ($types as $type) {
-        $prefix = $prefixes[$type] ?? '';
-
         $stmt = $pdo->prepare("
-            SELECT id, slug, meta, updated_at, published_at
+            SELECT id, type, slug, parent_id, meta, updated_at, published_at
             FROM content
             WHERE type = :type
               AND status = 'published'
@@ -37,33 +34,77 @@ function generate_sitemap(): string
         $stmt->execute(['type' => $type, 'now' => $now]);
 
         while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+            $row['id']        = (int) $row['id'];
+            $row['type']      = (string) $row['type'];
+            $row['parent_id'] = $row['parent_id'] !== null ? (int) $row['parent_id'] : null;
 
-            // A per-page robots override of noindex means the editor does not
-            // want this URL indexed, so it must not be advertised here either.
             $meta = json_decode((string) ($row['meta'] ?? ''), true);
+            $entries = [];
+
+            // A page's own robots override decides whether its URL is listed.
+            // The default row keeps the long-standing published-at lastmod.
             $robots = seo_robots(['status' => 'published', 'meta' => is_array($meta) ? $meta : []]);
 
-            if (str_contains($robots, 'noindex')) {
+            if (!str_contains($robots, 'noindex')) {
+                $entries[default_locale()] = [
+                    'loc'     => sitemap_content_url($row, default_locale(), (int) $homepageId, $baseUrl),
+                    'lastmod' => date('Y-m-d', (int) ($row['published_at'] ?: $row['updated_at'])),
+                ];
+            }
+
+            // Only real translations are listed; fallback locale URLs stay out.
+            // Each translated row carries its own updated timestamp.
+            foreach (site_locales() as $code => $label) {
+                if ($code === default_locale()) {
+                    continue;
+                }
+
+                $translation = content_translation((int) $row['id'], $code);
+
+                if ($translation === null) {
+                    continue;
+                }
+
+                $translatedRobots = seo_robots([
+                    'status' => 'published',
+                    'meta'   => $translation['meta'],
+                ]);
+
+                if (str_contains($translatedRobots, 'noindex')) {
+                    continue;
+                }
+
+                $entries[$code] = [
+                    'loc'     => sitemap_content_url($row, $code, (int) $homepageId, $baseUrl),
+                    'lastmod' => date('Y-m-d', (int) ($translation['updated_at'] ?: $translation['created_at'])),
+                ];
+            }
+
+            if ($entries === []) {
                 continue;
             }
 
-            // Prefer published date
-            $timestamp = $row['published_at'] ?: $row['updated_at'];
-            $lastmod   = date('Y-m-d', (int)$timestamp);
+            $alternates = [];
 
-            // Homepage handling: only hide path if this is the homepage
-            if ($homepageId && (int)$row['id'] === (int)$homepageId) {
-                $path = '';
-            } else {
-                $path = trim(($prefix ? "{$prefix}/" : '') . $row['slug'], '/');
+            if (count($entries) > 1) {
+                foreach ($entries as $code => $entry) {
+                    $alternates[] = ['hreflang' => $code, 'href' => $entry['loc']];
+                }
+
+                if (isset($entries[default_locale()])) {
+                    $alternates[] = ['hreflang' => 'x-default', 'href' => $entries[default_locale()]['loc']];
+                }
             }
 
-            $urls[] = [
-                'loc'        => $path === '' ? $baseUrl . '/' : $baseUrl . '/' . $path . '/',
-                'lastmod'    => $lastmod,
-                'changefreq' => 'weekly',
-                'priority'   => $type === 'page' ? '1.0' : '0.7',
-            ];
+            foreach ($entries as $entry) {
+                $urls[] = [
+                    'loc'        => $entry['loc'],
+                    'lastmod'    => $entry['lastmod'],
+                    'changefreq' => 'weekly',
+                    'priority'   => $type === 'page' ? '1.0' : '0.7',
+                    'alternates' => $alternates,
+                ];
+            }
         }
     }
 
@@ -104,8 +145,22 @@ function generate_sitemap(): string
         }
     }
 
-    $xml = new SimpleXMLElement('<?xml version="1.0" encoding="UTF-8"?><urlset/>');
-    $xml->addAttribute('xmlns', 'http://www.sitemaps.org/schemas/sitemap/0.9');
+    $hasAlternates = false;
+
+    foreach ($urls as $u) {
+        if (!empty($u['alternates'])) {
+            $hasAlternates = true;
+            break;
+        }
+    }
+
+    $namespaces = 'xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"';
+
+    if ($hasAlternates) {
+        $namespaces .= ' xmlns:xhtml="http://www.w3.org/1999/xhtml"';
+    }
+
+    $xml = new SimpleXMLElement('<?xml version="1.0" encoding="UTF-8"?><urlset ' . $namespaces . '/>');
 
     foreach ($urls as $u) {
         $url = $xml->addChild('url');
@@ -113,9 +168,33 @@ function generate_sitemap(): string
         $url->addChild('lastmod', $u['lastmod']);
         $url->addChild('changefreq', $u['changefreq']);
         $url->addChild('priority', $u['priority']);
+
+        foreach ($u['alternates'] ?? [] as $alternate) {
+            $link = $url->addChild('xhtml:link', null, 'http://www.w3.org/1999/xhtml');
+            $link->addAttribute('rel', 'alternate');
+            $link->addAttribute('hreflang', (string) $alternate['hreflang']);
+            $link->addAttribute('href', (string) $alternate['href']);
+        }
     }
 
     return $xml->asXML() ?: '';
+}
+
+/**
+ * The sitemap URL for a content row in one locale.
+ *
+ * The homepage is the locale root; everything else uses its localized path,
+ * including type prefixes and localized ancestors.
+ */
+function sitemap_content_url(array $row, string $locale, int $homepageId, string $baseUrl): string
+{
+    if ($homepageId > 0 && (int) ($row['id'] ?? 0) === $homepageId) {
+        return $baseUrl . '/' . ($locale === default_locale() ? '' : $locale . '/');
+    }
+
+    $path = content_path_for_locale($row, $locale);
+
+    return $baseUrl . '/' . ($path !== '' ? $path . '/' : '');
 }
 
 /**

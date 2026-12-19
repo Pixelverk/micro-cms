@@ -8,47 +8,8 @@ declare(strict_types=1);
 |
 | The base content row is the default-language record. A translation row
 | holds the localized title, slug, meta and body for one non-default locale.
-| These helpers read that row and apply it to a page array.
+| This helper applies it to a page array.
 */
-
-/**
- * One content item's translation, or null when that locale has none.
- *
- * @return array{id: int, content_id: int, locale: string, title: string, slug: string, meta: array<string, mixed>, body: array<int, mixed>, search_text: string|null, created_at: int, updated_at: int}|null
- */
-function content_translation(int $contentId, string $locale): ?array
-{
-    $stmt = db()->prepare("
-        SELECT id, content_id, locale, title, slug, meta, body, search_text, created_at, updated_at
-        FROM content_translations
-        WHERE content_id = :content_id
-          AND locale = :locale
-        LIMIT 1
-    ");
-    $stmt->execute(['content_id' => $contentId, 'locale' => $locale]);
-
-    $row = $stmt->fetch(PDO::FETCH_ASSOC);
-
-    if (!$row) {
-        return null;
-    }
-
-    $meta = json_decode((string) ($row['meta'] ?? ''), true);
-    $body = json_decode((string) ($row['body'] ?? ''), true);
-
-    return [
-        'id'          => (int) $row['id'],
-        'content_id'  => (int) $row['content_id'],
-        'locale'      => (string) $row['locale'],
-        'title'       => (string) $row['title'],
-        'slug'        => (string) $row['slug'],
-        'meta'        => is_array($meta) ? $meta : [],
-        'body'        => is_array($body) ? $body : [],
-        'search_text' => $row['search_text'] !== null ? (string) $row['search_text'] : null,
-        'created_at'  => (int) $row['created_at'],
-        'updated_at'  => (int) $row['updated_at'],
-    ];
-}
 
 /**
  * Apply a locale to a content or page array.
