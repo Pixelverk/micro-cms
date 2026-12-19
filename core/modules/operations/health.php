@@ -481,6 +481,57 @@ function theme_manifest_problems(array $theme, string $themePath, array $setting
         }
     }
 
+    // ------------------------------------------------------------ languages
+    $localeEntries = locale_setting_entries($settings);
+
+    foreach (locale_problems($localeEntries, $settings) as $problem) {
+        $code = (string) ($problem['code'] ?? '');
+
+        switch ((string) ($problem['problem'] ?? '')) {
+            case 'empty':
+                $add('languages', 'fail', 'no site language is configured');
+                break;
+            case 'invalid':
+                $add('languages', 'fail', "language code '{$code}' is not valid");
+                break;
+            case 'duplicate':
+                $add('languages', 'fail', "language code '{$code}' appears more than once");
+                break;
+            case 'collision':
+                $add('languages', 'fail', "language code '{$code}' collides with " . (string) ($problem['what'] ?? 'an existing URL path'));
+                break;
+        }
+    }
+
+    foreach (array_slice($localeEntries, 1) as $locale) {
+        $code = (string) ($locale['code'] ?? '');
+
+        if ($code === '' || !validate_language_code($code)) {
+            continue;
+        }
+
+        $row = content_locale_root_collision($code, $settings);
+
+        if ($row !== null) {
+            $add('languages', 'fail', "language code '{$code}' collides with the '" . (string) $row['title'] . "' content URL");
+        }
+    }
+
+    try {
+        $enabled = array_map(static fn(array $locale): string => (string) $locale['code'], $localeEntries);
+        $rows    = db()->query("SELECT locale, COUNT(*) AS total FROM content_translations GROUP BY locale")->fetchAll(PDO::FETCH_ASSOC) ?: [];
+
+        foreach ($rows as $row) {
+            $code = (string) ($row['locale'] ?? '');
+
+            if (!in_array($code, $enabled, true)) {
+                $add('languages', 'warn', "{$row['total']} translation(s) exist for the disabled language '{$code}'");
+            }
+        }
+    } catch (Throwable $exception) {
+        // The table arrives with its migration; nothing to report if it is absent.
+    }
+
     return $problems;
 }
 
@@ -636,9 +687,12 @@ function health_checks(): array
         'partials'    => ['Theme partials', 'Every partial a layout or component includes exists.'],
         'forms'       => ['Theme form fields', 'Every declared form field is well formed.'],
         'taxonomies'  => ['Theme taxonomies', 'Every taxonomy has a usable prefix and layout, and each content type names taxonomies that exist.'],
+        'languages'   => ['Languages', 'Every enabled site language has a valid, unique code and no URL prefix collisions.', 'Fix the language list in Settings → Languages.'],
     ];
 
-    foreach ($themeGroups as $group => [$label, $okDetail]) {
+    foreach ($themeGroups as $group => $groupInfo) {
+        [$label, $okDetail] = $groupInfo;
+        $fix = $groupInfo[2] ?? 'Add the missing file, or remove the name from theme/theme.php.';
         $found = $themeProblems[$group] ?? [];
 
         if (!$found) {
@@ -674,7 +728,7 @@ function health_checks(): array
             $label,
             $status,
             $detail,
-            'Add the missing file, or remove the name from theme/theme.php.'
+            $fix
         );
     }
 

@@ -204,4 +204,91 @@ t('validate_image_reference() accepts the documented shapes', function () {
     assert_false(validate_image_reference('', false), 'blank is refused when required');
 });
 
+t('site locales default to site_language and parse the ordered list', function () {
+    $oldLocales  = get_setting('locales');
+    $oldLanguage = get_setting('site_language');
+
+    db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+    set_setting('site_language', 'sv');
+    load_settings(true);
+
+    assert_eq([['code' => 'sv', 'label' => 'sv']], locale_setting_entries(), 'an absent list is the legacy default');
+    assert_eq(['sv' => 'sv'], site_locales());
+    assert_eq('sv', default_locale());
+    assert_eq('sv', current_locale(), 'outside a locale route the default is current');
+    assert_eq('de', locale_label('de'), 'an unknown label falls back to the code');
+
+    $entries = locale_parse_lines("en:English\n\nsv:Svenska\nfr\n");
+
+    assert_eq([
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+        ['code' => 'fr', 'label' => 'fr'],
+    ], $entries, 'blank lines are skipped and a missing label falls back to the code');
+    assert_eq("en:English\nsv:Svenska\nfr", locale_lines($entries));
+
+    set_setting('locales', $entries);
+    load_settings(true);
+
+    assert_eq(['en' => 'English', 'sv' => 'Svenska', 'fr' => 'fr'], site_locales());
+    assert_eq('en', default_locale());
+    assert_eq('Svenska', locale_label('sv'));
+    assert_contains(
+        "<html lang='en'>",
+        render_page(load_content_by_slug('about'))['body'],
+        'the default locale drives the html lang attribute'
+    );
+
+    if ($oldLocales === null) {
+        db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+    } else {
+        set_setting('locales', $oldLocales);
+    }
+
+    if ($oldLanguage === null) {
+        db()->prepare("DELETE FROM settings WHERE `key` = 'site_language'")->execute();
+    } else {
+        set_setting('site_language', $oldLanguage);
+    }
+
+    load_settings(true);
+});
+
+t('locale validation rejects invalid, duplicate and colliding codes', function () {
+    $settings = ['content_prefixes' => ['page' => 'se'], 'site_language' => 'en'];
+
+    assert_eq(
+        [['problem' => 'invalid', 'code' => 'not-a-code']],
+        locale_problems(locale_parse_lines("en\nnot-a-code"), $settings),
+        'a malformed code is reported'
+    );
+    assert_eq(
+        [['problem' => 'duplicate', 'code' => 'sv']],
+        locale_problems(locale_parse_lines("en\nsv\nsv"), $settings),
+        'a repeated code is reported'
+    );
+
+    $collision = locale_problems(locale_parse_lines("en\nse"), $settings);
+    assert_eq('collision', $collision[0]['problem'] ?? null, 'a content prefix is reserved');
+    assert_contains('content type prefix', $collision[0]['what'] ?? '', 'and the collision names the prefix');
+
+    assert_eq([], locale_problems(locale_parse_lines("en\nfr"), $settings), 'valid distinct codes pass');
+    assert_eq([['problem' => 'empty']], locale_problems([], $settings), 'an empty list is refused');
+});
+
+t('an additional locale code cannot shadow a root content slug', function () {
+    $id = seed_content(['type' => 'page', 'slug' => 'se', 'title' => 'Colliding page']);
+
+    try {
+        $settings = ['content_prefixes' => []];
+        $row = content_locale_root_collision('se', $settings);
+
+        assert_true(is_array($row), 'the root page is found');
+        assert_eq('Colliding page', (string) ($row['title'] ?? ''));
+        assert_true(content_locale_root_collision('fr', $settings) === null, 'a non-colliding locale is fine');
+    } finally {
+        db()->prepare("DELETE FROM content WHERE id = :id")->execute(['id' => $id]);
+    }
+});
+
 exit(test_summary());

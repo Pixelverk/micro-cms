@@ -47,9 +47,45 @@ t('the theme manifest is reported as healthy', function () {
         $byLabel[$check['label']] = $check;
     }
 
-    foreach (['Theme layouts', 'Theme components', 'Theme meta fields', 'Theme assets', 'Theme partials', 'Theme form fields', 'Theme taxonomies'] as $label) {
+    foreach (['Theme layouts', 'Theme components', 'Theme meta fields', 'Theme assets', 'Theme partials', 'Theme form fields', 'Theme taxonomies', 'Languages'] as $label) {
         assert_true(isset($byLabel[$label]), "{$label} should be part of the report");
         assert_eq('ok', $byLabel[$label]['status'] ?? null, "{$label} should be ok for the shipped theme");
+    }
+});
+
+t('the Languages check reports a broken locale list', function () {
+    $old = get_setting('locales');
+    $oldLanguage = get_setting('site_language');
+
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'en', 'label' => 'Again'],
+    ]);
+
+    try {
+        $status = null;
+
+        foreach (health_checks() as $check) {
+            if ($check['label'] === 'Languages') {
+                $status = $check['status'];
+            }
+        }
+
+        assert_eq('fail', $status, 'a duplicate locale fails the check');
+    } finally {
+        if ($old === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $old);
+        }
+
+        if ($oldLanguage === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'site_language'")->execute();
+        } else {
+            set_setting('site_language', $oldLanguage);
+        }
+
+        load_settings(true);
     }
 });
 

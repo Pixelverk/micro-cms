@@ -42,7 +42,8 @@ These are not up for renegotiation inside a phase:
 * **D — multi-language front end** (site locales in Settings, a translation per
   content item, non-default locale URL prefixes and the editor's locale
   switcher; default URLs unchanged). Phases D1–D7, with optional D8, in the
-  track at the end of this file. Planned; decisions confirmed.
+  track at the end of this file. D1 shipped; D2–D7 planned; decisions
+  confirmed.
 * **E — structure refactor** (organisational only: `core/` grouped into modules
   plus the boundary fixes that make the modules point one way; no behaviour
   change). Phases M1–M8, then optional M9, in the track at the end of this file.
@@ -2645,9 +2646,10 @@ comment describe the policy and the public-page exception.
 
 # Track D — multi-language front end
 
-**Status:** planned; decisions confirmed. No code changed yet. Revives the
-deferred design from `old-plan.md` and adapts it to the current admin shell,
-generic taxonomies, content package, search, static export and CSP.
+**Status:** D1 shipped; D2–D7 planned; D8 optional. Decisions confirmed.
+Revives the deferred design from `old-plan.md` and adapts it to the current
+admin shell, generic taxonomies, content package, search, static export and
+CSP.
 
 ## Why
 
@@ -2804,7 +2806,7 @@ a one-locale site do not change.
 
 | Phase | Work | Size |
 | --- | --- | --- |
-| **D1** | Locale setting, validation/Health, translation table and migration, locale helpers and cleanup. No public URL or editor change yet. | M |
+| **D1** | Locale setting, validation/Health, translation table and migration, locale helpers and cleanup. No public URL or editor change yet. **Shipped.** | M |
 | **D2** | Locale-aware front routing, loaders, content/menu URLs, fallback noindex, cache invalidation and path redirects. | L |
 | **D3** | Canonical, hreflang, `og:locale`, JSON-LD `inLanguage`, sitemap locale URLs and alternates. | M |
 | **D4** | Admin locale switcher, translation save/preview, completeness, media/link scans. | L |
@@ -2814,6 +2816,17 @@ a one-locale site do not change.
 | **D8** | Optional, confirmed separately: per-locale menu labels and taxonomy names/archives. | L |
 
 ### D1 — Locales, schema and locale context
+
+**Shipped.** Added the ordered `locales` setting with the Settings → Languages
+textarea, validation and `site_language` sync, a Languages Health group, and
+the locale helpers (`site_locales()`, `default_locale()`, `current_locale()`,
+`locale_label()`, line parsing/rendering and the collision checks). Added
+`content_translations` to `setup.php`, the migration and purge cleanup, and
+switched `<html lang>` and the maintenance page to `default_locale()`. Default
+routes, HTML and the editor are unchanged. Tests cover the fallback, parsing,
+collision validation, root-slug collision, Health and migration; the browser
+check covered saving a valid locale list and the duplicate/default-change
+refusals.
 
 * Add the ordered `locales` setting and its Settings → Languages textarea
   (parsed in the same special-case style as `media_sizes`), validation,

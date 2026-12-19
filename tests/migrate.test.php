@@ -59,6 +59,7 @@ function simulate_legacy_database(): void
     $pdo->exec("DROP TABLE IF EXISTS login_attempts");
     $pdo->exec("DROP TABLE IF EXISTS form_rate_limits");
     $pdo->exec("DROP TABLE IF EXISTS sso_nonces");
+    $pdo->exec("DROP TABLE IF EXISTS content_translations");
 
     migrate_reset_marker();
 }
@@ -79,6 +80,7 @@ t('a fresh install already has every migrated schema feature', function () {
     $tables = db()->query("SELECT name FROM sqlite_master WHERE type = 'table'")->fetchAll(PDO::FETCH_COLUMN);
     assert_true(in_array('login_attempts', $tables, true), 'throttle table exists');
     assert_true(in_array('sso_nonces', $tables, true), 'SSO nonce table exists');
+    assert_true(in_array('content_translations', $tables, true), 'translation table exists');
 });
 
 t('the runner records every registry entry and skips work via its marker', function () {
@@ -121,6 +123,7 @@ t('migrate_run() upgrades a legacy database', function () {
     $tables = db()->query("SELECT name FROM sqlite_master WHERE type = 'table'")->fetchAll(PDO::FETCH_COLUMN);
     assert_true(in_array('form_rate_limits', $tables, true), 'rate limit table created');
     assert_true(in_array('sso_nonces', $tables, true), 'SSO nonce table created');
+    assert_true(in_array('content_translations', $tables, true), 'translation table created');
 
     assert_true(is_file(migrate_marker_path()), 'marker written');
 });

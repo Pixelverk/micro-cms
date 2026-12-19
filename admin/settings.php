@@ -38,11 +38,11 @@ $settingFields = [
         ),
         'default' => $pages[0]['id'] ?? null,
     ],
-    'site_language' => [
-        'type'    => 'text',
-        'label'   => 'settings_site_language',
-        'help'    => 'settings_site_language_help',
-        'default' => 'en',
+    'locales' => [
+        'type'    => 'textarea',
+        'label'   => 'settings_locales',
+        'help'    => 'settings_locales_help',
+        'default' => locale_setting_entries($settings),
     ],
     'site_url' => [
         'type'    => 'text',
@@ -233,7 +233,13 @@ $settingGroups = [
         'label'   => 'settings_group_general',
         'icon'    => 'settings',
         'columns' => 2,
-        'fields'  => ['site_title', 'site_language', 'homepage_id', 'site_url', 'contact_email', 'site_description', 'timezone', 'date_format'],
+        'fields'  => ['site_title', 'homepage_id', 'site_url', 'contact_email', 'site_description', 'timezone', 'date_format'],
+    ],
+    'languages' => [
+        'label'   => 'settings_group_languages',
+        'icon'    => 'group',
+        'columns' => 2,
+        'fields'  => ['locales'],
     ],
     'account' => [
         'label'   => 'settings_group_account',
@@ -281,7 +287,7 @@ $settingGroups = [
 
 // Fields that take the whole row rather than one track: the long ones, and the
 // comma list that would otherwise sit under a checkbox column.
-$settingSpanFields = ['media_sizes', 'robots_extra', 'maintenance_message', 'site_description', 'custom_css'];
+$settingSpanFields = ['locales', 'media_sizes', 'robots_extra', 'maintenance_message', 'site_description', 'custom_css'];
 
 // ----------------------------
 // Dynamic prefix fields
@@ -310,6 +316,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $newValues   = [];
     $newPrefixes = [];
     $oldValues   = $settings;
+    $localesDefaultCode = null;
+    $oldDefaultLocale   = default_locale();
+    $localeSettings     = $settings;
+
+    // Prefix fields are processed later in the loop; use the posted values for
+    // locale collision checks so a new locale and a new prefix cannot pass
+    // together while still colliding.
+    foreach ($theme['content_types'] ?? [] as $type => $config) {
+        $prefixKey = 'prefix_' . $type;
+
+        if (isset($_POST[$prefixKey]) && is_string($_POST[$prefixKey])) {
+            $localeSettings['content_prefixes'][$type] = trim($_POST[$prefixKey]);
+        }
+    }
 
     foreach ($settingFields as $key => $meta) {
         $raw = $_POST[$key] ?? null;
@@ -319,6 +339,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // ----------------------------
         if ($meta['type'] === 'checkbox') {
             $value = !empty($raw);
+        } elseif ($key === 'locales') {
+            $value = locale_parse_lines(is_string($raw) ? $raw : '');
         } elseif ($meta['type'] === 'number') {
             $value = $raw === '' || $raw === null ? null : (int) $raw;
         } elseif ($key === 'media_sizes') {
@@ -339,7 +361,48 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // ----------------------------
         $label = admin_trans((string) ($meta['label'] ?? $key), $meta['label_replace'] ?? []);
 
-        if (str_starts_with($key, 'prefix_')) {
+        if ($key === 'locales') {
+            $localeEntries = is_array($value) ? $value : [];
+            $problems      = locale_problems($localeEntries, $localeSettings);
+            $defaultLocale = (string) ($localeEntries[0]['code'] ?? '');
+
+            if ($problems === [] && $defaultLocale !== $oldDefaultLocale
+                && (int) db()->query("SELECT COUNT(*) FROM content_translations")->fetchColumn() > 0) {
+                $problems[] = ['problem' => 'default_changed', 'code' => $defaultLocale];
+            }
+
+            if ($problems === []) {
+                foreach (array_slice($localeEntries, 1) as $entry) {
+                    $row = content_locale_root_collision((string) ($entry['code'] ?? ''), $localeSettings);
+
+                    if ($row !== null) {
+                        $problems[] = ['problem' => 'collision', 'code' => (string) ($entry['code'] ?? '')];
+                        break;
+                    }
+                }
+            }
+
+            if ($problems !== []) {
+                $problem = $problems[0];
+                $code    = (string) ($problem['code'] ?? '');
+
+                if ($problem['problem'] === 'empty') {
+                    $errors[$key] = admin_trans('settings_error_locales');
+                } elseif ($problem['problem'] === 'invalid') {
+                    $errors[$key] = admin_trans('settings_error_language');
+                } elseif ($problem['problem'] === 'duplicate') {
+                    $errors[$key] = admin_trans('settings_error_locale_duplicate', ['code' => $code]);
+                } elseif ($problem['problem'] === 'default_changed') {
+                    $errors[$key] = admin_trans('settings_error_locale_default');
+                } else {
+                    $errors[$key] = admin_trans('settings_error_locale_collision', ['code' => $code]);
+                }
+
+                continue;
+            }
+
+            $localesDefaultCode = $defaultLocale;
+        } elseif (str_starts_with($key, 'prefix_')) {
             if (!is_string($value) || !validate_url_prefix($value)) {
                 $errors[$key] = admin_trans('settings_error_prefix', ['label' => $label]);
                 continue;
@@ -362,11 +425,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             if (!load_content_by_id((int) $value)) {
                 $errors[$key] = admin_trans('settings_error_homepage_missing');
-                continue;
-            }
-        } elseif ($key === 'site_language') {
-            if (!validate_language_code((string) $value)) {
-                $errors[$key] = admin_trans('settings_error_language');
                 continue;
             }
         } elseif ($key === 'site_url') {
@@ -463,6 +521,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
+    $localesChanged = array_key_exists('locales', $newValues)
+        && setting_value_changed(
+            $oldValues['locales'] ?? ($settingFields['locales']['default'] ?? null),
+            $newValues['locales']
+        );
+
+    if ($localesDefaultCode !== null) {
+        $newValues['site_language'] = $localesDefaultCode;
+    }
+
     $changedKeys = implode(', ', $changedLabels);
 
     if ($newPrefixes) {
@@ -479,6 +547,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // origin now that the setting is saved.
         if ($siteUrlChanged) {
             site_origin(true);
+        }
+
+        if ($siteUrlChanged || $localesChanged) {
             save_sitemap();
         }
 
@@ -535,7 +606,9 @@ ob_start();
             <div class="<?= e($gridClass) ?> card">
                 <?php foreach ($groupFields as [$key, $meta]): ?>
                     <?php
-                    if ($key === 'homepage_id') {
+                    if ($key === 'locales') {
+                        $value = locale_lines(locale_setting_entries($settings));
+                    } elseif ($key === 'homepage_id') {
                         $value = $settings['homepage_id'] ?? $meta['default'] ?? '';
                     } elseif (str_starts_with($key, 'prefix_')) {
                         $type  = substr($key, strlen('prefix_'));
@@ -621,6 +694,7 @@ ob_start();
 <p><?= e(admin_trans('settings_help')) ?></p>
 <ul>
     <li><?= e(admin_trans('settings_help_site')) ?></li>
+    <li><?= e(admin_trans('settings_help_languages')) ?></li>
     <li><?= e(admin_trans('settings_help_media')) ?></li>
     <li><?= e(admin_trans('settings_help_seo')) ?></li>
     <li><?= e(admin_trans('settings_help_code')) ?></li>

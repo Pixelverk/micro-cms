@@ -254,6 +254,27 @@ function migrate_registry(): array
             $pdo->exec("CREATE INDEX IF NOT EXISTS idx_sso_nonces_expires ON sso_nonces (expires_at)");
         },
 
+        // Per-locale copies of the translated content fields.
+        '2026_12_19_000020_content_translations' => function (PDO $pdo): void {
+            $pdo->exec("
+                CREATE TABLE IF NOT EXISTS content_translations (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    content_id INTEGER NOT NULL,
+                    locale TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    slug TEXT NOT NULL,
+                    meta JSON,
+                    body JSON NOT NULL,
+                    search_text TEXT NULL,
+                    created_at INTEGER NOT NULL,
+                    updated_at INTEGER NOT NULL,
+                    UNIQUE(content_id, locale)
+                )
+            ");
+
+            $pdo->exec("CREATE INDEX IF NOT EXISTS idx_content_translations_locale ON content_translations (locale, slug)");
+        },
+
     ];
 }
 

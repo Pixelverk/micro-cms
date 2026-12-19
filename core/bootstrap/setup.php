@@ -92,6 +92,26 @@ function setup_schema(PDO $pdo): void
 
     $pdo->exec("CREATE INDEX IF NOT EXISTS idx_content_versions_item ON content_versions (content_id, version DESC)");
 
+    // Translated fields for non-default locales. The base content row owns the
+    // shared data and the default-language fields.
+    $pdo->exec("
+    CREATE TABLE content_translations (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        content_id INTEGER NOT NULL,
+        locale TEXT NOT NULL,
+        title TEXT NOT NULL,
+        slug TEXT NOT NULL,
+        meta JSON,
+        body JSON NOT NULL,
+        search_text TEXT NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        UNIQUE(content_id, locale)
+    );
+    ");
+
+    $pdo->exec("CREATE INDEX IF NOT EXISTS idx_content_translations_locale ON content_translations (locale, slug)");
+
     $pdo->exec("
     CREATE TABLE activity_log (
         id INTEGER PRIMARY KEY AUTOINCREMENT,

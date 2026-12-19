@@ -48,7 +48,7 @@ function serve_maintenance_response(): void
 
     $title = (string) get_setting('site_title', 'Micro CMS');
 
-    echo '<!DOCTYPE html><html lang="' . e(get_setting('site_language', 'en')) . '"><head><meta charset="utf-8">';
+    echo '<!DOCTYPE html><html lang="' . e(default_locale()) . '"><head><meta charset="utf-8">';
     echo '<meta name="viewport" content="width=device-width, initial-scale=1.0">';
     echo '<meta name="robots" content="noindex, follow">';
     echo '<title>' . e($title) . '</title>';

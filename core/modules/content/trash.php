@@ -107,6 +107,9 @@ function purge_content(int $id): bool
     // Taxonomy links go with the rows (content ids are unique across types).
     $pdo->prepare("DELETE FROM taxonomy_term_relationships WHERE content_id IN ({$placeholders})")->execute($ids);
 
+    // Translations belong to the base row, so they go too.
+    $pdo->prepare("DELETE FROM content_translations WHERE content_id IN ({$placeholders})")->execute($ids);
+
     $deleted = $pdo->prepare("DELETE FROM content WHERE id IN ({$placeholders})");
     $deleted->execute($ids);
 

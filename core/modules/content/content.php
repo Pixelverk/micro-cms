@@ -908,6 +908,48 @@ function content_path_rows(string $type): array
 }
 
 
+/**
+ * A root-level default-locale content row whose URL starts with this locale
+ * code. Non-default locale prefixes are reserved, so such a row would be
+ * shadowed by the locale route.
+ *
+ * @param array<string, mixed>|null $settings
+ * @return array<string, mixed>|null
+ */
+function content_locale_root_collision(string $code, ?array $settings = null): ?array
+{
+    $settings ??= load_settings();
+    $theme      = theme_config();
+
+    foreach ($theme['content_types'] ?? [] as $type => $config) {
+        $prefix = trim((string) ($settings['content_prefixes'][$type] ?? ($config['url_prefix'] ?? '')), '/');
+
+        if ($prefix !== '') {
+            continue;
+        }
+
+        $stmt = db()->prepare("
+            SELECT id, type, title, slug
+            FROM content
+            WHERE type = :type
+              AND parent_id IS NULL
+              AND deleted_at IS NULL
+              AND lower(slug) = lower(:slug)
+            LIMIT 1
+        ");
+        $stmt->execute(['type' => $type, 'slug' => $code]);
+
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        if ($row) {
+            return $row;
+        }
+    }
+
+    return null;
+}
+
+
 
 /**
  * The public URL of a content row: its type's prefix, then its parents' slugs.
