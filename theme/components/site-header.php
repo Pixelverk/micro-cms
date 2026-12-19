@@ -77,7 +77,7 @@ CSS,
     // Items arrive resolved: URL, whether the link still points at something,
     // and which one is the page being served.
     $menu = get_menu_for_location((string) ($props['menu'] ?? 'main'));
-    $localeLinks = content_locale_alternates($page);
+    $localeLinks = page_locale_alternates($page);
 
     $renderItems = function (array $items, bool $nested = false) use (&$renderItems): void {
         foreach ($items as $index => $item) {

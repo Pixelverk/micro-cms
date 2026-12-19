@@ -71,7 +71,7 @@ function load_taxonomies_for_content(string $type, int $id): array
         $kind = (string) $row['taxonomy_type'];
 
         if (array_key_exists($kind, $out)) {
-            $out[$kind][] = $row;
+            $out[$kind][] = taxonomy_with_locale($row);
         }
     }
 
@@ -79,6 +79,46 @@ function load_taxonomies_for_content(string $type, int $id): array
 }
 
 
+
+
+/**
+ * Does another term already own this effective slug in a locale?
+ */
+function taxonomy_effective_slug_taken(string $kind, string $locale, string $slug, ?int $ignoreId = null): bool
+{
+    $pdo = db();
+
+    if ($locale === default_locale()) {
+        $sql  = "SELECT 1 FROM taxonomy WHERE taxonomy_type = ? AND slug = ?";
+        $args = [$kind, $slug];
+
+        if ($ignoreId) {
+            $sql   .= " AND id != ?";
+            $args[] = $ignoreId;
+        }
+    } else {
+        $sql  = "
+            SELECT 1
+            FROM taxonomy t
+            LEFT JOIN taxonomy_translations tt
+                ON tt.taxonomy_id = t.id
+               AND tt.locale = ?
+            WHERE t.taxonomy_type = ?
+              AND COALESCE(NULLIF(tt.slug, ''), t.slug) = ?
+        ";
+        $args = [$locale, $kind, $slug];
+
+        if ($ignoreId) {
+            $sql   .= " AND t.id != ?";
+            $args[] = $ignoreId;
+        }
+    }
+
+    $stmt = $pdo->prepare($sql . " LIMIT 1");
+    $stmt->execute($args);
+
+    return (bool) $stmt->fetchColumn();
+}
 
 
 /**
@@ -99,14 +139,76 @@ function save_taxonomy(string $kind, array $post): void
     $name        = trim((string) ($post['name'] ?? ''));
     $slug        = trim((string) ($post['slug'] ?? ''));
     $description = trim((string) ($post['description'] ?? ''));
+    $isUpdate    = $id !== null;
+    $defaultLocale = default_locale();
+    $oldSlug     = '';
+    $oldTranslations = [];
 
     if ($name === '') {
         redirect_with_toast('taxonomy', 'error', 'Name is required.', ['type' => $kind]);
     }
 
+    if ($isUpdate) {
+        $oldStmt = $pdo->prepare("SELECT slug FROM taxonomy WHERE id = ? AND taxonomy_type = ?");
+        $oldStmt->execute([$id, $kind]);
+        $oldSlug = (string) $oldStmt->fetchColumn();
+
+        foreach (array_keys(site_locales()) as $locale) {
+            if ($locale === $defaultLocale) {
+                continue;
+            }
+
+            $existing = taxonomy_translation((int) $id, (string) $locale);
+
+            if ($existing !== null) {
+                $oldTranslations[(string) $locale] = $existing;
+            }
+        }
+    }
+
+    // Prepared translation rows. An existing translation whose fields are all
+    // blank is left untouched: clearing it is not a deletion UI.
+    $preparedTranslations = [];
+    $willHaveTranslation  = [];
+
+    foreach (site_locales() as $locale => $label) {
+        $locale = (string) $locale;
+
+        if ($locale === $defaultLocale) {
+            continue;
+        }
+
+        $existing = $oldTranslations[$locale] ?? null;
+        $raw      = $post['translations'][$locale] ?? [];
+        $raw      = is_array($raw) ? $raw : [];
+        $tName    = trim((string) ($raw['name'] ?? ''));
+        $tSlug    = trim((string) ($raw['slug'] ?? ''));
+        $tDesc    = trim((string) ($raw['description'] ?? ''));
+
+        if ($tName === '' && $tSlug === '' && $tDesc === '') {
+            $willHaveTranslation[$locale] = $existing !== null;
+            continue;
+        }
+
+        if ($tName === '') {
+            $message = admin_trans('taxonomy_error_translation_name', ['locale' => (string) $label]);
+            $target  = $isUpdate ? ['type' => $kind, 'id' => (int) $id] : ['type' => $kind];
+            redirect_with_toast('taxonomy/edit', 'error', $message, $target);
+        }
+
+        $preparedTranslations[$locale] = [
+            'name'        => $tName,
+            'slug'        => sanitize_slug($tSlug !== '' ? $tSlug : $tName) ?: $kind,
+            'description' => $tDesc,
+        ];
+        $willHaveTranslation[$locale] = true;
+    }
+
     $slug = sanitize_slug($slug !== '' ? $slug : $name) ?: $kind;
 
-    // Keep the slug unique within this taxonomy type.
+    // Keep the base slug unique. A locale without its own translation owns the
+    // base slug, so it must not collide with another term's translated slug
+    // either.
     $baseSlug = $slug;
     $counter  = 1;
 
@@ -122,19 +224,40 @@ function save_taxonomy(string $kind, array $post): void
         $stmt = $pdo->prepare($sql);
         $stmt->execute($args);
 
-        if (!$stmt->fetch()) {
+        $taken = (bool) $stmt->fetch();
+
+        if (!$taken) {
+            foreach ($willHaveTranslation as $locale => $hasTranslation) {
+                if ($hasTranslation) {
+                    continue;
+                }
+
+                if (taxonomy_effective_slug_taken($kind, (string) $locale, $slug, $id)) {
+                    $taken = true;
+                    break;
+                }
+            }
+        }
+
+        if (!$taken) {
             break;
         }
 
         $slug = $baseSlug . '-' . $counter++;
     }
 
-    if ($id) {
-        // The old slug, so a changed archive URL can keep working.
-        $oldStmt = $pdo->prepare("SELECT slug FROM taxonomy WHERE id = ? AND taxonomy_type = ?");
-        $oldStmt->execute([$id, $kind]);
-        $oldSlug = (string) $oldStmt->fetchColumn();
+    // Translation slugs have their own effective uniqueness within the locale.
+    foreach ($preparedTranslations as $locale => &$translation) {
+        $base = $translation['slug'];
+        $count = 1;
 
+        while (taxonomy_effective_slug_taken($kind, (string) $locale, $translation['slug'], $id)) {
+            $translation['slug'] = $base . '-' . $count++;
+        }
+    }
+    unset($translation);
+
+    if ($isUpdate) {
         // content_type is a retired column: terms are shared across the content
         // types that offer the taxonomy, so it is written empty and never read.
         $stmt = $pdo->prepare("
@@ -149,11 +272,6 @@ function save_taxonomy(string $kind, array $post): void
         ");
 
         $stmt->execute([$name, $slug, $description, $now, $id, $kind]);
-
-        if ($oldSlug !== '' && $oldSlug !== $slug) {
-            redirect_record_taxonomy_slug_change($kind, $oldSlug, $slug);
-        }
-
         $message = taxonomy_label($kind) . ' updated.';
     } else {
         $stmt = $pdo->prepare("
@@ -169,11 +287,90 @@ function save_taxonomy(string $kind, array $post): void
         ");
 
         $stmt->execute([$kind, $name, $slug, $description, $now, $now]);
-
+        $id = (int) $pdo->lastInsertId();
         $message = taxonomy_label($kind) . ' created.';
     }
 
-    log_activity($id ? 'taxonomy.updated' : 'taxonomy.created', 'taxonomy', $id ?: null, $name, []);
+    // Save translations after the base row exists.
+    $insertTranslation = $pdo->prepare("
+        INSERT INTO taxonomy_translations (
+            taxonomy_id, locale, name, slug, description, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)
+    ");
+    $updateTranslation = $pdo->prepare("
+        UPDATE taxonomy_translations
+        SET name = ?, slug = ?, description = ?, updated_at = ?
+        WHERE taxonomy_id = ? AND locale = ?
+    ");
+
+    foreach ($preparedTranslations as $locale => $translation) {
+        if (isset($oldTranslations[$locale])) {
+            $updateTranslation->execute([
+                $translation['name'],
+                $translation['slug'],
+                $translation['description'],
+                $now,
+                $id,
+                $locale,
+            ]);
+        } else {
+            $insertTranslation->execute([
+                $id,
+                $locale,
+                $translation['name'],
+                $translation['slug'],
+                $translation['description'],
+                $now,
+                $now,
+            ]);
+        }
+    }
+
+    // Work out which locale archive URLs moved. The default always uses the
+    // base slug; other locales use their translation or the base fallback.
+    $oldEffective = [];
+    $newEffective = [];
+
+    if ($isUpdate) {
+        $oldEffective[$defaultLocale] = $oldSlug;
+    }
+
+    $newEffective[$defaultLocale] = $slug;
+
+    foreach (array_keys(site_locales()) as $locale) {
+        $locale = (string) $locale;
+
+        if ($locale === $defaultLocale) {
+            continue;
+        }
+
+        $oldTranslation = $oldTranslations[$locale] ?? null;
+        $newTranslation = $preparedTranslations[$locale] ?? $oldTranslation;
+
+        $oldEffective[$locale] = $oldTranslation['slug'] ?? $oldSlug;
+        $newEffective[$locale] = $newTranslation['slug'] ?? $slug;
+    }
+
+    foreach ($newEffective as $locale => $newSlug) {
+        $newPath = taxonomy_archive_path($kind, (string) $newSlug, (string) $locale);
+
+        if ($newPath !== '') {
+            redirect_forget_path($newPath);
+        }
+    }
+
+    if ($isUpdate) {
+        foreach ($newEffective as $locale => $newSlug) {
+            $oldSlugForLocale = (string) ($oldEffective[$locale] ?? '');
+            $newSlugForLocale = (string) $newSlug;
+
+            if ($oldSlugForLocale !== '' && $oldSlugForLocale !== $newSlugForLocale) {
+                redirect_record_taxonomy_slug_change($kind, $oldSlugForLocale, $newSlugForLocale, (string) $locale);
+            }
+        }
+    }
+
+    log_activity($isUpdate ? 'taxonomy.updated' : 'taxonomy.created', 'taxonomy', $isUpdate ? $id : null, $name, []);
 
     invalidate_cache();
     // Archive URLs and their lastmod dates are in the sitemap.
@@ -235,8 +432,9 @@ function taxonomy_delete(string $kind, int $id): string
         return '';
     }
 
-    // Relationships first, so no orphans survive the term.
+    // Relationships and translations first, so no orphans survive the term.
     $pdo->prepare("DELETE FROM taxonomy_term_relationships WHERE taxonomy_id = ?")->execute([$id]);
+    $pdo->prepare("DELETE FROM taxonomy_translations WHERE taxonomy_id = ?")->execute([$id]);
     $pdo->prepare("DELETE FROM taxonomy WHERE id = ? AND taxonomy_type = ?")->execute([$id, $kind]);
 
     log_activity('taxonomy.deleted', 'taxonomy', $id, (string) $term['name'], ['kind' => $kind]);
@@ -299,27 +497,20 @@ function taxonomy_per_page(): int
 // load taxonomy archive data
 function load_taxonomy_archive(string $taxonomyType, string $slug): array
 {
-    $pdo = db();
+    $pdo    = db();
+    $locale = current_locale();
 
     // ----------------------------
     // Load the taxonomy term
     // ----------------------------
-    $stmt = $pdo->prepare("
-        SELECT *
-        FROM taxonomy
-        WHERE taxonomy_type = :type
-          AND slug = :slug
-        LIMIT 1
-    ");
-    $stmt->execute([
-        'type' => $taxonomyType,
-        'slug' => $slug,
-    ]);
+    $taxonomy = taxonomy_term_by_effective_slug($taxonomyType, $slug, $locale);
 
-    $taxonomy = $stmt->fetch(PDO::FETCH_ASSOC);
-    if (!$taxonomy) {
+    if ($taxonomy === null) {
         return load_fallback_404();
     }
+
+    $taxonomy = taxonomy_with_locale($taxonomy, $locale);
+    $archivePath = taxonomy_archive_path($taxonomyType, (string) $taxonomy['slug'], $locale);
 
     // ----------------------------
     // Load one page of the linked items
@@ -370,6 +561,7 @@ function load_taxonomy_archive(string $taxonomyType, string $slug): array
         $item['taxonomies'] = $taxes;
         $item['categories'] = $taxes['category'] ?? [];
         $item['tags']       = $taxes['tag'] ?? [];
+        $item = content_with_locale($item, $locale);
     }
     unset($item);
 
@@ -390,14 +582,17 @@ function load_taxonomy_archive(string $taxonomyType, string $slug): array
     $page = [
         'id'         => null,
         'type'       => $taxonomyType,
-        'slug'       => $slug,
+        'slug'       => (string) $taxonomy['slug'],
         'status'     => 'published',
         'title'      => $taxonomy['name'],
+        'path'       => $archivePath,
+        'locale'     => $locale,
+        'locale_fallback' => !empty($taxonomy['locale_fallback']),
         'layout'     => $layout,
         'taxonomy'   => $taxonomy,
         'taxonomy_config' => $config,
         'items'      => $items,
-        'pagination' => pagination_result($items, $total, $pageNumber, $perPage, url($taxonomyType . '/' . $slug)),
+        'pagination' => pagination_result($items, $total, $pageNumber, $perPage, url($archivePath)),
         'components' => [], // not used for archive layouts
         'updated_at' => time(),
     ];

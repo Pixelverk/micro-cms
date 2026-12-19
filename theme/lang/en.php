@@ -32,9 +32,10 @@ return [
     'pager_blog_archive'           => 'Blog archive pages',
     'taxonomy_not_found'           => 'Taxonomy not found.',
     'taxonomy_type_label'          => 'Type: :type',
-    'taxonomy_empty'               => 'No items found in this :type.',
+    'taxonomy_empty'               => 'No items found under :type.',
     'taxonomy_published'           => 'Published: :date',
     'taxonomy_category_label'      => 'Category',
+    'taxonomy_tag_label'           => 'Tag',
     'taxonomy_tags_label'          => 'Tags',
     'untitled'                     => 'Untitled',
 

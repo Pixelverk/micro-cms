@@ -127,9 +127,14 @@ list. Which content types use a taxonomy is shown on its page ("Used by …").
   the editor shows the matching control.
 * Terms are **shared**: a term can be used by every content type that offers its
   taxonomy.
-* A term has a name, a slug (its archive URL) and an optional description.
+* A term has a name, a slug (its archive URL) and an optional description. When
+  the site has more than one language, each term can have those three fields in
+  every language; an untranslated language shows the default term at its locale
+  URL and marks the page noindex.
 * The archive page for a term lives at the taxonomy's URL prefix, e.g.
-  `/category/news/`.
+  `/category/news/` for the default language and `/sv/kategori/nyheter/` for a
+  Swedish prefix and term slug. Themes supply a default prefix per language;
+  **Settings → URL prefixes** can override it for each enabled language.
 * Renaming a term's slug keeps the old archive URL working with a redirect.
 * Deleting a term never deletes content: the items are kept and simply lose the
   term.
@@ -245,6 +250,9 @@ that the theme prints in a location such as the main navigation or the footer.
 * A content link follows a rename, so moving a page does not break its menu
   link. A link whose page was deleted, trashed or unpublished is marked broken
   and renders as plain text rather than a dead link.
+* The menu structure is shared, but each item can have a label per site
+  language. The default label is used when a language has none. Taxonomy links
+  follow the language's prefix and term slug.
 * Deleting a menu leaves its locations empty until another menu is assigned.
 
 ---
@@ -318,15 +326,17 @@ signs out any session opened with the old password.
 ## 16. Settings
 
 **Settings** is grouped by what you are changing: Site, Editor account, Layout,
-SEO and social, Media uploads, Custom code, Maintenance, and the URL prefix for
-each content type. Related fields sit side by side, with the Save button at the
-top right. Saving settings clears the page cache.
+SEO and social, Media uploads, Custom code, Maintenance, and URL prefixes (one
+per content type, plus one per taxonomy and site language). Related fields sit
+side by side, with the Save button at the top right. Saving settings clears the
+page cache.
 
 * **Site URL** matters most: set it to the site's real address so canonical
   URLs, the sitemap and social sharing are correct. Leave it blank and the CMS
   works it out from the request.
 * **URL prefixes** — change one only on a site that is not yet public, or with
-  redirects ready: links to the old paths will otherwise break.
+  redirects ready: links to the old paths will otherwise break. Taxonomy
+  prefixes are per language; leaving a field blank uses the theme default.
 * **Custom code and custom CSS** are written into every public page exactly as
   typed, so treat them as trusted-administrator-only input.
 * **Maintenance mode** closes the public site (a 503 for visitors) while
@@ -417,7 +427,8 @@ theme) and this file.
 * **Renaming a slug** keeps the old URL working with a redirect, once the page
   has been public.
 * **Changing a URL prefix** in Settings breaks existing links unless redirects
-  are ready.
+  are ready. Changing a term's translated slug records redirects for that
+  language's archive URL.
 * **An Author cannot publish**; ask an Editor or Administrator.
 * **Required component fields block publishing**; the checklist says which.
 * **Preview links are safe to share** — they are not cached or indexed — but

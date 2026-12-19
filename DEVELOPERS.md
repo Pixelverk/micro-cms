@@ -308,10 +308,10 @@ current, so a normal request does no migration work.
 | `redirects` | `from_path` → `to_path`, status, hit count. |
 | `users` | `username`, name, `email`, `password_hash`, `role`, `ui_language`. |
 | `settings` | Key/value; arrays are JSON-encoded. |
-| `menus` | `slug`, `label`, `items` JSON. |
+| `menus` | `slug`, `label`, `items` JSON. Item labels can carry a per-locale `labels` map. |
 | `form_submissions` | Public form entries plus workflow `status`. |
 | `media` | One row per upload: `base_path` (`YYYY/MM/random`), mime, dimensions, `formats_json` (variant paths), `sizes_json`, `lqip_base64`, alt text. |
-| `taxonomy`, `taxonomy_term_relationships` | Taxonomy terms (Categories and Tags by default) and their links to content. `taxonomy.content_type` is a retired column and is never read. |
+| `taxonomy`, `taxonomy_translations`, `taxonomy_term_relationships` | Taxonomy terms (Categories and Tags by default), their per-locale name/description/slug rows, and their links to content. `taxonomy.content_type` is a retired column and is never read. |
 | `login_attempts`, `form_rate_limits` | Throttling; SSO failures use `form_type = 'sso'`. |
 | `password_resets` | Hashed, expiring, single-use reset tokens. |
 | `sso_nonces` | SHA-256 hashes of consumed SSO nonces and their expiry. |
@@ -423,17 +423,27 @@ removes (`'tag' => false`) or adds to them:
 
 ```php
 'taxonomies' => [
-    'topic' => ['label' => 'Topic', 'url_prefix' => 'topic', 'multiple' => true, 'layout' => 'taxonomy'],
+    'topic' => [
+        'label'         => 'Topic',
+        'url_prefix'    => 'topic',
+        'url_prefixes'  => ['sv' => 'amne'],
+        'multiple'      => true,
+        'layout'        => 'taxonomy',
+    ],
 ],
 ```
 
-`url_prefix` is the archive's first path segment, `multiple` decides whether an
-item carries one term or many, and `layout` is the archive layout (falling back
-to `taxonomy`). A content type lists the taxonomies it offers under
-`taxonomies`; terms are shared, so every type that lists one can pick any of its
-terms. `content_taxonomies($page)[name]` reads an item's terms and
-`taxonomy_url(name, slug)` links a term's archive. Health reports a bad prefix,
-an undeclared name, and a declared taxonomy no content type offers.
+`url_prefix` is the fallback archive path segment; `url_prefixes` can give
+per-locale theme defaults, and the `taxonomy_prefixes` setting overrides either.
+`multiple` decides whether an item carries one term or many, and `layout` is the
+archive layout (falling back to `taxonomy`). Terms have a per-locale name,
+description and slug in `taxonomy_translations`; an untranslated locale renders
+the base term with `noindex`. A content type lists the taxonomies it offers
+under `taxonomies`; terms are shared, so every type that lists one can pick any
+of its terms. `content_taxonomies($page)[name]` reads an item's localized terms
+and `taxonomy_url(name, slug, locale)` links a term's archive. Health reports a
+bad or colliding prefix, an undeclared name, and a declared taxonomy no content
+type offers.
 
 ### A component
 

@@ -110,15 +110,9 @@ function generate_sitemap(): string
 
     // Taxonomy archives: a declared taxonomy's terms that have at least one
     // published item. An empty archive is not advertised.
-    foreach (theme_taxonomies() as $taxonomyName => $taxonomyConfig) {
-        $prefix = trim((string) ($taxonomyConfig['url_prefix'] ?? ''), '/');
-
-        if ($prefix === '') {
-            continue;
-        }
-
+    foreach (array_keys(theme_taxonomies()) as $taxonomyName) {
         $stmt = $pdo->prepare("
-            SELECT t.slug, t.updated_at
+            SELECT t.id, t.slug, t.updated_at
             FROM taxonomy t
             WHERE t.taxonomy_type = :type
               AND EXISTS (
@@ -136,12 +130,51 @@ function generate_sitemap(): string
         $stmt->execute(['type' => $taxonomyName, 'now' => $now]);
 
         foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $term) {
-            $urls[] = [
-                'loc'        => $baseUrl . '/' . $prefix . '/' . $term['slug'] . '/',
-                'lastmod'    => date('Y-m-d', (int) $term['updated_at']),
-                'changefreq' => 'weekly',
-                'priority'   => '0.5',
+            $entries = [
+                default_locale() => [
+                    'loc'     => $baseUrl . '/' . taxonomy_archive_path($taxonomyName, (string) $term['slug'], default_locale()) . '/',
+                    'lastmod' => date('Y-m-d', (int) $term['updated_at']),
+                ],
             ];
+
+            foreach (site_locales() as $code => $label) {
+                if ($code === default_locale()) {
+                    continue;
+                }
+
+                $translation = taxonomy_translation((int) $term['id'], (string) $code);
+
+                if ($translation === null) {
+                    continue;
+                }
+
+                $entries[(string) $code] = [
+                    'loc'     => $baseUrl . '/' . taxonomy_archive_path($taxonomyName, (string) $translation['slug'], (string) $code) . '/',
+                    'lastmod' => date('Y-m-d', (int) ($translation['updated_at'] ?: $translation['created_at'])),
+                ];
+            }
+
+            $alternates = [];
+
+            if (count($entries) > 1) {
+                foreach ($entries as $code => $entry) {
+                    $alternates[] = ['hreflang' => (string) $code, 'href' => $entry['loc']];
+                }
+
+                if (isset($entries[default_locale()])) {
+                    $alternates[] = ['hreflang' => 'x-default', 'href' => $entries[default_locale()]['loc']];
+                }
+            }
+
+            foreach ($entries as $entry) {
+                $urls[] = [
+                    'loc'        => $entry['loc'],
+                    'lastmod'    => $entry['lastmod'],
+                    'changefreq' => 'weekly',
+                    'priority'   => '0.5',
+                    'alternates' => $alternates,
+                ];
+            }
         }
     }
 

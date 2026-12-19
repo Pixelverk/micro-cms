@@ -107,6 +107,50 @@ function published_content_paths(): array
 
 
 /**
+ * Every taxonomy archive page, once per enabled locale.
+ *
+ * Terms with no translation still have a locale archive that falls back to
+ * their base fields, so they are included here just like content fallbacks.
+ *
+ * @return list<array{type: string, slug: string, locale: string, request: string}>
+ */
+function static_taxonomy_archives(): array
+{
+    $pdo      = db();
+    $locales  = array_keys(site_locales());
+    $archives = [];
+
+    foreach (array_keys(theme_taxonomies()) as $taxonomyName) {
+        $stmt = $pdo->prepare("SELECT id, slug FROM taxonomy WHERE taxonomy_type = ? ORDER BY id ASC");
+        $stmt->execute([(string) $taxonomyName]);
+        $terms = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+
+        foreach ($terms as $term) {
+            foreach ($locales as $locale) {
+                $locale = (string) $locale;
+                $translation = taxonomy_translation((int) $term['id'], $locale);
+                $slug = $translation !== null ? (string) $translation['slug'] : (string) $term['slug'];
+                $path = taxonomy_archive_path((string) $taxonomyName, $slug, $locale);
+
+                if ($path === '') {
+                    continue;
+                }
+
+                $archives[$path] = [
+                    'type'    => (string) $taxonomyName,
+                    'slug'    => $slug,
+                    'locale'  => $locale,
+                    'request' => $path,
+                ];
+            }
+        }
+    }
+
+    return array_values($archives);
+}
+
+
+/**
  * Render and cache every published page, including the front page.
  *
  * A page that cannot be resolved or rendered is reported instead of
@@ -291,6 +335,41 @@ function static_export_entries(): array
             'content' => static_rewrite_urls((string) file_get_contents($cacheFile), $base, $request),
         ];
     }
+
+    // Taxonomy archives are deliberately never cached by the front end, so
+    // render them directly for the export. This keeps the live cache rules
+    // intact while the static site still contains its archive pages.
+    require_once CORE_PATH . '/modules/render/render.php';
+
+    $oldLocale = current_locale();
+
+    foreach (static_taxonomy_archives() as $archive) {
+        try {
+            locale_set_current($archive['locale']);
+
+            $page = load_taxonomy_archive($archive['type'], $archive['slug']);
+
+            if (!is_array($page) || ($page['status'] ?? '') !== 'published') {
+                continue;
+            }
+
+            $page['path'] = $archive['request'];
+            $response = render_page($page);
+
+            if (($response['status'] ?? 200) !== 200) {
+                continue;
+            }
+
+            $entries[] = [
+                'name'    => trim($archive['request'], '/') . '/index.html',
+                'content' => static_rewrite_urls((string) $response['body'], $base, $archive['request']),
+            ];
+        } catch (Throwable $exception) {
+            debug_log("static export failed for taxonomy archive '{$archive['request']}': " . $exception->getMessage());
+        }
+    }
+
+    locale_set_current($oldLocale);
 
     foreach (export_directory_files(theme('assets')) as $file) {
         $entries[] = [

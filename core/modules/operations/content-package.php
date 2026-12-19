@@ -143,6 +143,7 @@ function content_package_setting_keys(): array
         'default_header',
         'default_footer',
         'content_prefixes',
+        'taxonomy_prefixes',
         'menu_locations',
         'locales',
     ];
@@ -283,15 +284,33 @@ function content_package_export_content(): array
     }
 
     $taxonomies = [];
+    $taxonomyTranslations = [];
+
+    foreach (db()->query("SELECT * FROM taxonomy_translations ORDER BY taxonomy_id ASC, locale ASC") as $translation) {
+        $taxonomyId = (int) $translation['taxonomy_id'];
+        $taxonomyTranslations[$taxonomyId][(string) $translation['locale']] = [
+            'name'        => (string) $translation['name'],
+            'slug'        => (string) $translation['slug'],
+            'description' => (string) ($translation['description'] ?? ''),
+            'created_at'  => (int) $translation['created_at'],
+            'updated_at'  => (int) $translation['updated_at'],
+        ];
+    }
 
     foreach (db()->query("SELECT * FROM taxonomy ORDER BY id ASC") as $term) {
-        $taxonomies[] = [
+        $item = [
             'type'        => (string) $term['taxonomy_type'],
             'name'        => (string) $term['name'],
             'slug'        => (string) $term['slug'],
             'description' => (string) ($term['description'] ?? ''),
             'content'     => [],
         ];
+
+        if (!empty($taxonomyTranslations[(int) $term['id']])) {
+            $item['translations'] = $taxonomyTranslations[(int) $term['id']];
+        }
+
+        $taxonomies[] = $item;
     }
 
     // Attach the content each term is used by, so the links travel with it.
@@ -730,10 +749,14 @@ function content_package_locale_problems(array $package, array $contentTypes, ar
 
             $newDefault = (string) ($packageLocales[0]['code'] ?? '');
 
-            if ($newDefault !== '' && $newDefault !== default_locale() && !$package['has_content']
-                && (int) db()->query('SELECT COUNT(*) FROM content_translations')->fetchColumn() > 0
-            ) {
-                $problems[] = 'The default locale cannot change while translations exist; import content with the settings or remove the translations first.';
+            if ($newDefault !== '' && $newDefault !== default_locale() && !$package['has_content']) {
+                $hasTranslations = (int) db()->query('SELECT COUNT(*) FROM content_translations')->fetchColumn() > 0
+                    || (int) db()->query('SELECT COUNT(*) FROM taxonomy_translations')->fetchColumn() > 0
+                    || menus_have_label_translations();
+
+                if ($hasTranslations) {
+                    $problems[] = 'The default locale cannot change while translations exist; import content with the settings or remove the translations first.';
+                }
             }
         }
     }
@@ -813,6 +836,25 @@ function content_package_locale_problems(array $package, array $contentTypes, ar
         $problems = array_merge(
             $problems,
             content_package_translation_problems($package['content'], $contentTypes, $effectiveDefault, $warnings)
+        );
+        $problems = array_merge(
+            $problems,
+            content_package_taxonomy_translation_problems($package['taxonomies'], $effectiveDefault)
+        );
+        $problems = array_merge(
+            $problems,
+            content_package_menu_label_problems($package['menus'], $effectiveDefault)
+        );
+    }
+
+    if ($package['has_settings']) {
+        $problems = array_merge(
+            $problems,
+            content_package_taxonomy_prefix_problems(
+                $packageSettings['taxonomy_prefixes'] ?? null,
+                array_key_exists('taxonomy_prefixes', $packageSettings),
+                $effectiveSettings
+            )
         );
     }
 
@@ -952,6 +994,217 @@ function content_package_translation_problems(array $content, array $contentType
 }
 
 /**
+ * Validate the translations nested in package taxonomy terms.
+ *
+ * @param list<mixed> $taxonomies
+ * @return list<string>
+ */
+function content_package_taxonomy_translation_problems(array $taxonomies, string $defaultLocale): array
+{
+    $problems = [];
+    $items    = [];
+    $translatedLocales = [];
+
+    foreach ($taxonomies as $index => $term) {
+        if (!is_array($term)) {
+            continue;
+        }
+
+        $type = (string) ($term['type'] ?? '');
+        $base = trim((string) ($term['slug'] ?? ''));
+
+        if ($type === '' || $base === '' || taxonomy_config($type) === null) {
+            continue;
+        }
+
+        $ref          = $type . ':' . $base;
+        $translations = $term['translations'] ?? [];
+
+        if (!is_array($translations)) {
+            $problems[] = "Taxonomy '{$ref}' translations must be an object keyed by locale.";
+            $translations = [];
+        }
+
+        $valid = [];
+
+        foreach ($translations as $localeKey => $translation) {
+            $locale = trim((string) $localeKey);
+
+            if (!validate_language_code($locale)) {
+                $problems[] = "Taxonomy '{$ref}' has a translation with an invalid locale '{$locale}'.";
+                continue;
+            }
+
+            if ($locale === $defaultLocale) {
+                $problems[] = "Taxonomy '{$ref}' cannot store a translation for the default locale '{$locale}'.";
+                continue;
+            }
+
+            if (!is_array($translation)) {
+                $problems[] = "Taxonomy '{$ref}' translation '{$locale}' is not an object.";
+                continue;
+            }
+
+            $name = is_string($translation['name'] ?? null) ? trim($translation['name']) : '';
+
+            if ($name === '') {
+                $problems[] = "Taxonomy '{$ref}' translation '{$locale}' has no name.";
+            }
+
+            $slug = is_string($translation['slug'] ?? null) ? trim($translation['slug']) : '';
+
+            if ($slug === '') {
+                $problems[] = "Taxonomy '{$ref}' translation '{$locale}' has no slug.";
+            } elseif (!validate_slug($slug)) {
+                $problems[] = "Taxonomy '{$ref}' translation '{$locale}' has an invalid slug '{$slug}'.";
+            }
+
+            $description = $translation['description'] ?? '';
+
+            if ($description !== null && !is_scalar($description)) {
+                $problems[] = "Taxonomy '{$ref}' translation '{$locale}' description must be text.";
+            }
+
+            if ($slug !== '' && validate_slug($slug)) {
+                $valid[$locale] = $slug;
+                $translatedLocales[$locale] = true;
+            }
+        }
+
+        $items[$ref] = [
+            'type'         => $type,
+            'slug'         => $base,
+            'translations' => $valid,
+        ];
+    }
+
+    foreach (array_keys($translatedLocales) as $locale) {
+        $seen = [];
+
+        foreach ($items as $ref => $info) {
+            $slug = $info['translations'][$locale] ?? $info['slug'];
+            $key  = $info['type'] . '|' . $slug;
+
+            if (isset($seen[$key])) {
+                $problems[] = "Taxonomy terms '{$ref}' and '{$seen[$key]}' both use the effective slug '{$slug}' in locale '{$locale}'.";
+            } else {
+                $seen[$key] = $ref;
+            }
+        }
+    }
+
+    return $problems;
+}
+
+/**
+ * Validate menu item labels carried by a content package.
+ *
+ * @param list<mixed> $menus
+ * @return list<string>
+ */
+function content_package_menu_label_problems(array $menus, string $defaultLocale): array
+{
+    $problems = [];
+
+    $walk = static function (array $items, string $menuRef) use (&$walk, &$problems, $defaultLocale): void {
+        foreach ($items as $index => $item) {
+            if (!is_array($item)) {
+                continue;
+            }
+
+            if (array_key_exists('labels', $item)) {
+                $labels = $item['labels'];
+
+                if (!is_array($labels)) {
+                    $problems[] = "Menu '{$menuRef}' item {$index} labels must be an object keyed by locale.";
+                } else {
+                    foreach ($labels as $localeKey => $label) {
+                        $locale = trim((string) $localeKey);
+
+                        if (!validate_language_code($locale)) {
+                            $problems[] = "Menu '{$menuRef}' item {$index} has a label with an invalid locale '{$locale}'.";
+                            continue;
+                        }
+
+                        if ($locale === $defaultLocale) {
+                            $problems[] = "Menu '{$menuRef}' item {$index} cannot store a label for the default locale '{$locale}'.";
+                            continue;
+                        }
+
+                        if (!is_scalar($label) || trim((string) $label) === '') {
+                            $problems[] = "Menu '{$menuRef}' item {$index} has an empty or invalid '{$locale}' label.";
+                        }
+                    }
+                }
+            }
+
+            $walk(is_array($item['children'] ?? null) ? $item['children'] : [], $menuRef);
+        }
+    };
+
+    foreach ($menus as $index => $menu) {
+        if (!is_array($menu)) {
+            continue;
+        }
+
+        $menuRef = trim((string) ($menu['slug'] ?? ''));
+        $menuRef = $menuRef !== '' ? $menuRef : (string) $index;
+        $walk(is_array($menu['items'] ?? null) ? $menu['items'] : [], $menuRef);
+    }
+
+    return $problems;
+}
+
+/**
+ * Validate the taxonomy prefix settings a package would write.
+ *
+ * @return list<string>
+ */
+function content_package_taxonomy_prefix_problems(mixed $prefixes, bool $present, array $settings): array
+{
+    $problems = [];
+
+    if ($present) {
+        if (!is_array($prefixes)) {
+            $problems[] = "Setting 'taxonomy_prefixes' must be an object keyed by taxonomy.";
+        } else {
+            foreach ($prefixes as $taxonomyName => $localePrefixes) {
+                $taxonomyName = (string) $taxonomyName;
+
+                if (taxonomy_config($taxonomyName) === null) {
+                    $problems[] = "Setting 'taxonomy_prefixes' names unknown taxonomy '{$taxonomyName}'.";
+                    continue;
+                }
+
+                if (!is_array($localePrefixes)) {
+                    $problems[] = "Setting 'taxonomy_prefixes' for '{$taxonomyName}' must be keyed by locale.";
+                    continue;
+                }
+
+                foreach ($localePrefixes as $localeCode => $prefix) {
+                    $localeCode = (string) $localeCode;
+
+                    if (!validate_language_code($localeCode)) {
+                        $problems[] = "Setting 'taxonomy_prefixes' for '{$taxonomyName}' has an invalid locale '{$localeCode}'.";
+                        continue;
+                    }
+
+                    if (!is_string($prefix) || !taxonomy_prefix_valid($prefix)) {
+                        $problems[] = "Setting 'taxonomy_prefixes' for '{$taxonomyName}' has an invalid '{$localeCode}' prefix.";
+                    }
+                }
+            }
+        }
+    }
+
+    foreach (taxonomy_prefix_problems($settings) as $problem) {
+        $problems[] = ucfirst($problem) . '.';
+    }
+
+    return array_values(array_unique($problems));
+}
+
+/**
  * Every component type named in a component tree.
  *
  * @param mixed $components
@@ -1081,6 +1334,7 @@ function content_package_import(array $package, array $options = []): array
             $pdo->exec("DELETE FROM taxonomy_term_relationships");
             $pdo->exec("DELETE FROM content_translations");
             $pdo->exec("DELETE FROM content");
+            $pdo->exec("DELETE FROM taxonomy_translations");
             $pdo->exec("DELETE FROM taxonomy");
             $pdo->exec("DELETE FROM menus");
 
@@ -1190,6 +1444,38 @@ function content_package_import(array $package, array $options = []): array
                 INSERT OR IGNORE INTO taxonomy_term_relationships (content_type, content_id, taxonomy_id)
                 VALUES (:content_type, :content_id, :taxonomy_id)
             ");
+
+            $insertTaxonomyTranslation = $pdo->prepare("
+                INSERT INTO taxonomy_translations
+                    (taxonomy_id, locale, name, slug, description, created_at, updated_at)
+                VALUES
+                    (:taxonomy_id, :locale, :name, :slug, :description, :created_at, :updated_at)
+            ");
+
+            foreach ($package['taxonomies'] as $term) {
+                $termKey = (string) $term['type'] . ':' . (string) $term['slug'];
+                $taxonomyId = $termIds[$termKey] ?? null;
+
+                if ($taxonomyId === null || !is_array($term['translations'] ?? null)) {
+                    continue;
+                }
+
+                foreach ($term['translations'] as $localeCode => $translation) {
+                    if (!is_array($translation)) {
+                        continue;
+                    }
+
+                    $insertTaxonomyTranslation->execute([
+                        'taxonomy_id' => $taxonomyId,
+                        'locale'      => (string) $localeCode,
+                        'name'        => (string) ($translation['name'] ?? ''),
+                        'slug'        => (string) ($translation['slug'] ?? ''),
+                        'description' => (string) ($translation['description'] ?? ''),
+                        'created_at'  => (int) ($translation['created_at'] ?? $now),
+                        'updated_at'  => (int) ($translation['updated_at'] ?? $now),
+                    ]);
+                }
+            }
 
             foreach ($package['taxonomies'] as $term) {
                 $termKey = (string) $term['type'] . ':' . (string) $term['slug'];

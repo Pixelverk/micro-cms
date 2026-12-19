@@ -802,4 +802,89 @@ t('the sitemap lists taxonomy archives that have published items', function () {
     $pdo->prepare("DELETE FROM taxonomy WHERE id IN (?, ?)")->execute([$linked, $empty]);
 });
 
+t('the sitemap adds translated taxonomy archives with alternates', function () {
+    $oldLocales  = get_setting('locales');
+    $oldPrefixes = get_setting('taxonomy_prefixes');
+    $oldSiteUrl  = get_setting('site_url');
+    $oldLocale   = current_locale();
+    $termId      = 0;
+
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+    set_setting('taxonomy_prefixes', ['category' => ['sv' => 'kategori']]);
+    set_setting('site_url', 'https://example.com');
+    locale_set_current('en');
+    settings_cache_clear();
+
+    try {
+        $now = time();
+        db()->prepare("
+            INSERT INTO taxonomy (taxonomy_type, content_type, name, slug, description, created_at, updated_at)
+            VALUES ('category', '', 'D8 Sitemap Base', 'd8-sitemap-base', '', :now, :now)
+        ")->execute(['now' => $now]);
+        $termId = (int) db()->lastInsertId();
+
+        db()->prepare("
+            INSERT INTO taxonomy_translations (taxonomy_id, locale, name, slug, description, created_at, updated_at)
+            VALUES (:id, 'sv', 'D8 Sitemap Svensk', 'd8-sitemap-sv', '', :now, :now)
+        ")->execute(['id' => $termId, 'now' => $now]);
+
+        $pageId = (int) db()->query("SELECT id FROM content WHERE slug = 'about' AND deleted_at IS NULL LIMIT 1")->fetchColumn();
+        db()->prepare("
+            INSERT OR IGNORE INTO taxonomy_term_relationships (content_type, content_id, taxonomy_id)
+            VALUES ('page', :content_id, :taxonomy_id)
+        ")->execute(['content_id' => $pageId, 'taxonomy_id' => $termId]);
+
+        $xml = generate_sitemap();
+
+        assert_contains('https://example.com/category/d8-sitemap-base/', $xml, 'the default archive is listed');
+        assert_contains('https://example.com/sv/kategori/d8-sitemap-sv/', $xml, 'the translated archive is listed');
+        assert_contains(
+            'hreflang="sv" href="https://example.com/sv/kategori/d8-sitemap-sv/"',
+            $xml,
+            'its translation is advertised as an alternate'
+        );
+        assert_contains(
+            'hreflang="x-default" href="https://example.com/category/d8-sitemap-base/"',
+            $xml,
+            'the default archive is the x-default'
+        );
+        assert_not_contains(
+            'https://example.com/sv/kategori/d8-sitemap-base/',
+            $xml,
+            'an untranslated locale has no extra sitemap URL'
+        );
+    } finally {
+        if ($termId > 0) {
+            db()->prepare("DELETE FROM taxonomy_term_relationships WHERE taxonomy_id = :id")->execute(['id' => $termId]);
+            db()->prepare("DELETE FROM taxonomy_translations WHERE taxonomy_id = :id")->execute(['id' => $termId]);
+            db()->prepare("DELETE FROM taxonomy WHERE id = :id")->execute(['id' => $termId]);
+        }
+
+        if ($oldSiteUrl === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'site_url'")->execute();
+        } else {
+            set_setting('site_url', $oldSiteUrl);
+        }
+
+        if ($oldPrefixes === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'taxonomy_prefixes'")->execute();
+        } else {
+            set_setting('taxonomy_prefixes', $oldPrefixes);
+        }
+
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        locale_set_current($oldLocale);
+        settings_cache_clear();
+        site_origin(true);
+    }
+});
+
 exit(test_summary());

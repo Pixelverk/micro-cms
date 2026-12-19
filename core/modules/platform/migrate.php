@@ -275,6 +275,25 @@ function migrate_registry(): array
             $pdo->exec("CREATE INDEX IF NOT EXISTS idx_content_translations_locale ON content_translations (locale, slug)");
         },
 
+        // Per-locale terms and archive slugs.
+        '2026_12_19_000021_taxonomy_translations' => function (PDO $pdo): void {
+            $pdo->exec("
+                CREATE TABLE IF NOT EXISTS taxonomy_translations (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    taxonomy_id INTEGER NOT NULL,
+                    locale TEXT NOT NULL,
+                    name TEXT NOT NULL,
+                    slug TEXT NOT NULL,
+                    description TEXT,
+                    created_at INTEGER NOT NULL,
+                    updated_at INTEGER NOT NULL,
+                    UNIQUE(taxonomy_id, locale)
+                )
+            ");
+
+            $pdo->exec("CREATE INDEX IF NOT EXISTS idx_taxonomy_translations_locale_slug ON taxonomy_translations (locale, slug)");
+        },
+
     ];
 }
 

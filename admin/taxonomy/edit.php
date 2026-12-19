@@ -35,6 +35,9 @@ $term = [
     'description' => '',
 ];
 
+$translationLocales = [];
+$translations       = [];
+
 // ----------------------------
 // Load existing
 // ----------------------------
@@ -50,6 +53,22 @@ if ($id) {
 
     $term = $row;
     $pageTitle = admin_trans('taxonomy_edit', ['label' => $typeLabel]) . ': ' . $term['name'];
+}
+
+foreach (site_locales() as $localeCode => $localeLabel) {
+    if ($localeCode === default_locale()) {
+        continue;
+    }
+
+    $translationLocales[$localeCode] = $localeLabel;
+
+    if ($id) {
+        $translation = taxonomy_translation((int) $id, (string) $localeCode);
+
+        if ($translation !== null) {
+            $translations[$localeCode] = $translation;
+        }
+    }
 }
 
 // ----------------------------
@@ -115,6 +134,52 @@ ob_start();
 
         </div>
     </fieldset>
+
+    <?php foreach ($translationLocales as $localeCode => $localeLabel): ?>
+        <?php $translation = $translations[$localeCode] ?? ['name' => '', 'slug' => '', 'description' => '']; ?>
+        <fieldset class="settings-group">
+            <legend>
+                <?= icon('bookmark-book', 18) ?>
+                <?= e(admin_trans('taxonomy_translation_section', ['locale' => $localeLabel])) ?>
+            </legend>
+
+            <div class="field-grid field-grid-3 card">
+                <div class="field">
+                    <label class="field-label" for="translation-<?= e($localeCode) ?>-name"><?= e(admin_trans('common_name')) ?></label>
+                    <input
+                        class="field-input"
+                        type="text"
+                        id="translation-<?= e($localeCode) ?>-name"
+                        name="translations[<?= e($localeCode) ?>][name]"
+                        value="<?= e($translation['name']) ?>"
+                    >
+                </div>
+
+                <div class="field">
+                    <label class="field-label" for="translation-<?= e($localeCode) ?>-slug"><?= e(admin_trans('common_slug')) ?></label>
+                    <input
+                        class="field-input"
+                        type="text"
+                        id="translation-<?= e($localeCode) ?>-slug"
+                        name="translations[<?= e($localeCode) ?>][slug]"
+                        value="<?= e($translation['slug']) ?>"
+                    >
+                </div>
+
+                <div class="field field-span">
+                    <label class="field-label" for="translation-<?= e($localeCode) ?>-description"><?= e(admin_trans('common_description')) ?></label>
+                    <textarea
+                        class="field-input"
+                        id="translation-<?= e($localeCode) ?>-description"
+                        name="translations[<?= e($localeCode) ?>][description]"
+                        rows="3"
+                    ><?= e((string) ($translation['description'] ?? '')) ?></textarea>
+                </div>
+            </div>
+
+            <small><?= e(admin_trans('taxonomy_translation_help')) ?></small>
+        </fieldset>
+    <?php endforeach; ?>
 
     <div class="form-actions">
         <button class="btn-primary">

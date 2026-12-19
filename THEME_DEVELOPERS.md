@@ -332,7 +332,11 @@ manifest's `taxonomies` key only for what you add or change:
 ```php
 'taxonomies' => [
     // Override the built-in two.
-    'category' => ['label' => 'Section', 'url_prefix' => 'section'],
+    'category' => [
+        'label'        => 'Section',
+        'url_prefix'   => 'section',                 // default locale fallback
+        'url_prefixes' => ['sv' => 'kategori'],      // per-locale theme defaults
+    ],
 
     // Add one.
     'topic' => [
@@ -363,8 +367,8 @@ Read and link them:
 
 | Helper | Returns |
 | --- | --- |
-| `content_taxonomies($page)` | The item's terms, keyed by declared taxonomy name (empty lists included). Accepts an item array or the page. |
-| `taxonomy_url($name, $slug)` | The archive URL from the taxonomy's `url_prefix`. |
+| `content_taxonomies($page)` | The item's terms, keyed by declared taxonomy name (empty lists included), with the current locale's name, description and slug. Accepts an item array or the page. |
+| `taxonomy_url($name, $slug, $locale = null)` | The archive URL from the locale's effective prefix. Terms from `content_taxonomies()` already carry their localized slug. |
 | `theme_taxonomies()` | Every declaration, merged with the core defaults. |
 | `taxonomy_config($name)` | One declaration, or `null`. |
 | `content_type_taxonomies($type)` | The names a content type offers. |
@@ -374,9 +378,13 @@ An archive page's `$page` carries `taxonomy` (the term row) and
 `taxonomy_config` (the declaration), so a layout can title and style from the
 declaration rather than a literal. One taxonomy may set `primary => true`; its
 first term supplies the article `section` in the page's structured data (the
-first single-term taxonomy is used when none is marked). `url_prefix` must be
-unique and must not collide with a content type prefix or a reserved route;
-Health reports it.
+first single-term taxonomy is used when none is marked). The archive's
+`taxonomy` row also carries `locale` and `locale_fallback`; an untranslated term
+uses its base name and slug with `noindex`. Each taxonomy has an effective
+prefix per locale: the theme's `url_prefix` is the fallback, `url_prefixes`
+can supply theme defaults, and Settings → URL prefixes overrides either.
+Effective prefixes must be unique per locale and must not collide with a
+content type, a reserved route or a locale code at the root; Health reports it.
 
 ---
 
@@ -480,6 +488,8 @@ foreach ($menu['items'] as $item) {
 
 Each item is `type`, `label`, `slug`, `target`, `hidden`, `children`, plus
 `url` (empty when it no longer resolves) and `broken` added by the resolver.
+Items may also carry a `labels` map keyed by locale; the resolver replaces
+`label` with the current locale's label and falls back to the base label.
 
 * A link to content is stored as a reference (`content_id`), so renaming a page
   moves its menu link with it. A taxonomy link names its taxonomy.
@@ -578,9 +588,13 @@ labels in `theme/lang/en.php` and `theme/lang/sv.php`. A locale enabled in
 Settings uses the default theme strings until a matching
 `theme/lang/<locale>.php` exists.
 
+The shipped archive layouts display a taxonomy's type with the theme string
+`taxonomy_<name>_label` (for example `taxonomy_category_label`), falling back to
+the taxonomy declaration's `label` when the theme has no string for it. Add the
+key to each language file to localize a theme-declared taxonomy's type label.
+
 The shipped header renders a language switcher from
-`content_locale_alternates($page)` whenever more than one locale is enabled.
+`page_locale_alternates($page)` whenever more than one locale is enabled.
 Labels come from Settings and links are absolute; a locale without a
 translation still links to its valid fallback URL. The switcher appears on
-content pages and the locale home; taxonomy archives have no locale versions
-yet, so the header leaves it off there.
+content pages, the locale home and taxonomy archives.

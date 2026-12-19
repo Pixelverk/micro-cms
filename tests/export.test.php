@@ -248,6 +248,65 @@ t('warm cache and static export include translated and fallback locale URLs', fu
     }
 });
 
+t('static export includes localized taxonomy archives and their fallbacks', function () {
+    load_settings(true);
+
+    $oldLocales  = get_setting('locales');
+    $oldPrefixes = get_setting('taxonomy_prefixes');
+    $oldLocale   = current_locale();
+    $term        = taxonomy_term_by_base_slug('category', 'news');
+
+    assert_true($term !== null, 'the demo category exists');
+    $termId = (int) $term['id'];
+
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+    set_setting('taxonomy_prefixes', ['category' => ['sv' => 'kategori']]);
+    locale_set_current('en');
+
+    db()->prepare("DELETE FROM taxonomy_translations WHERE taxonomy_id = :id AND locale = 'sv'")->execute(['id' => $termId]);
+    db()->prepare("
+        INSERT INTO taxonomy_translations (taxonomy_id, locale, name, slug, description, created_at, updated_at)
+        VALUES (:id, 'sv', 'Nyheter', 'nyheter', '', :now, :now)
+    ")->execute(['id' => $termId, 'now' => time()]);
+
+    try {
+        $entries = static_export_entries();
+        $byName = [];
+
+        foreach ($entries as $entry) {
+            $byName[$entry['name']] = $entry;
+        }
+
+        assert_true(isset($byName['category/news/index.html']), 'the default taxonomy archive exports');
+        assert_true(isset($byName['sv/kategori/nyheter/index.html']), 'the localized term archive exports');
+        assert_true(isset($byName['sv/kategori/design/index.html']), 'an untranslated term exports its fallback archive');
+        assert_contains('Nyheter', (string) ($byName['sv/kategori/nyheter/index.html']['content'] ?? ''), 'the archive uses its translated term name');
+        assert_contains("content='noindex, follow'", (string) ($byName['sv/kategori/design/index.html']['content'] ?? ''), 'the fallback archive is marked noindex');
+        assert_contains("href='../../../theme/assets/", (string) ($byName['sv/kategori/nyheter/index.html']['content'] ?? ''), 'archive asset URLs are relative to their depth');
+    } finally {
+        db()->prepare("DELETE FROM taxonomy_translations WHERE taxonomy_id = :id AND locale = 'sv'")->execute(['id' => $termId]);
+
+        if ($oldPrefixes === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'taxonomy_prefixes'")->execute();
+        } else {
+            set_setting('taxonomy_prefixes', $oldPrefixes);
+        }
+
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        locale_set_current($oldLocale);
+        settings_cache_clear();
+        test_clear_cache_files();
+    }
+});
+
 /*
 |--------------------------------------------------------------------------
 | Content package
@@ -708,6 +767,288 @@ t('the package planner validates locales and translated content', function () {
         }
 
         locale_set_current($oldLocale);
+    }
+});
+
+t('a package round trip carries taxonomy translations, menu labels and prefix settings', function () {
+    load_settings(true);
+
+    $oldLocales  = get_setting('locales');
+    $oldPrefixes = get_setting('taxonomy_prefixes');
+    $oldLocale   = current_locale();
+    $termId      = 0;
+    $menuId      = 0;
+
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+    set_setting('taxonomy_prefixes', ['category' => ['sv' => 'kategori']]);
+    locale_set_current('en');
+
+    try {
+        $term = taxonomy_term_by_base_slug('category', 'news');
+        assert_true($term !== null, 'the demo category exists');
+        $termId = (int) $term['id'];
+
+        db()->prepare("DELETE FROM taxonomy_translations WHERE taxonomy_id = :id AND locale = 'sv'")->execute(['id' => $termId]);
+        db()->prepare("
+            INSERT INTO taxonomy_translations (taxonomy_id, locale, name, slug, description, created_at, updated_at)
+            VALUES (:id, 'sv', 'Nyheter', 'nyheter', 'Svenska nyheter', 1700000201, 1700000202)
+        ")->execute(['id' => $termId]);
+
+        $items = [[
+            'type'     => 'url',
+            'label'    => 'D8 Search',
+            'slug'     => '/search',
+            'target'   => '_self',
+            'children' => [],
+            'labels'   => ['sv' => 'D8 Sök'],
+        ]];
+        db()->prepare("
+            INSERT INTO menus (label, slug, items, updated_at)
+            VALUES ('D8 Labels', 'd8-labels', :items, :now)
+        ")->execute(['items' => json_encode($items, JSON_UNESCAPED_SLASHES), 'now' => time()]);
+        $menuId = (int) db()->lastInsertId();
+
+        $beforeContent  = content_package_export_content();
+        $beforeSettings = content_package_export_settings();
+
+        $termItem = null;
+        foreach ($beforeContent['taxonomies'] as $item) {
+            if (($item['type'] ?? '') === 'category' && ($item['slug'] ?? '') === 'news') {
+                $termItem = $item;
+                break;
+            }
+        }
+
+        assert_true(is_array($termItem), 'the category is in the package');
+        assert_eq('Nyheter', $termItem['translations']['sv']['name'] ?? null);
+        assert_eq('nyheter', $termItem['translations']['sv']['slug'] ?? null);
+        assert_eq('Svenska nyheter', $termItem['translations']['sv']['description'] ?? null);
+        assert_eq(1700000201, $termItem['translations']['sv']['created_at'] ?? null);
+        assert_eq(1700000202, $termItem['translations']['sv']['updated_at'] ?? null);
+
+        $labelMenu = null;
+        foreach ($beforeContent['menus'] as $menu) {
+            if (($menu['slug'] ?? '') === 'd8-labels') {
+                $labelMenu = $menu;
+                break;
+            }
+        }
+
+        assert_true(is_array($labelMenu), 'the label menu is in the package');
+        assert_eq('D8 Sök', $labelMenu['items'][0]['labels']['sv'] ?? null);
+        assert_eq(
+            ['category' => ['sv' => 'kategori']],
+            $beforeSettings['settings']['taxonomy_prefixes'] ?? null,
+            'the prefix setting travels with the settings document'
+        );
+
+        $plan = content_package_plan(content_package_merge([$beforeContent, $beforeSettings])['package']);
+        assert_count(0, $plan['problems'], implode('; ', $plan['problems']));
+
+        $design = taxonomy_term_by_base_slug('category', 'design');
+        $staleId = 0;
+
+        if ($design !== null) {
+            db()->prepare("DELETE FROM taxonomy_translations WHERE taxonomy_id = :id AND locale = 'de'")->execute(['id' => (int) $design['id']]);
+            db()->prepare("
+                INSERT INTO taxonomy_translations (taxonomy_id, locale, name, slug, description, created_at, updated_at)
+                VALUES (:id, 'de', 'Versteckt', 'versteckt', '', :now, :now)
+            ")->execute(['id' => (int) $design['id'], 'now' => time()]);
+            $staleId = (int) db()->lastInsertId();
+        }
+
+        $summary = content_package_import(content_package_merge([$beforeContent, $beforeSettings])['package']);
+        assert_true($summary['content'] > 0, 'content is imported');
+
+        $newTerm = taxonomy_term_by_base_slug('category', 'news');
+        assert_true($newTerm !== null, 'the term returns with a new id');
+        $translation = taxonomy_translation((int) $newTerm['id'], 'sv');
+        assert_true($translation !== null, 'the taxonomy translation is imported');
+        assert_eq('Nyheter', $translation['name'] ?? null);
+        assert_eq('nyheter', $translation['slug'] ?? null);
+        assert_eq(1700000201, (int) ($translation['created_at'] ?? 0));
+        assert_eq(1700000202, (int) ($translation['updated_at'] ?? 0));
+
+        $importedMenu = get_menu('d8-labels');
+        assert_eq('D8 Sök', $importedMenu['items'][0]['labels']['sv'] ?? null, 'the menu label survives the import');
+
+        if ($staleId > 0) {
+            assert_eq(0, (int) db()->query("SELECT COUNT(*) FROM taxonomy_translations WHERE id = {$staleId}")->fetchColumn(), 'stale taxonomy translations are deleted');
+        }
+
+        assert_eq($beforeContent, content_package_export_content(), 'taxonomy translations, menu labels and content survive the round trip');
+        assert_eq($beforeSettings, content_package_export_settings(), 'prefix settings survive the round trip');
+    } finally {
+        if ($menuId > 0 || get_menu('d8-labels') !== null) {
+            db()->prepare("DELETE FROM menus WHERE slug = 'd8-labels'")->execute();
+        }
+
+        $term = taxonomy_term_by_base_slug('category', 'news');
+
+        if ($term !== null) {
+            db()->prepare("DELETE FROM taxonomy_translations WHERE taxonomy_id = :id AND locale = 'sv'")->execute(['id' => (int) $term['id']]);
+        }
+
+        db()->prepare("DELETE FROM taxonomy_translations WHERE locale = 'de' AND name = 'Versteckt'")->execute();
+
+        if ($oldPrefixes === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'taxonomy_prefixes'")->execute();
+        } else {
+            set_setting('taxonomy_prefixes', $oldPrefixes);
+        }
+
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        locale_set_current($oldLocale);
+        settings_cache_clear();
+        test_clear_cache_files();
+    }
+});
+
+t('the package planner validates taxonomy translations, labels and prefixes', function () {
+    load_settings(true);
+
+    $oldLocales  = get_setting('locales');
+    $oldPrefixes = get_setting('taxonomy_prefixes');
+    $oldLocale   = current_locale();
+    $termId      = 0;
+    $menuId      = 0;
+
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+    set_setting('taxonomy_prefixes', ['category' => ['sv' => 'kategori']]);
+    locale_set_current('en');
+
+    try {
+        $term = taxonomy_term_by_base_slug('category', 'news');
+        assert_true($term !== null, 'the demo category exists');
+        $termId = (int) $term['id'];
+
+        db()->prepare("DELETE FROM taxonomy_translations WHERE taxonomy_id = :id AND locale = 'sv'")->execute(['id' => $termId]);
+        db()->prepare("
+            INSERT INTO taxonomy_translations (taxonomy_id, locale, name, slug, description, created_at, updated_at)
+            VALUES (:id, 'sv', 'Nyheter', 'nyheter', '', 1700000301, 1700000302)
+        ")->execute(['id' => $termId]);
+
+        $content  = content_package_export_content();
+        $settings = content_package_export_settings();
+
+        $termIndex = null;
+        foreach ($content['taxonomies'] as $index => $item) {
+            if (($item['type'] ?? '') === 'category' && ($item['slug'] ?? '') === 'news') {
+                $termIndex = $index;
+                break;
+            }
+        }
+
+        assert_true($termIndex !== null, 'the term is in the package');
+
+        $bad = $content;
+        $bad['taxonomies'][$termIndex]['translations']['en'] = [
+            'name' => 'English', 'slug' => 'english', 'description' => '',
+        ];
+        $report = implode('; ', content_package_plan(content_package_merge([$bad, $settings])['package'])['problems']);
+        assert_contains("cannot store a translation for the default locale 'en'", $report);
+
+        $bad = $content;
+        $bad['taxonomies'][$termIndex]['translations']['english'] = [
+            'name' => 'English', 'slug' => 'english', 'description' => '',
+        ];
+        $report = implode('; ', content_package_plan(content_package_merge([$bad, $settings])['package'])['problems']);
+        assert_contains("invalid locale 'english'", $report);
+
+        $bad = $content;
+        $bad['taxonomies'][$termIndex]['translations']['sv']['name'] = '';
+        $report = implode('; ', content_package_plan(content_package_merge([$bad, $settings])['package'])['problems']);
+        assert_contains("translation 'sv' has no name", $report);
+
+        $bad = $content;
+        $bad['taxonomies'][$termIndex]['translations']['sv']['slug'] = 'Bad Slug';
+        $report = implode('; ', content_package_plan(content_package_merge([$bad, $settings])['package'])['problems']);
+        assert_contains('invalid slug', $report);
+
+        $bad = $content;
+        $bad['taxonomies'][$termIndex]['translations']['sv']['slug'] = 'design';
+        $report = implode('; ', content_package_plan(content_package_merge([$bad, $settings])['package'])['problems']);
+        assert_contains("both use the effective slug 'design' in locale 'sv'", $report);
+
+        $badContent = $content;
+        $badContent['menus'][0]['items'][0]['labels'] = ['en' => 'Default label'];
+        $report = implode('; ', content_package_plan(content_package_merge([$badContent, $settings])['package'])['problems']);
+        assert_contains("cannot store a label for the default locale 'en'", $report);
+
+        $badContent = $content;
+        $badContent['menus'][0]['items'][0]['labels'] = ['sv' => ['not', 'text']];
+        $report = implode('; ', content_package_plan(content_package_merge([$badContent, $settings])['package'])['problems']);
+        assert_contains("has an empty or invalid 'sv' label", $report);
+
+        $badSettings = $settings;
+        $badSettings['settings']['taxonomy_prefixes'] = [
+            'category' => ['sv' => 'kategori'],
+            'tag'      => ['sv' => 'kategori'],
+        ];
+        $report = implode('; ', content_package_plan(content_package_merge([$content, $badSettings])['package'])['problems']);
+        assert_contains("share the URL prefix 'kategori'", $report);
+
+        $badSettings = $settings;
+        $badSettings['settings']['taxonomy_prefixes'] = [
+            'category' => ['en' => 'sv'],
+        ];
+        $report = implode('; ', content_package_plan(content_package_merge([$content, $badSettings])['package'])['problems']);
+        assert_contains("collides with the locale 'sv'", $report);
+
+        $badSettings = $settings;
+        $badSettings['settings']['taxonomy_prefixes'] = [
+            'category' => ['sv' => 'Bad Prefix'],
+        ];
+        $report = implode('; ', content_package_plan(content_package_merge([$content, $badSettings])['package'])['problems']);
+        assert_contains('invalid', $report);
+
+        $badSettings = $settings;
+        $badSettings['settings']['taxonomy_prefixes'] = [
+            'not-a-taxonomy' => ['sv' => 'x'],
+        ];
+        $report = implode('; ', content_package_plan(content_package_merge([$content, $badSettings])['package'])['problems']);
+        assert_contains("names unknown taxonomy 'not-a-taxonomy'", $report);
+
+        // A settings-only import cannot switch the default while localized
+        // taxonomy rows exist.
+        $settingsOnly = content_package_export_settings();
+        $settingsOnly['settings']['locales'] = [
+            ['code' => 'sv', 'label' => 'Svenska'],
+            ['code' => 'en', 'label' => 'English'],
+        ];
+        $report = implode('; ', content_package_plan(content_package_merge([$settingsOnly])['package'])['problems']);
+        assert_contains('default locale cannot change while translations exist', $report);
+    } finally {
+        if ($termId > 0) {
+            db()->prepare("DELETE FROM taxonomy_translations WHERE taxonomy_id = :id AND locale = 'sv'")->execute(['id' => $termId]);
+        }
+
+        if ($oldPrefixes === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'taxonomy_prefixes'")->execute();
+        } else {
+            set_setting('taxonomy_prefixes', $oldPrefixes);
+        }
+
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        locale_set_current($oldLocale);
+        settings_cache_clear();
+        test_clear_cache_files();
     }
 });
 

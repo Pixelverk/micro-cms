@@ -266,8 +266,11 @@ function redirect_forget_content_paths(string $type, array $row): void
 
 /**
  * Keep an old taxonomy archive URL alive after a term's slug changes.
+ *
+ * The locale is optional so the original default-language helper stays easy to
+ * call; localized archive URLs pass their own locale.
  */
-function redirect_record_taxonomy_slug_change(string $kind, string $oldSlug, string $newSlug): ?int
+function redirect_record_taxonomy_slug_change(string $kind, string $oldSlug, string $newSlug, ?string $locale = null): ?int
 {
     $config = taxonomy_config($kind);
 
@@ -275,14 +278,13 @@ function redirect_record_taxonomy_slug_change(string $kind, string $oldSlug, str
         return null;
     }
 
-    $prefix = trim((string) ($config['url_prefix'] ?? ''), '/');
+    $locale  = $locale ?? default_locale();
+    $oldPath = taxonomy_archive_path($kind, $oldSlug, $locale);
+    $newPath = taxonomy_archive_path($kind, $newSlug, $locale);
 
-    if ($prefix === '') {
+    if ($oldPath === '' || $newPath === '' || $oldPath === $newPath) {
         return null;
     }
-
-    $oldPath = $prefix . '/' . $oldSlug;
-    $newPath = $prefix . '/' . $newSlug;
 
     if (redirect_is_reserved($oldPath)) {
         return null;
@@ -451,19 +453,20 @@ function redirect_shadowed_content(string $path): string
         return '';
     }
 
-    // An archive lives at any declared taxonomy's url_prefix.
+    // An archive lives at the locale's effective taxonomy prefix.
     $parts = explode('/', $lookupPath);
 
     if (count($parts) === 2) {
-        foreach (theme_taxonomies() as $taxonomyName => $taxonomyConfig) {
-            if ((string) $taxonomyConfig['url_prefix'] !== $parts[0]) {
+        foreach (array_keys(theme_taxonomies()) as $taxonomyName) {
+            if (taxonomy_prefix((string) $taxonomyName, $locale) !== $parts[0]) {
                 continue;
             }
 
-            $stmt = db()->prepare("SELECT name FROM taxonomy WHERE taxonomy_type = :type AND slug = :slug LIMIT 1");
-            $stmt->execute(['type' => $taxonomyName, 'slug' => $parts[1]]);
+            $term = taxonomy_term_by_effective_slug((string) $taxonomyName, $parts[1], $locale);
 
-            return (string) $stmt->fetchColumn();
+            if ($term !== null) {
+                return (string) taxonomy_with_locale($term, $locale)['name'];
+            }
         }
     }
 

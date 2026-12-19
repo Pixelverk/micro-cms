@@ -291,8 +291,11 @@ function locale_prefix_collision(string $code, array $settings): string
         }
     }
 
+    $locales = locale_setting_entries($settings);
+    $default = (string) ($locales[0]['code'] ?? default_locale());
+
     foreach (theme_taxonomies() as $name => $config) {
-        $prefix = trim((string) ($config['url_prefix'] ?? ''), '/');
+        $prefix = taxonomy_prefix_for_settings((string) $name, $default, $settings);
 
         if ($prefix !== '' && strcasecmp($prefix, $code) === 0) {
             return "the '{$name}' taxonomy prefix";

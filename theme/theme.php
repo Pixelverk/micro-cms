@@ -173,8 +173,10 @@ return [
     | taxonomy is declared on the content type under `taxonomies`.
     |
     | `multiple` is the one real difference between the two defaults: a category
-    | is one term per item, a tag is many. `url_prefix` is the archive's first
-    | path segment. `layout` is the archive layout ('taxonomy' when absent).
+    | is one term per item, a tag is many. `url_prefix` is the default archive
+    | path segment; `url_prefixes` can give theme defaults per locale, which
+    | Settings can override. `layout` is the archive layout ('taxonomy' when
+    | absent).
     */
     'taxonomies' => [
         'category' => [

@@ -396,41 +396,13 @@ function theme_manifest_problems(array $theme, string $themePath, array $setting
     // ---------------------------------------------------------- taxonomies
     $taxonomies = theme_taxonomies(is_array($theme['taxonomies'] ?? null) ? $theme['taxonomies'] : []);
 
-    $reservedPrefixes = ['admin', 'media', 'search', 'sitemap.xml', 'robots.txt', 'site.webmanifest', 'form-submit', 'form-token'];
-
-    // A content type's URL prefix is the other namespace an archive collides with.
-    $contentPrefixes = [];
-
-    foreach ($contentTypes as $type => $config) {
-        $prefix = trim((string) ($settings['content_prefixes'][$type] ?? ($config['url_prefix'] ?? '')), '/');
-
-        if ($prefix !== '') {
-            $contentPrefixes[$prefix] = (string) $type;
-        }
+    foreach (taxonomy_prefix_problems($settings) as $problem) {
+        $add('taxonomies', 'fail', $problem);
     }
 
-    $seenPrefixes = [];
     $primaryCount = 0;
 
     foreach ($taxonomies as $name => $config) {
-        $prefix = (string) ($config['url_prefix'] ?? '');
-
-        if ($prefix === '' || preg_match('/^[a-z0-9-]+$/', $prefix) !== 1) {
-            $add('taxonomies', 'fail', "taxonomy '{$name}' has an invalid url_prefix '{$prefix}' (lowercase a-z, 0-9 and - only)");
-        } elseif (isset($seenPrefixes[$prefix])) {
-            $add('taxonomies', 'fail', "taxonomy '{$name}' and '{$seenPrefixes[$prefix]}' share the url_prefix '{$prefix}'");
-        } else {
-            $seenPrefixes[$prefix] = (string) $name;
-
-            if (in_array($prefix, $reservedPrefixes, true)) {
-                $add('taxonomies', 'fail', "taxonomy '{$name}' uses the reserved url_prefix '{$prefix}'");
-            }
-
-            if (isset($contentPrefixes[$prefix])) {
-                $add('taxonomies', 'fail', "taxonomy '{$name}' url_prefix '{$prefix}' collides with the '{$contentPrefixes[$prefix]}' content type");
-            }
-        }
-
         $layout = (string) ($config['layout'] ?? '');
 
         if ($layout !== '' && !isset($layoutFiles[$layout])) {

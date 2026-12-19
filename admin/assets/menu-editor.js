@@ -65,6 +65,28 @@ function createMenuItem(data = {}) {
         }
     });
 
+    const labelInputs = node.querySelectorAll(':scope > .menu-fields [data-label-locale]');
+    const renderedLabelCodes = new Set();
+    const labels = data.labels && typeof data.labels === 'object' ? data.labels : {};
+
+    labelInputs.forEach(input => {
+        const code = input.dataset.labelLocale;
+        renderedLabelCodes.add(code);
+        input.value = labels[code] ?? '';
+    });
+
+    // Labels for a locale that is no longer enabled still travel with the item
+    // rather than being dropped on the next save.
+    Object.entries(labels).forEach(([code, value]) => {
+        if (renderedLabelCodes.has(code)) return;
+
+        const input = document.createElement('input');
+        input.type = 'hidden';
+        input.dataset.labelLocale = code;
+        input.value = value ?? '';
+        node.querySelector(':scope > .menu-fields').appendChild(input);
+    });
+
     // The resolved link travels with the row so duplicating an item keeps it.
     node.dataset.url = data.url || '';
     node.dataset.broken = data.broken ? '1' : '';
@@ -352,6 +374,16 @@ function extractMenuItemData(el) {
         }
     });
 
+    const labels = {};
+    el.querySelectorAll(':scope > .menu-fields [data-label-locale]').forEach(input => {
+        const code = input.dataset.labelLocale;
+        const value = (input.value || '').trim();
+
+        if (code && value !== '') labels[code] = value;
+    });
+
+    if (Object.keys(labels).length) data.labels = labels;
+
     el.querySelectorAll(':scope > .children-container > .menu-item')
         .forEach(child => children.push(extractMenuItemData(child)));
 
@@ -379,7 +411,11 @@ function renumberContainer(parent, prefix) {
         const path = prefix === '' ? `items[${i}]` : `${prefix}[children][${i}]`;
         item.querySelectorAll(':scope > .menu-fields .field-input, :scope > .menu-actions .field-input').forEach(input => {
             const key = input.dataset.field;
-            input.name = `${path}[${key}]`;
+            if (key) input.name = `${path}[${key}]`;
+        });
+
+        item.querySelectorAll(':scope > .menu-fields [data-label-locale]').forEach(input => {
+            input.name = `${path}[labels][${input.dataset.labelLocale}]`;
         });
 
         const children = item.querySelector('.children-container');

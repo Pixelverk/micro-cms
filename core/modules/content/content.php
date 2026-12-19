@@ -1049,11 +1049,18 @@ function content_link_resolves(string $href): bool
         return $root !== false && $file !== false && str_starts_with($file, $root . '/');
     }
 
-    if (preg_match('#^(category|tag)/([^/]+)$#', $path, $matches) === 1) {
-        $stmt = db()->prepare("SELECT 1 FROM taxonomy WHERE taxonomy_type = ? AND slug = ? LIMIT 1");
-        $stmt->execute([$matches[1], $matches[2]]);
+    foreach (array_keys(theme_taxonomies()) as $taxonomyName) {
+        $prefix = taxonomy_prefix((string) $taxonomyName, $locale);
 
-        return (bool) $stmt->fetchColumn();
+        if ($prefix === '' || !str_starts_with($path, $prefix . '/')) {
+            continue;
+        }
+
+        $slug = substr($path, strlen($prefix) + 1);
+
+        if ($slug !== '' && !str_contains($slug, '/')) {
+            return taxonomy_term_by_effective_slug((string) $taxonomyName, $slug, $locale) !== null;
+        }
     }
 
     // A redirect is served before routing, so it resolves for a visitor.

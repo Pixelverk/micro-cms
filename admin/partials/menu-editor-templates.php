@@ -1,3 +1,12 @@
+<?php
+$menuLabelLocales = [];
+
+foreach (site_locales() as $localeCode => $localeLabel) {
+    if ($localeCode !== default_locale()) {
+        $menuLabelLocales[$localeCode] = $localeLabel;
+    }
+}
+?>
 <template id="menu-item-template">
     <fieldset class="menu-item">
         <legend class="menu-item-title">
@@ -30,6 +39,19 @@
             <input type="hidden" class="field-input" data-field="type" value="url">
             <input type="hidden" class="field-input" data-field="content_id" value="">
             <input type="hidden" class="field-input" data-field="taxonomy" value="">
+
+            <?php if ($menuLabelLocales !== []): ?>
+                <div class="menu-label-translations">
+                    <span class="field-label"><?= e(admin_trans('menu_translations')) ?></span>
+
+                    <?php foreach ($menuLabelLocales as $localeCode => $localeLabel): ?>
+                        <label class="menu-label-translation">
+                            <?= e(admin_trans('menu_label_locale', ['locale' => $localeLabel])) ?>
+                            <input type="text" class="field-input" data-label-locale="<?= e($localeCode) ?>">
+                        </label>
+                    <?php endforeach; ?>
+                </div>
+            <?php endif; ?>
         </div>
 
         <p class="menu-item-warning" data-item-warning hidden></p>

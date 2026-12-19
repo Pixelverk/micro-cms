@@ -30,13 +30,21 @@ $items    = $page['items'] ?? [];
 if (!$taxonomy) {
     echo '<p>' . e(theme_trans('taxonomy_not_found')) . '</p>';
 } else {
+    $typeName  = (string) ($taxonomy['taxonomy_type'] ?? '');
+    $typeKey   = 'taxonomy_' . $typeName . '_label';
+    $typeLabel = theme_trans($typeKey);
+
+    if ($typeLabel === $typeKey) {
+        $typeLabel = (string) ($page['taxonomy_config']['label'] ?? $typeName);
+    }
+
     echo '<header>';
     echo '<h1>' . e($taxonomy['name']) . '</h1>';
-    echo '<p>' . e(theme_trans('taxonomy_type_label', ['type' => $taxonomy['taxonomy_type']])) . '</p>';
+    echo '<p>' . e(theme_trans('taxonomy_type_label', ['type' => $typeLabel])) . '</p>';
     echo '</header>';
 
     if (empty($items)) {
-        echo '<p>' . e(theme_trans('taxonomy_empty', ['type' => $taxonomy['taxonomy_type']])) . '</p>';
+        echo '<p>' . e(theme_trans('taxonomy_empty', ['type' => $typeLabel])) . '</p>';
     } else {
         echo '<ul class="taxonomy-items">';
         foreach ($items as $item) {

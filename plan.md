@@ -41,9 +41,8 @@ These are not up for renegotiation inside a phase:
 * **C — running a site** (the editor/operator side).
 * **D — multi-language front end** (site locales in Settings, a translation per
   content item, non-default locale URL prefixes and the editor's locale
-  switcher; default URLs unchanged). Phases D1–D7, with optional D8, in the
-  track at the end of this file. D1–D7 shipped; D8 optional and confirmed
-  separately.
+  switcher; default URLs unchanged). Phases D1–D8, all shipped, in the track at
+  the end of this file.
 * **E — structure refactor** (organisational only: `core/` grouped into modules
   plus the boundary fixes that make the modules point one way; no behaviour
   change). Phases M1–M8, then optional M9, in the track at the end of this file.
@@ -2646,7 +2645,7 @@ comment describe the policy and the public-page exception.
 
 # Track D — multi-language front end
 
-**Status:** D1–D7 shipped; D8 optional, confirmed separately. Decisions confirmed.
+**Status:** D1–D8 shipped. Decisions confirmed.
 Revives the deferred design from `old-plan.md` and adapts it to the current
 admin shell, generic taxonomies, content package, search, static export and
 CSP.
@@ -2788,8 +2787,8 @@ a one-locale site do not change.
   theme calls, listing links and menu items pointing at content follow the
   current locale. `content_link_resolves()` understands locale paths.
 * Taxonomy archives, taxonomy names and menu labels stay shared in the default
-  language through D1–D7; their links stay default. Per-locale menu labels,
-  taxonomy names and locale taxonomy archives are the optional D8.
+  language through D1–D7. D8 localizes menu labels, taxonomy terms and
+  locale-prefixed taxonomy archives.
 * The page cache key stays the request path (locale prefix included). While more
   than one locale is enabled, any content, translation, path or locale change
   clears the whole page cache, because a fallback page's body/canonical and
@@ -2800,7 +2799,7 @@ a one-locale site do not change.
   alternates for the default and every translated locale, with `x-default` at
   the default. Fallback pages are `noindex, follow`, canonical to the default
   and absent from the sitemap. The sitemap lists default and translated content
-  URLs with alternates; taxonomy archives wait for D8.
+  URLs with alternates; D8 adds localized taxonomy archive entries.
 
 ## Phases
 
@@ -2813,7 +2812,7 @@ a one-locale site do not change.
 | **D5** | Theme UI translation files, front helper and language switcher. **Shipped.** | M |
 | **D6** | Locale-aware search and translation index. **Shipped.** | M |
 | **D7** | Content package, warm cache and static export for translations/locales. **Shipped.** | M |
-| **D8** | Optional, confirmed separately: per-locale menu labels and taxonomy names/archives. | L |
+| **D8** | Per-locale menu labels, taxonomy terms/slugs and taxonomy URL prefixes. **Shipped.** | L |
 
 ### D1 — Locales, schema and locale context
 
@@ -2895,7 +2894,7 @@ call into `save_sitemap()` arrives with D4's translation save path.
   and the later theme switcher.
 * Sitemap: default and translated content URLs with alternates and each row's
   own `lastmod`. Translation saves, base path changes and locale changes rebuild
-  it. Taxonomy archives stay default until D8.
+  it. D8 adds localized taxonomy archive entries and alternates.
 * Verify: `tests/seo.test.php` and `tests/http.test.php` head/sitemap checks;
   browser inspection of canonical, robots and hreflang.
 
@@ -2966,8 +2965,7 @@ mobile header layout.
 * Render a language switcher in the shipped header when more than one locale is
   enabled, using the D3 alternates helper (labels from Settings); a fallback link
   is still a valid locale URL. It appears on content pages and the locale home;
-  taxonomy archives have no locale version until D8. Theme docs show the file
-  and helper.
+  D8 adds taxonomy archives. Theme docs show the file and helper.
 * Verify: `tests/theme.test.php` for the fallback chain and switcher markup;
   browser in each locale.
 
@@ -3033,14 +3031,32 @@ translated page.
 * Verify: `tests/export.test.php`, content package round-trip/plan tests, and a
   browser static-export spot check of a default and a locale page.
 
-### D8 — Optional, confirmed separately
+### D8 — Menu labels and taxonomy localisation
 
-Menus stay shared through D7: menu item labels and taxonomy names/descriptions
-remain the default language, and taxonomy archives keep their default URLs. If
-a site needs them localized, add per-locale menu item labels and a
-taxonomy-translation design (term name/description, possibly slug) with
-locale-prefixed taxonomy archives and sitemap entries. Not part of the first
-version; confirm the data model before starting.
+**Shipped.** Menu structure stays shared, with a label per enabled locale on
+each item and the default label as fallback. Taxonomy terms carry a per-locale
+name, description and slug. Archives use the locale's effective taxonomy prefix
+and localized slug, with fallback pages, locale-prefixed taxonomy links,
+searchable localized names/slugs, archive type labels, hreflang, the language
+switcher, sitemap entries and static-export pages. Live taxonomy archives stay
+outside the page cache by design; the export renders them directly.
+
+Taxonomy prefixes use the theme's `url_prefix` as the fallback, optional
+`url_prefixes` per locale, and Settings overrides per taxonomy and locale.
+Health and Settings validate prefix syntax, per-locale uniqueness, content-type,
+reserved-path and locale-code collisions. Prefix changes clear the cache and
+rebuild the sitemap. Term slug changes record redirects for the affected default
+and locale archive URLs.
+
+The taxonomy editor saves per-locale term fields, the menu editor saves
+per-locale item labels, and content packages carry taxonomy translations, menu
+labels and taxonomy prefix overrides. Packages validate those translation
+locales, effective slugs, label maps and prefix settings. Default-locale changes
+are refused while taxonomy translations or menu labels exist, matching content
+translations. The shipped theme demo stays default-only. Tests cover the
+declaration, CRUD, routing, search, sitemap, static export, packages and admin
+editor; browser checks covered Settings, the taxonomy editor, menu labels and a
+static Swedish taxonomy archive with fallbacks.
 
 ## Verification
 
@@ -3052,8 +3068,8 @@ version; confirm the data model before starting.
   remove/re-add); the editor locale switcher (untranslated copy, save, preview,
   shared fields untouched); front default and locale URLs (translation,
   fallback, canonical, robots, hreflang); language switcher, locale-aware menu
-  content links, search and static export output. Menu labels stay shared until
-  D8.
+  content links, search and static export output. D8 covers menu labels,
+  taxonomy archives and their static-export pages.
 * Migration idempotence; purge cleanup; media/link scans; content package
   round-trip; `find admin core theme *.php -type f ! -perm -o=r` prints nothing.
 
@@ -3081,8 +3097,8 @@ version; confirm the data model before starting.
 * No automatic locale detection, Accept-Language negotiation, redirect or
   machine translation.
 * No translation of the admin interface; site locales are content locales.
-* No translation of media metadata, site settings, menus or taxonomy terms in
-  the first version (D8 is optional).
+* No translation of media metadata or site settings; menu labels and taxonomy
+  terms are localized by D8.
 * No locale-specific date or number formatting; the global date format and
   timezone stay.
 * No translation version history or autosave; version history and autosave stay
@@ -3091,7 +3107,8 @@ version; confirm the data model before starting.
   parent nesting or taxonomies.
 * No separate content-list rows per locale; one row per item. No
   delete-translation UI; removing a locale hides its rows.
-* No per-locale content type or taxonomy URL prefixes.
+* No per-locale content type URL prefixes; taxonomy prefixes are per-locale by
+  D8.
 * No change to default-locale URLs or data, and no new dependency.
 
 ## Decisions (confirmed)
@@ -3112,10 +3129,9 @@ version; confirm the data model before starting.
    default and is marked untranslated; non-default edits translated fields only;
    preview follows the locale; autosave and version history stay default-only;
    no translation deletion.
-5. **Scope.** Theme UI strings and the switcher (D5), locale-aware search (D6)
-   and package/static export (D7) are in the track; media and broken-link scans
-   include translations; menus and taxonomy labels stay shared and taxonomy
-   archives stay default until optional D8.
+5. **Scope.** Theme UI strings and the switcher (D5), locale-aware search (D6),
+   package/static export (D7) and menu/taxonomy localisation (D8) are in the
+   track; media and broken-link scans include translations.
 6. **Search.** Non-default search returns only content translated into that
    locale; default search is unchanged.
 

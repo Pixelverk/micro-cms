@@ -32,9 +32,10 @@ return [
     'pager_blog_archive'           => 'Bloggarkivsidor',
     'taxonomy_not_found'           => 'Taxonomi hittades inte.',
     'taxonomy_type_label'          => 'Typ: :type',
-    'taxonomy_empty'               => 'Inga objekt hittades i denna :type.',
+    'taxonomy_empty'               => 'Inga objekt hittades under :type.',
     'taxonomy_published'           => 'Publicerad: :date',
     'taxonomy_category_label'      => 'Kategori',
+    'taxonomy_tag_label'           => 'Tagg',
     'taxonomy_tags_label'          => 'Taggar',
     'untitled'                     => 'Saknar titel',
 

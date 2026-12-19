@@ -690,4 +690,103 @@ t('locale search URLs follow the locale', function () {
     }
 });
 
+t('translated taxonomy names and slugs are searchable', function () {
+    $oldLocales = get_setting('locales');
+    $oldLocale  = current_locale();
+    $termId     = 0;
+    $contentId  = 0;
+
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+    locale_set_current('en');
+
+    try {
+        $now = time();
+        db()->prepare("
+            INSERT INTO taxonomy (taxonomy_type, content_type, name, slug, description, created_at, updated_at)
+            VALUES ('category', '', 'D8 Search Category', 'd8-search-base', '', :now, :now)
+        ")->execute(['now' => $now]);
+        $termId = (int) db()->lastInsertId();
+
+        db()->prepare("
+            INSERT INTO taxonomy_translations (taxonomy_id, locale, name, slug, description, created_at, updated_at)
+            VALUES (:id, 'sv', 'D8 Sök Kategori', 'd8-search-sv', '', :now, :now)
+        ")->execute(['id' => $termId, 'now' => $now]);
+
+        $contentId = seed_content([
+            'type'         => 'blog_post',
+            'slug'         => 'd8-search-base-post',
+            'title'        => 'D8 Search Post',
+            'status'       => 'published',
+            'published_at' => $now - 20,
+            'body'         => [],
+        ]);
+        $translationId = seed_content_translation($contentId, 'sv', [
+            'title' => 'D8 Sök Inlägg',
+            'slug'  => 'd8-search-sv-post',
+            'meta'  => [],
+            'body'  => [],
+        ]);
+        db()->prepare("
+            INSERT INTO taxonomy_term_relationships (content_type, content_id, taxonomy_id)
+            VALUES ('blog_post', :content_id, :taxonomy_id)
+        ")->execute(['content_id' => $contentId, 'taxonomy_id' => $termId]);
+
+        search_reindex_all();
+
+        search_each_backend(function () use ($contentId) {
+            $found = search_content('D8 Sök Kategori', [], 1, 'sv');
+            assert_true($found['total'] >= 1, 'the localized taxonomy name finds translated content');
+            assert_eq('D8 Sök Inlägg', $found['items'][0]['title'] ?? null);
+
+            assert_eq(
+                0,
+                search_content('D8 Search Category', [], 1, 'sv')['total'],
+                'the default term name is not used for a translated term in the non-default locale'
+            );
+
+            $filtered = search_content('D8 Sök Inlägg', [
+                'type'     => 'blog_post',
+                'taxonomy' => ['category' => 'd8-search-sv'],
+            ], 1, 'sv');
+            assert_true($filtered['total'] >= 1, 'a taxonomy filter accepts the localized slug');
+
+            assert_eq(
+                0,
+                search_content('D8 Sök Inlägg', [
+                    'type'     => 'blog_post',
+                    'taxonomy' => ['category' => 'd8-search-base'],
+                ], 1, 'sv')['total'],
+                'the default slug no longer matches that locale when a translation exists'
+            );
+
+            assert_true(
+                search_content('D8 Search Category', [], 1, 'en')['total'] >= 1,
+                'default search still uses the default taxonomy name'
+            );
+        });
+    } finally {
+        if ($termId > 0) {
+            db()->prepare("DELETE FROM taxonomy_term_relationships WHERE taxonomy_id = :id")->execute(['id' => $termId]);
+            db()->prepare("DELETE FROM taxonomy_translations WHERE taxonomy_id = :id")->execute(['id' => $termId]);
+            db()->prepare("DELETE FROM taxonomy WHERE id = :id")->execute(['id' => $termId]);
+        }
+
+        if ($contentId > 0) {
+            db()->prepare("DELETE FROM content_translations WHERE content_id = :id")->execute(['id' => $contentId]);
+            db()->prepare("DELETE FROM content WHERE id = :id")->execute(['id' => $contentId]);
+        }
+
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        locale_set_current($oldLocale);
+    }
+});
+
 exit(test_summary());

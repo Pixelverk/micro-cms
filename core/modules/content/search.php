@@ -537,13 +537,23 @@ function search_content_run(array $matcher, string $query, array $filters, int $
         $params['locale'] = $locale;
     }
 
+    $taxonomyNameJoins = '';
+    $taxonomyNameSql   = 'tx.name';
+
+    if ($translated) {
+        $taxonomyNameJoins = ' LEFT JOIN taxonomy_translations ttx'
+            . ' ON ttx.taxonomy_id = tx.id AND ttx.locale = :locale';
+        $taxonomyNameSql = "COALESCE(NULLIF(ttx.name, ''), tx.name)";
+    }
+
     $where = [];
     $where[] = '1 = 1';
     $where[] = '(' . $matcher['sql']
         . ' OR EXISTS (SELECT 1 FROM taxonomy_term_relationships tr'
         . ' INNER JOIN taxonomy tx ON tx.id = tr.taxonomy_id'
+        . $taxonomyNameJoins
         . ' WHERE tr.content_id = c.id AND tr.content_type = c.type'
-        . " AND tx.name LIKE :q_tax ESCAPE '\\'))";
+        . " AND {$taxonomyNameSql} LIKE :q_tax ESCAPE '\\'))";
 
     if (!empty($filters['type']) && in_array($filters['type'], $contentTypes, true)) {
         $where[] = 'c.type = :type';
@@ -570,7 +580,10 @@ function search_content_run(array $matcher, string $query, array $filters, int $
 
         $taxClauses = [];
         foreach ($taxonomyFilters as $kind => $slug) {
-            $taxClauses[] = "(t.taxonomy_type = :tax_type_{$kind} AND t.slug = :tax_slug_{$kind})";
+            $taxonomySlugSql = $translated
+                ? "COALESCE((SELECT tt.slug FROM taxonomy_translations tt WHERE tt.taxonomy_id = t.id AND tt.locale = :locale), t.slug)"
+                : 't.slug';
+            $taxClauses[] = "(t.taxonomy_type = :tax_type_{$kind} AND {$taxonomySlugSql} = :tax_slug_{$kind})";
             $params["tax_type_{$kind}"] = $kind;
             $params["tax_slug_{$kind}"] = (string) $slug;
         }

@@ -880,14 +880,16 @@ t('the header shows a language switcher on content pages and the locale home onl
         assert_contains('href="' . e(absolute_url(locale_home_url('sv'))) . '"', $homeHtml);
         assert_contains('href="' . e(absolute_url(locale_home_url('de'))) . '"', $homeHtml);
 
-        $taxonomyPage = ['id' => null, 'type' => 'category', 'status' => 'published', 'title' => 'News'];
+        $taxonomyPage = load_taxonomy_archive('category', 'news');
         $js = [];
         $css = [];
         ob_start();
         component('site-header', [], $taxonomyPage, $js, $css);
         $taxonomyHeader = (string) ob_get_clean();
 
-        assert_not_contains('class="site-locales"', $taxonomyHeader, 'taxonomy archives have no locale version yet');
+        assert_contains('class="site-locales"', $taxonomyHeader, 'taxonomy archives switch languages too');
+        assert_contains('href="' . e(absolute_url(url('sv/category/news'))) . '"', $taxonomyHeader, 'with the current fallback archive');
+        assert_contains('href="' . e(absolute_url(url('de/category/news'))) . '"', $taxonomyHeader, 'and fallback links for untranslated locales');
 
         set_setting('locales', [['code' => 'en', 'label' => 'English']]);
         locale_set_current('en');

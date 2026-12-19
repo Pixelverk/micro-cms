@@ -307,6 +307,39 @@ foreach ($theme['content_types'] ?? [] as $type => $config) {
     $settingGroups['urls']['fields'][] = $key;
 }
 
+foreach (array_keys(theme_taxonomies()) as $taxonomyName) {
+    $storedPrefixes = is_array($settings['taxonomy_prefixes'][$taxonomyName] ?? null)
+        ? $settings['taxonomy_prefixes'][$taxonomyName]
+        : [];
+    $taxonomyLocales = array_unique(array_merge(
+        array_map('strval', array_keys(site_locales())),
+        array_map('strval', array_keys($storedPrefixes))
+    ));
+
+    foreach ($taxonomyLocales as $localeCode) {
+        $localeCode  = (string) $localeCode;
+        $localeLabel = (string) (site_locales()[$localeCode] ?? $localeCode);
+        $key         = 'taxonomy_prefix_' . $taxonomyName . '_' . $localeCode;
+
+        $settingFields[$key] = [
+            'type'          => 'text',
+            'label'         => 'settings_taxonomy_prefix_label',
+            'label_replace' => [
+                'taxonomy' => taxonomy_label((string) $taxonomyName, true),
+                'locale'   => $localeLabel,
+            ],
+            'help'          => 'settings_taxonomy_prefix_help',
+            'help_replace'  => [
+                'default' => taxonomy_theme_prefix((string) $taxonomyName, $localeCode),
+            ],
+            'default'       => $storedPrefixes[$localeCode] ?? '',
+            'taxonomy'      => (string) $taxonomyName,
+            'locale'        => $localeCode,
+        ];
+        $settingGroups['urls']['fields'][] = $key;
+    }
+}
+
 // ----------------------------
 // Handle save
 // ----------------------------
@@ -315,6 +348,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $errors      = [];
     $newValues   = [];
     $newPrefixes = [];
+    $newTaxonomyPrefixes = [];
     $oldValues   = $settings;
     $localesDefaultCode = null;
     $oldDefaultLocale   = default_locale();
@@ -329,6 +363,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (isset($_POST[$prefixKey]) && is_string($_POST[$prefixKey])) {
             $localeSettings['content_prefixes'][$type] = trim($_POST[$prefixKey]);
         }
+    }
+
+    foreach ($settingFields as $key => $meta) {
+        if (!isset($meta['taxonomy'], $meta['locale']) || !isset($_POST[$key]) || !is_string($_POST[$key])) {
+            continue;
+        }
+
+        $localeSettings['taxonomy_prefixes'][(string) $meta['taxonomy']][(string) $meta['locale']] = trim($_POST[$key]);
     }
 
     foreach ($settingFields as $key => $meta) {
@@ -361,14 +403,34 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // ----------------------------
         $label = admin_trans((string) ($meta['label'] ?? $key), $meta['label_replace'] ?? []);
 
+        if (isset($meta['taxonomy'], $meta['locale'])) {
+            if ($value !== '' && (!is_string($value) || !taxonomy_prefix_valid((string) $value))) {
+                $errors[$key] = admin_trans('settings_error_taxonomy_prefix', ['label' => $label]);
+                continue;
+            }
+
+            if ($value !== '') {
+                $newTaxonomyPrefixes[(string) $meta['taxonomy']][(string) $meta['locale']] = (string) $value;
+            }
+
+            continue;
+        }
+
         if ($key === 'locales') {
             $localeEntries = is_array($value) ? $value : [];
-            $problems      = locale_problems($localeEntries, $localeSettings);
+            $localeCheckSettings = $localeSettings;
+            $localeCheckSettings['locales'] = $localeEntries;
+            $problems      = locale_problems($localeEntries, $localeCheckSettings);
             $defaultLocale = (string) ($localeEntries[0]['code'] ?? '');
 
-            if ($problems === [] && $defaultLocale !== $oldDefaultLocale
-                && (int) db()->query("SELECT COUNT(*) FROM content_translations")->fetchColumn() > 0) {
-                $problems[] = ['problem' => 'default_changed', 'code' => $defaultLocale];
+            if ($problems === [] && $defaultLocale !== $oldDefaultLocale) {
+                $hasTranslations = (int) db()->query("SELECT COUNT(*) FROM content_translations")->fetchColumn() > 0
+                    || (int) db()->query("SELECT COUNT(*) FROM taxonomy_translations")->fetchColumn() > 0
+                    || menus_have_label_translations();
+
+                if ($hasTranslations) {
+                    $problems[] = ['problem' => 'default_changed', 'code' => $defaultLocale];
+                }
             }
 
             if ($problems === []) {
@@ -492,6 +554,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
+    $taxonomyCheckSettings = $localeSettings;
+    $taxonomyCheckSettings['taxonomy_prefixes'] = $newTaxonomyPrefixes;
+
+    if (array_key_exists('locales', $newValues)) {
+        $taxonomyCheckSettings['locales'] = $newValues['locales'];
+    }
+
+    $taxonomyProblems = taxonomy_prefix_problems($taxonomyCheckSettings);
+
+    if ($taxonomyProblems !== []) {
+        $errors['taxonomy_prefixes'] = implode(' ', $taxonomyProblems);
+    }
+
     if ($errors) {
         validate_throw($errors, 'settings');
     }
@@ -521,6 +596,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
+    $taxonomyPrefixesChanged = setting_value_changed(
+        $oldValues['taxonomy_prefixes'] ?? [],
+        $newTaxonomyPrefixes
+    );
+
+    if ($taxonomyPrefixesChanged) {
+        $changedLabels[] = admin_trans('settings_taxonomy_prefixes_changed');
+    }
+
     $localesChanged = array_key_exists('locales', $newValues)
         && setting_value_changed(
             $oldValues['locales'] ?? ($settingFields['locales']['default'] ?? null),
@@ -537,6 +621,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $newValues['content_prefixes'] = $newPrefixes;
     }
 
+    $newValues['taxonomy_prefixes'] = $newTaxonomyPrefixes;
+
     $siteUrlChanged = array_key_exists('site_url', $newValues)
         && setting_value_changed($oldValues['site_url'] ?? null, $newValues['site_url']);
 
@@ -549,7 +635,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             site_origin(true);
         }
 
-        if ($siteUrlChanged || $localesChanged) {
+        if ($siteUrlChanged || $localesChanged || $taxonomyPrefixesChanged) {
             save_sitemap();
         }
 

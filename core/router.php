@@ -102,12 +102,12 @@ function route_request($path): array
     // ----------------------------
     // Taxonomy archives
     // ----------------------------
-    // Every declared taxonomy owns its url_prefix; the first path segment picks
-    // which one, and the second is the term slug.
+    // Every declared taxonomy owns a locale-specific URL prefix; the first path
+    // segment picks which one, and the second is the term's effective slug.
     $taxonomyPrefixes = [];
 
     foreach (theme_taxonomies() as $taxonomyName => $taxonomyConfig) {
-        $taxonomyPrefixes[(string) $taxonomyConfig['url_prefix']] = (string) $taxonomyName;
+        $taxonomyPrefixes[taxonomy_prefix((string) $taxonomyName, $locale)] = (string) $taxonomyName;
     }
 
     $segments = explode('/', $path, 2);

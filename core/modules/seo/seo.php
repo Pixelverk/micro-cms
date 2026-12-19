@@ -43,7 +43,13 @@ function seo_canonical_path(array $page): string
     }
 
     if (!empty($page['taxonomy']['slug']) && !empty($page['taxonomy']['taxonomy_type'])) {
-        return '/' . $page['taxonomy']['taxonomy_type'] . '/' . $page['taxonomy']['slug'] . seo_page_suffix();
+        $canonicalLocale = !empty($page['locale_fallback']) ? default_locale() : $locale;
+
+        return '/' . taxonomy_archive_path(
+            (string) $page['taxonomy']['taxonomy_type'],
+            (string) $page['taxonomy']['slug'],
+            $canonicalLocale
+        ) . seo_page_suffix();
     }
 
     // A fallback locale page points at the default-language URL.
@@ -175,7 +181,7 @@ function seo_metadata(array $page): array
     $robots          = seo_robots($page);
     $hreflang        = [];
     $ogLocaleAlternates = [];
-    $alternates      = content_locale_alternates($page, $locale);
+    $alternates      = page_locale_alternates($page, $locale);
 
     // A noindex page, including a fallback page, does not advertise alternates.
     if (!str_contains($robots, 'noindex') && empty($page['locale_fallback'])) {

@@ -149,9 +149,9 @@ function docs_content(): array
                     ['p' => "Other meta keys the layout reads are declared under fields, and appear in the editor's Details card. A field uses the same vocabulary as a component schema: text, textarea, url, email, number, checkbox, select (with options) and media (one media-library image). url, email, number and select values are checked on save."],
                     ['code' => "'fields' => [\n    'project_url' => ['type' => 'url', 'label' => 'Project link', 'help' => 'Where \"View project\" points.'],\n    'excerpt'     => ['type' => 'textarea', 'label' => 'Excerpt', 'max' => 200],\n],"],
                     ['p' => "Both land in the item's meta array, so a layout reads them the same way: \$page['meta']['project_url']."],
-                    ['p' => "Taxonomies are declared at the top level under taxonomies. Core ships category and tag, so the key only needs the ones you add or override: url_prefix is the archive's first path segment, multiple says whether an item may carry several terms, and layout is the archive layout (taxonomy when absent)."],
-                    ['code' => "'taxonomies' => [\n    'topic' => ['label' => 'Topic', 'url_prefix' => 'topic', 'multiple' => true, 'layout' => 'taxonomy'],\n],"],
-                    ['p' => "A content type lists the taxonomies its editor offers under taxonomies; a type with none shows no taxonomy controls. Terms are shared, so every type that lists a taxonomy can pick any of its terms. Read an item's terms with content_taxonomies(\$page)[name], and link a term with taxonomy_url(name, slug)."],
+                    ['p' => "Taxonomies are declared at the top level under taxonomies. Core ships category and tag, so the key only needs the ones you add or override: url_prefix is the default archive path segment, url_prefixes can give per-locale theme defaults, multiple says whether an item may carry several terms, and layout is the archive layout (taxonomy when absent). Settings → URL prefixes can override the effective prefix for any enabled locale."],
+                    ['code' => "'taxonomies' => [\n    'topic' => ['label' => 'Topic', 'url_prefix' => 'topic', 'url_prefixes' => ['sv' => 'amne'], 'multiple' => true, 'layout' => 'taxonomy'],\n],"],
+                    ['p' => "A content type lists the taxonomies its editor offers under taxonomies; a type with none shows no taxonomy controls. Terms are shared, so every type that lists a taxonomy can pick any of its terms. Read an item's terms with content_taxonomies(\$page)[name], and link a term with taxonomy_url(name, slug, locale). Terms carry name, description and slug per locale; an untranslated locale falls back to the base term with noindex."],
                     ['p' => "defaults is the last fallback for a page's layout, header and footer: the page's own value wins, then the content type, then the settings, then this. Everything the manifest names — layouts, headers, footers, components, child names, styles, scripts, icons, taxonomies and form fields — is checked on the Health page, which reports anything that does not resolve."],
                 ],
                 'Writing a component' => [
@@ -226,7 +226,7 @@ function docs_content(): array
                 'Theme interface strings' => [
                     ['p' => 'theme/lang/<locale>.php returns an array of key => text. theme_trans($key, $replace = []) uses the current locale file, falls back to the default locale file and then the key, and replaces :name placeholders longest-name first. Keep component labels, schema labels and default prop values in the component.'],
                     ['code' => "<?php\n// theme/lang/en.php\nreturn [\n    'pager_next' => 'Next',\n    'pager_page_of' => 'Page :page of :pages',\n];"],
-                    ['p' => 'The shipped header renders a language switcher with content_locale_alternates($page) when more than one locale is enabled. Labels come from Settings; a locale without a translation still links to its fallback URL. Taxonomy archives have no locale versions yet.'],
+                    ['p' => 'The shipped header renders a language switcher with page_locale_alternates($page) when more than one locale is enabled. Labels come from Settings; a locale without a translation still links to its fallback URL. Content pages, the locale home and taxonomy archives all get the switcher.'],
                 ],
                 'Layouts' => [
                     ['p' => 'A layout receives $page, $headerComponent, $footerComponent and the CSS/JS arrays by reference. It renders the header, the main content, then the footer:'],
@@ -254,7 +254,7 @@ function docs_content(): array
                     ['p' => 'A component declares a menu slot with a field named menu. The editor fills its options from menu_locations, so the theme author keeps only the default:'],
                     ['code' => "// theme/components/site-header.php\n'schema' => [\n    'menu' => ['type' => 'select', 'label' => 'Menu slot', 'default' => 'main'],\n],\n\n// in the render function\n\$menu = get_menu_for_location((string) (\$props['menu'] ?? 'main'));\nforeach (\$menu['items'] as \$item) { /* … */ }"],
                     ['p' => 'The editor can then point the component at any declared slot, and a slot nobody assigned renders nothing. Assign menus to slots under Menus in the admin.'],
-                    ['p' => 'get_menu_for_location() hands back items that are ready to render. Each is type, label, slug, target, hidden and children, plus two keys the resolver adds: url (empty when the link no longer resolves) and broken. type is a content type key, url for a hand-written link, or taxonomy for an archive (with the taxonomy named in its own key).'],
+                    ['p' => 'get_menu_for_location() hands back items that are ready to render. Each is type, label, slug, target, hidden and children, plus two keys the resolver adds: url (empty when the link no longer resolves) and broken. type is a content type key, url for a hand-written link, or taxonomy for an archive (with the taxonomy named in its own key). Items may also carry a labels map keyed by locale; the resolver puts the current locale label in label and falls back to the base label.'],
                     ['code' => "foreach (\$menu['items'] as \$item) {\n    echo '<a class=\"nav-link' . (!empty(\$item['active']) ? ' active' : '') . '\"'\n       . ' href=\"' . e(\$item['url']) . '\"'\n       . (!empty(\$item['current']) ? ' aria-current=\"page\"' : '') . '>'\n       . e(\$item['label']) . '</a>';\n}"],
                     ['ul' => [
                         'content_id is how a content link survives a rename: the id resolves to the row\'s current path, and the stored slug is the fallback for items written before ids existed',
@@ -263,6 +263,7 @@ function docs_content(): array
                         'an item with no url is broken — render it as text, not as a link',
                         'content_url(\$row) builds any content URL from its type prefix and parents; use it instead of assembling one by hand',
                         'a package never carries content_id: export strips it and import resolves it again from the slug, so a menu from another site points at this one\'s pages',
+                        'menu item labels travel keyed by locale, and the resolver shows the current locale label',
                     ]],
                 ],
                 'Styling' => [
@@ -374,7 +375,7 @@ function docs_content(): array
                     ]],
                     ['p' => 'Export and system actions need the PHP zip extension. Without it the CMS falls back to Phar; if neither is available those buttons are disabled and say so.'],
                     ['h' => 'Moving content between sites'],
-                    ['p' => 'A content package is JSON: content.json holds the pages, posts, portfolio items, taxonomy terms and menus, and settings.json holds the settings that describe the content — site title, homepage, layout defaults, URL prefixes and the menu assignments. Nothing carries a database id, so parents, taxonomy terms and the homepage are matched by slug when the package lands.'],
+                    ['p' => 'A content package is JSON: content.json holds the pages, posts, portfolio items, taxonomy terms and menus, and settings.json holds the settings that describe the content — site title, homepage, layout defaults, content and taxonomy URL prefixes, and the menu assignments. Translated content, taxonomy terms and menu labels travel keyed by locale; nothing carries a database id, so parents, taxonomy terms and the homepage are matched by slug when the package lands.'],
                     ['p' => 'Import reads either your uploaded files or, when you choose none, the theme\'s own demo files — an upload replaces the demo rather than adding to it. Environment settings — the site URL, timezone, media options, contact address, custom CSS and scripts — are deliberately never part of a package, so importing one cannot break the install it arrives at.'],
                     ['p' => 'Uploaded files are held in storage/imports/ until you confirm or cancel, and are removed as soon as the import runs or after an hour.'],
                     ['p' => 'Loading the theme\'s demo files is the quickest way to get a working demo back after experimenting: preview, then Import now.'],

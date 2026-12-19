@@ -236,7 +236,7 @@ t('every layout the theme ships is reachable on the front end', function () use 
     assert_contains('<h1>News</h1>', $blogArchive, 'as the page heading');
 
     [, $archive] = http('GET', $base . '/tag/web-design/', false);
-    assert_contains('Type: tag', $archive, 'so does the generic archive layout');
+    assert_contains('Type: Tag', $archive, 'so does the generic archive layout');
     assert_not_contains('blog-archive-page', $archive, 'which is not the blog one');
 
     // The landing layout deliberately leaves the site chrome out.
@@ -2916,6 +2916,253 @@ t('locale search pagination links stay in the locale', function () use ($base) {
 
         locale_set_current($oldLocale);
         test_clear_cache_files();
+    }
+});
+
+// D8: localized taxonomy prefixes, term slugs, archive content and fallbacks.
+t('locale taxonomy archives use localized prefixes, slugs and fallbacks', function () use ($base) {
+    $oldLocales  = get_setting('locales');
+    $oldPrefixes = get_setting('taxonomy_prefixes');
+    $oldSiteUrl  = get_setting('site_url');
+    $oldLocale   = current_locale();
+    $termId      = 0;
+    $tagId       = 0;
+    $postId      = 0;
+    $translationId = 0;
+
+    test_clear_cache_files();
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+    set_setting('taxonomy_prefixes', ['category' => ['sv' => 'kategori']]);
+    set_setting('site_url', 'https://example.com');
+    locale_set_current('en');
+
+    try {
+        $now = time();
+        $pdo = db();
+        $pdo->prepare("
+            INSERT INTO taxonomy (taxonomy_type, content_type, name, slug, description, created_at, updated_at)
+            VALUES ('category', '', 'D8 News', 'd8-news', '', :now, :now)
+        ")->execute(['now' => $now]);
+        $termId = (int) $pdo->lastInsertId();
+
+        $pdo->prepare("
+            INSERT INTO taxonomy (taxonomy_type, content_type, name, slug, description, created_at, updated_at)
+            VALUES ('tag', '', 'D8 Tag', 'd8-tag', '', :now, :now)
+        ")->execute(['now' => $now]);
+        $tagId = (int) $pdo->lastInsertId();
+
+        $postId = seed_content([
+            'type'         => 'page',
+            'slug'         => 'd8-news-post',
+            'title'        => 'D8 Base Post',
+            'status'       => 'published',
+            'published_at' => $now - 100,
+            'meta'         => ['description' => 'D8 archive page'],
+            'body'         => [],
+        ]);
+        $pdo->prepare("
+            INSERT OR IGNORE INTO taxonomy_term_relationships (content_type, content_id, taxonomy_id)
+            VALUES ('page', :content_id, :taxonomy_id)
+        ")->execute(['content_id' => $postId, 'taxonomy_id' => $termId]);
+
+        $pdo->prepare("
+            INSERT INTO taxonomy_translations (taxonomy_id, locale, name, slug, description, created_at, updated_at)
+            VALUES (:id, 'sv', 'Nyheter', 'nyheter', 'Svenska nyheter', :now, :now)
+        ")->execute(['id' => $termId, 'now' => time()]);
+
+        $translationId = seed_content_translation($postId, 'sv', [
+            'title' => 'D8 Nyheter Inlägg',
+            'slug'  => 'd8-nyheter-inlagg',
+            'meta'  => ['excerpt' => 'D8 archive excerpt'],
+            'body'  => [],
+        ]);
+
+        [$status, $body] = http('GET', $base . '/sv/kategori/nyheter/', false);
+
+        assert_eq(200, $status, 'the localized prefix and slug reach the archive');
+        assert_contains('>Nyheter<', $body, 'the term name is localized');
+        assert_contains('Typ: Kategori', $body, 'the taxonomy type uses the theme-localized label');
+        assert_contains('D8 Nyheter Inlägg', $body, 'an item with a translation uses its localized title');
+        assert_contains('class="site-locales"', $body, 'the archive gets a language switcher');
+        assert_contains(
+            'href="https://example.com/category/d8-news/"',
+            $body,
+            'the switcher links to the default archive'
+        );
+        assert_contains(
+            'href="https://example.com/sv/kategori/nyheter/"',
+            $body,
+            'the current localized archive is in the switcher'
+        );
+        assert_contains("rel='canonical' href='https://example.com/sv/kategori/nyheter'", $body);
+        assert_contains("link rel='alternate' hreflang='sv' href='https://example.com/sv/kategori/nyheter/'", $body);
+        assert_contains("link rel='alternate' hreflang='en' href='https://example.com/category/d8-news/'", $body);
+        assert_contains("link rel='alternate' hreflang='x-default' href='https://example.com/category/d8-news/'", $body);
+
+        [$oldPrefixStatus] = http('GET', $base . '/sv/category/nyheter/', false);
+        assert_eq(404, $oldPrefixStatus, 'the old shared prefix no longer reaches the archive');
+
+        [$fallbackStatus, $fallback] = http('GET', $base . '/sv/tag/d8-tag/', false);
+
+        assert_eq(200, $fallbackStatus, 'an untranslated term still has a fallback archive');
+        assert_contains("content='noindex, follow'", $fallback, 'the fallback archive is noindex');
+        assert_contains("rel='canonical' href='https://example.com/tag/d8-tag'", $fallback, 'it points at the default archive');
+        assert_not_contains("hreflang='", $fallback, 'a fallback archive advertises no alternates');
+        assert_contains('class="site-locales"', $fallback, 'the fallback archive switches languages too');
+    } finally {
+        if ($translationId > 0) {
+            db()->prepare("DELETE FROM content_translations WHERE id = :id")->execute(['id' => $translationId]);
+        }
+
+        if ($termId > 0) {
+            db()->prepare("DELETE FROM taxonomy_term_relationships WHERE taxonomy_id = :id")->execute(['id' => $termId]);
+            db()->prepare("DELETE FROM taxonomy_translations WHERE taxonomy_id = :id AND locale = 'sv'")->execute(['id' => $termId]);
+            db()->prepare("DELETE FROM taxonomy WHERE id = :id")->execute(['id' => $termId]);
+        }
+
+        if ($tagId > 0) {
+            db()->prepare("DELETE FROM taxonomy_term_relationships WHERE taxonomy_id = :id")->execute(['id' => $tagId]);
+            db()->prepare("DELETE FROM taxonomy WHERE id = :id")->execute(['id' => $tagId]);
+        }
+
+        if ($postId > 0) {
+            db()->prepare("DELETE FROM taxonomy_term_relationships WHERE content_id = :id AND content_type = 'page'")->execute(['id' => $postId]);
+            db()->prepare("DELETE FROM content WHERE id = :id")->execute(['id' => $postId]);
+        }
+
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        if ($oldPrefixes === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'taxonomy_prefixes'")->execute();
+        } else {
+            set_setting('taxonomy_prefixes', $oldPrefixes);
+        }
+
+        if ($oldSiteUrl === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'site_url'")->execute();
+        } else {
+            set_setting('site_url', $oldSiteUrl);
+        }
+
+        locale_set_current($oldLocale);
+        test_clear_cache_files();
+    }
+});
+
+// D8: the taxonomy editor exposes and saves per-locale term fields.
+t('the taxonomy editor saves a translation', function () use ($base) {
+    $oldLocales = get_setting('locales');
+    $oldLocale  = current_locale();
+    $termId     = 0;
+
+    test_clear_cache_files();
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+    locale_set_current('en');
+
+    try {
+        db()->prepare("
+            INSERT INTO taxonomy (taxonomy_type, content_type, name, slug, description, created_at, updated_at)
+            VALUES ('category', '', 'D8 Admin Term', 'd8-admin-term', '', :now, :now)
+        ")->execute(['now' => time()]);
+        $termId = (int) db()->lastInsertId();
+
+        http_login($base);
+
+        [$status, $page] = http('GET', $base . '/admin/taxonomy/edit?type=category&id=' . $termId, true);
+        assert_eq(200, $status);
+        assert_contains('name="translations[sv][name]"', $page, 'the editor exposes the translation fields');
+        assert_contains('name="translations[sv][slug]"', $page, 'including the localized slug');
+
+        if (!preg_match('/name="_token" value="([^"]+)"/', $page, $matches)) {
+            throw new RuntimeException('the taxonomy editor did not contain a CSRF token');
+        }
+
+        [$status] = http('POST', $base . '/admin/taxonomy/save?type=category', true, [
+            '_token'       => $matches[1],
+            'id'           => $termId,
+            'name'         => 'D8 Admin Term',
+            'slug'         => 'd8-admin-term',
+            'description'  => 'D8 admin description',
+            'translations' => [
+                'sv' => [
+                    'name'        => 'D8 Admin Svensk',
+                    'slug'        => 'd8-admin-sv',
+                    'description' => 'Svensk beskrivning',
+                ],
+            ],
+        ]);
+
+        assert_eq(302, $status, 'the save redirects');
+
+        $translation = taxonomy_translation($termId, 'sv');
+        assert_true($translation !== null, 'the translation is stored');
+        assert_eq('D8 Admin Svensk', $translation['name'] ?? null);
+        assert_eq('d8-admin-sv', $translation['slug'] ?? null);
+    } finally {
+        db()->exec("DELETE FROM redirects WHERE from_path LIKE '%d8-admin%' OR to_path LIKE '%d8-admin%'");
+
+        if ($termId > 0) {
+            db()->prepare("DELETE FROM taxonomy_translations WHERE taxonomy_id = :id")->execute(['id' => $termId]);
+            db()->prepare("DELETE FROM taxonomy WHERE id = :id")->execute(['id' => $termId]);
+        }
+
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        locale_set_current($oldLocale);
+        test_clear_cache_files();
+    }
+});
+
+t('the settings page renders per-locale taxonomy prefix fields', function () use ($base) {
+    $oldLocales  = get_setting('locales');
+    $oldPrefixes = get_setting('taxonomy_prefixes');
+    $oldLocale   = current_locale();
+
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+    set_setting('taxonomy_prefixes', ['category' => ['sv' => 'kategori']]);
+    locale_set_current('en');
+
+    try {
+        http_login($base);
+
+        [$status, $page] = http('GET', $base . '/admin/settings', true);
+
+        assert_eq(200, $status);
+        assert_contains('name="taxonomy_prefix_category_sv"', $page, 'the taxonomy and locale have a field');
+        assert_contains('value="kategori"', $page, 'the stored override is shown');
+        assert_contains('Leave blank to use the theme default (category).', $page, 'the theme default is explained');
+    } finally {
+        if ($oldPrefixes === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'taxonomy_prefixes'")->execute();
+        } else {
+            set_setting('taxonomy_prefixes', $oldPrefixes);
+        }
+
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        locale_set_current($oldLocale);
+        settings_cache_clear();
     }
 });
 

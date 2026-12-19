@@ -217,3 +217,21 @@ function content_locale_alternates(array $page, ?string $locale = null): array
 
     return $alternates;
 }
+
+
+/**
+ * Language switcher links for whichever kind of front page this is.
+ *
+ * Content pages have translated bodies; taxonomy archives have translated
+ * terms. Both keep a locale URL even without a translation, marked fallback.
+ *
+ * @return list<array{code: string, label: string, url: string, current: bool, translated: bool}>
+ */
+function page_locale_alternates(array $page, ?string $locale = null): array
+{
+    if (!empty($page['taxonomy']) && is_array($page['taxonomy'])) {
+        return taxonomy_locale_alternates($page, $locale);
+    }
+
+    return content_locale_alternates($page, $locale);
+}

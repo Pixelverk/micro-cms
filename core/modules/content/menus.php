@@ -107,10 +107,85 @@ function menu_items_prepare(array $items, string $currentPath = ''): array
     $context = ['rows' => [], 'terms' => []];
 
     $items = menu_items_resolve($items, $context);
+    $items = menu_items_localize_labels($items);
 
     menu_items_mark_active($items, menu_path_normalise($currentPath !== '' ? $currentPath : menu_current_path()) ?? '');
 
     return $items;
+}
+
+
+/**
+ * The label a menu item shows in a locale, falling back to its base label.
+ */
+function menu_item_label(array $item, ?string $locale = null): string
+{
+    $locale = $locale ?? current_locale();
+    $labels = is_array($item['labels'] ?? null) ? $item['labels'] : [];
+
+    if ($locale !== default_locale()) {
+        $label = $labels[$locale] ?? '';
+
+        if (is_scalar($label) && trim((string) $label) !== '') {
+            return trim((string) $label);
+        }
+    }
+
+    return (string) ($item['label'] ?? '');
+}
+
+
+/**
+ * Replace each item's label with its current-locale variant for rendering.
+ *
+ * The stored labels map stays on the item for editors and packages.
+ */
+function menu_items_localize_labels(array $items): array
+{
+    foreach ($items as &$item) {
+        if (!is_array($item)) {
+            continue;
+        }
+
+        $item['label'] = menu_item_label($item);
+        $item['children'] = menu_items_localize_labels(is_array($item['children'] ?? null) ? $item['children'] : []);
+    }
+    unset($item);
+
+    return $items;
+}
+
+
+/**
+ * Whether any menu item carries a label for another locale.
+ */
+function menus_have_label_translations(): bool
+{
+    $hasLabels = static function (array $items) use (&$hasLabels): bool {
+        foreach ($items as $item) {
+            if (!is_array($item)) {
+                continue;
+            }
+
+            if (!empty($item['labels']) && is_array($item['labels'])) {
+                return true;
+            }
+
+            if ($hasLabels(is_array($item['children'] ?? null) ? $item['children'] : [])) {
+                return true;
+            }
+        }
+
+        return false;
+    };
+
+    foreach (list_menus() as $menu) {
+        if ($hasLabels(is_array($menu['items'] ?? null) ? $menu['items'] : [])) {
+            return true;
+        }
+    }
+
+    return false;
 }
 
 /**
@@ -155,7 +230,7 @@ function menu_path_normalise(string $url): ?string
  * Resolve every item's URL, dropping hidden items and their branches.
  *
  * @param list<array<string, mixed>> $items
- * @param array{rows: array<string, list<array<string, mixed>>>, terms: array<string, bool>} $context
+ * @param array{rows: array<string, list<array<string, mixed>>>, terms: array<string, array<string, mixed>|false>} $context
  * @param bool $keepHidden Keep hidden items, as the admin editor needs to.
  * @return list<array<string, mixed>>
  */
@@ -185,7 +260,7 @@ function menu_items_resolve(array $items, array &$context, bool $keepHidden = fa
  * What one item points at.
  *
  * @param array<string, mixed> $item
- * @param array{rows: array<string, list<array<string, mixed>>>, terms: array<string, bool>} $context
+ * @param array{rows: array<string, list<array<string, mixed>>>, terms: array<string, array<string, mixed>|false>} $context
  * @return array{url: string, broken: bool}
  */
 function menu_item_target(array $item, array &$context): array
@@ -209,12 +284,19 @@ function menu_item_target(array $item, array &$context): array
         $key = $taxonomyName . ':' . $slug;
 
         if (!isset($context['terms'][$key])) {
-            $stmt = db()->prepare("SELECT COUNT(*) FROM taxonomy WHERE taxonomy_type = ? AND slug = ?");
-            $stmt->execute([$taxonomyName, $slug]);
-            $context['terms'][$key] = (int) $stmt->fetchColumn() > 0;
+            $term = taxonomy_term_by_base_slug($taxonomyName, $slug);
+            $context['terms'][$key] = $term ?? false;
         }
 
-        return ['url' => taxonomy_url($taxonomyName, $slug), 'broken' => !$context['terms'][$key]];
+        $term = $context['terms'][$key];
+
+        if ($term === false) {
+            return ['url' => taxonomy_url($taxonomyName, $slug), 'broken' => true];
+        }
+
+        $term = taxonomy_with_locale($term);
+
+        return ['url' => taxonomy_url($taxonomyName, (string) $term['slug']), 'broken' => false];
     }
 
     // Anything else has to be a content type the theme declares.
@@ -503,6 +585,27 @@ function process_menu_items(array $items): array {
             if ($taxonomyName !== '') {
                 $entry['taxonomy'] = $taxonomyName;
             }
+        }
+
+        $labels = [];
+        $rawLabels = is_array($item['labels'] ?? null) ? $item['labels'] : [];
+
+        foreach ($rawLabels as $localeCode => $label) {
+            $localeCode = (string) $localeCode;
+
+            if ($localeCode === default_locale() || !validate_language_code($localeCode) || !is_scalar($label)) {
+                continue;
+            }
+
+            $label = trim((string) $label);
+
+            if ($label !== '') {
+                $labels[$localeCode] = $label;
+            }
+        }
+
+        if ($labels !== []) {
+            $entry['labels'] = $labels;
         }
 
         if (!empty($item['hidden'])) {
