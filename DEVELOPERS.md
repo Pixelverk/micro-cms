@@ -735,7 +735,8 @@ Full steps are in `AGENTS.md`; the essentials:
 | --- | --- |
 | `README.md` | Product description, requirements, shipped features |
 | `AGENTS.md` | The rules and step-by-step for common changes |
-| `plan.md` | The single plan of record (what is next / what shipped) |
-| `old-plan.md` | The completed build programme; history, do not extend |
+| `plan.md` | The single plan of record (what is next) |
+| `old-plan-2.md` | The previous completed plan; history, do not extend |
+| `old-plan.md` | The original completed programme; history, do not extend |
 | `tests/README.md` | Test isolation and the local-server recipe |
 | `/admin/docs` | In-app guide, with separate editor and theme-developer tabs |

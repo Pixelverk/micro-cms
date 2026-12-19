@@ -67,7 +67,7 @@ function config(string $key, mixed $default = null): mixed
 | is set here: admin responses add their own nonce-based policy in
 | serve_admin(), while public pages stay on the baseline because cached HTML
 | and the deliberate raw header/footer snippets cannot use per-request nonces.
-| See Track J in plan.md.
+| See the security model in DEVELOPERS.md.
 */
 
 /**

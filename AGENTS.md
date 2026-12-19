@@ -17,9 +17,10 @@ Editors manage content. Design and structure live in `theme/`.
 ## Plan of record
 
 `plan.md` is the single plan of record for what is next: scope, phase order, the
-verification bar and the non-goals. `old-plan.md` is the completed programme,
-kept as history — extend `plan.md` rather than adding another `*plan*.md`, never
-add phases to `old-plan.md`, and update `plan.md` when a phase ships.
+verification bar and the non-goals. The completed programmes are kept as history:
+`old-plan-2.md` is the previous plan and `old-plan.md` is the programme before
+it — extend `plan.md` rather than adding another `*plan*.md`, never add phases to
+either old plan, and update `plan.md` when a phase ships.
 
 ## Commands
 

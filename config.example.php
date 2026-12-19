@@ -52,7 +52,7 @@ return [
         'form_secret' => null,
 
         // Signs the one-click login handoff. The app generates a random value
-        // per site; see the SSO contract in plan.md.
+        // per site; see the SSO contract in DEVELOPERS.md.
         'sso_secret' => null,
 
         // Login throttling

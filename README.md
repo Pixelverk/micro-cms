@@ -50,7 +50,7 @@ This file is the overview. Each audience has its own guide with the detail:
 * [`DEVELOPERS.md`](DEVELOPERS.md) – for working on the CMS itself: the request
   lifecycle, modules, data model, admin and testing.
 * [`AGENTS.md`](AGENTS.md) – the rules and conventions a change must respect.
-* [`plan.md`](plan.md) – the plan of record: what is next, and what shipped.
+* [`plan.md`](plan.md) – the plan of record: what is next.
 
 The same editor and theme-developer material is available inside the CMS at
 **Help → Documentation** (`/admin/docs`).
@@ -306,7 +306,7 @@ the normal password login remains the fallback. The exact token format is in
 
 ### Planned
 
-The plan of record is [`plan.md`](plan.md). The programme that built the CMS — including the deferred multi-language design — is kept as [`old-plan.md`](old-plan.md).
+The plan of record is [`plan.md`](plan.md). The previous completed plan is [`old-plan-2.md`](old-plan-2.md); the original programme, including the deferred multi-language design, is [`old-plan.md`](old-plan.md).
 
 ### Maybe
 
