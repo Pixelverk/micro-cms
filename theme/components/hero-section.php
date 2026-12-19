@@ -84,8 +84,7 @@ return [
     height: auto;
     margin-bottom: 2rem;
     display: block;
-    margin-left: auto;
-    margin-right: auto;
+    margin-inline: auto;
 }
 
 .hero h1 {

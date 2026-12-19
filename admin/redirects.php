@@ -358,7 +358,7 @@ ob_start();
                                class="btn-small btn-icon"
                                title="<?= e(admin_trans('redirects_use_404')) ?>"
                                aria-label="<?= e(admin_trans('redirects_use_404')) ?>">
-                                <?= icon('corner-down-right', 16) ?>
+                                <?= icon('corner-down-right', 16, 'rtl-flip') ?>
                             </a>
                         </td>
                     </tr>

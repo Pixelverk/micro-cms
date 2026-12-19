@@ -34,19 +34,19 @@ return [
 @media (min-width: 992px) {
     .site-header-menu .dropdown-menu .dropdown-menu {
         top: -0.5rem;
-        left: 100%;
-        margin-left: 0.1rem;
+        inset-inline-start: 100%;
+        margin-inline-start: 0.1rem;
     }
 }
 
 @media (max-width: 991.98px) {
     .site-header-menu .dropdown-menu .dropdown-menu {
         position: static;
-        margin-left: 1rem;
+        margin-inline-start: 1rem;
         border: 0;
     }
 }
-.navbar-search { display: flex; margin-left: auto; margin-right: 0.75rem; }
+.navbar-search { display: flex; margin-inline-start: auto; margin-inline-end: 0.75rem; }
 .navbar-search input[type="search"] {
     width: 12rem;
     padding: 0.35rem 0.6rem;
@@ -58,12 +58,12 @@ return [
     font-size: 0.9rem;
 }
 .navbar-search input::placeholder { color: rgba(255, 255, 255, 0.6); }
-.site-locales { display: flex; align-items: center; gap: 0.4rem; margin-right: 0.75rem; }
+.site-locales { display: flex; align-items: center; gap: 0.4rem; margin-inline-end: 0.75rem; }
 .site-locale { color: rgba(255, 255, 255, 0.65); font-size: 0.85rem; text-decoration: none; white-space: nowrap; }
 .site-locale:hover, .site-locale:focus { color: #fff; }
 .site-locale.is-current { color: #fff; font-weight: 600; }
 .site-locale.is-fallback:not(.is-current) { color: rgba(255, 255, 255, 0.45); }
-@media (max-width: 991.98px) { .navbar-search { margin-left: 0; } .navbar-search input[type="search"] { width: 100%; } }
+@media (max-width: 991.98px) { .navbar-search { margin-inline-start: 0; } .navbar-search input[type="search"] { width: 100%; } }
 .navbar-brand img { height: 2rem; width: auto; }
 CSS,
 
@@ -123,9 +123,9 @@ CSS,
             <?php $brandLogo = site_logo_url(); ?>
             <a href="<?= e(locale_home_url()) ?>" class="navbar-brand">
                 <?php if ($brandLogo !== ''): ?>
-                    <img src="<?= e($brandLogo) ?>" alt="<?= e((string) get_setting('site_title', theme_trans('site_home'))) ?>">
+                    <img src="<?= e($brandLogo) ?>" alt="<?= e((string) localized_setting('site_title', current_locale(), theme_trans('site_home'))) ?>">
                 <?php else: ?>
-                    <?= e((string) get_setting('site_title', 'Start Bootstrap')) ?>
+                    <?= e((string) localized_setting('site_title', current_locale(), 'Start Bootstrap')) ?>
                 <?php endif; ?>
             </a>
             <form class="navbar-search" method="get" action="<?= e(locale_search_url()) ?>" role="search">

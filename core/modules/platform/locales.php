@@ -114,6 +114,66 @@ function locale_set_current(string $locale): void
     $GLOBALS['cms_current_locale'] = $locale;
 }
 
+
+/**
+ * The text settings that can have a value per site language.
+ *
+ * @return list<string>
+ */
+function localized_site_text_setting_keys(): array
+{
+    return ['site_title', 'site_description', 'seo_title_suffix'];
+}
+
+
+/**
+ * Every site setting that can have a value per site language.
+ *
+ * The default social image is included here but stored separately from the
+ * text values, because media references do not travel in content packages.
+ *
+ * @return list<string>
+ */
+function localized_site_setting_keys(): array
+{
+    return array_merge(localized_site_text_setting_keys(), ['default_og_image']);
+}
+
+
+/**
+ * A site setting in a locale, falling back to the shared value.
+ *
+ * The shared setting is the default language's value. A blank override does
+ * not erase it; removing the override restores the shared value.
+ */
+function localized_setting(string $key, ?string $locale = null, mixed $default = null): mixed
+{
+    $settings = load_settings();
+    $locale   = $locale ?? current_locale();
+
+    if ($locale !== default_locale()) {
+        $value = null;
+
+        if ($key === 'default_og_image') {
+            $images = is_array($settings['localized_default_og_images'] ?? null)
+                ? $settings['localized_default_og_images']
+                : [];
+            $value = $images[$locale] ?? null;
+        } elseif (in_array($key, localized_site_text_setting_keys(), true)) {
+            $values = is_array($settings['localized_site_settings'][$locale] ?? null)
+                ? $settings['localized_site_settings'][$locale]
+                : [];
+            $value = $values[$key] ?? null;
+        }
+
+        if (is_scalar($value) && trim((string) $value) !== '') {
+            return $value;
+        }
+    }
+
+    return array_key_exists($key, $settings) ? $settings[$key] : $default;
+}
+
 /**
  * Split a normalized front path into its locale and the remaining path.
  *
@@ -170,6 +230,18 @@ function locale_search_url(?string $locale = null): string
     return $locale === default_locale()
         ? url('search')
         : url(trim($locale, '/') . '/search');
+}
+
+/**
+ * The public form endpoint for a locale: /form-submit or /<L>/form-submit.
+ */
+function locale_form_submit_url(?string $locale = null): string
+{
+    $locale ??= current_locale();
+
+    return $locale === default_locale()
+        ? url('form-submit')
+        : url(trim($locale, '/') . '/form-submit');
 }
 
 /**

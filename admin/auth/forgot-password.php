@@ -29,7 +29,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 ?>
 <!DOCTYPE html>
-<html lang="<?= e(admin_locale()) ?>">
+<html lang="<?= e(admin_locale()) ?>"<?= admin_direction() === 'rtl' ? ' dir="rtl"' : '' ?>>
 <head>
     <meta charset="UTF-8">
     <title><?= e(admin_trans('auth_forgot_title')) ?> - Micro CMS</title>

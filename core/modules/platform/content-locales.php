@@ -179,7 +179,7 @@ function content_path_for_locale(array $row, ?string $locale = null, array $allR
  * The entries follow the site's locale order. `translated` says whether the
  * item has content for that locale; a false entry still carries the valid
  * fallback URL for a language switcher. `current` marks the locale being
- * rendered. Non-content pages have no alternate set.
+ * rendered. A 404 content page keeps the same useful links.
  *
  * @return list<array{code: string, label: string, url: string, translated: bool, current: bool}>
  */
@@ -188,9 +188,7 @@ function content_locale_alternates(array $page, ?string $locale = null): array
     $id   = (int) ($page['id'] ?? 0);
     $type = (string) ($page['type'] ?? '');
 
-    if ($id <= 0 || $type === '' || (string) ($page['status'] ?? '') === '404'
-        || !isset(theme_config()['content_types'][$type])
-    ) {
+    if ($id <= 0 || $type === '' || !isset(theme_config()['content_types'][$type])) {
         return [];
     }
 
@@ -220,15 +218,85 @@ function content_locale_alternates(array $page, ?string $locale = null): array
 
 
 /**
+ * Language links to one locale's search page, preserving its query and filters.
+ */
+function search_locale_alternates(array $page, ?string $locale = null): array
+{
+    $current = $locale ?? current_locale();
+    $params  = [];
+    $query   = (string) ($page['query'] ?? '');
+    $filters = is_array($page['filters'] ?? null) ? $page['filters'] : [];
+
+    if ($query !== '') {
+        $params['q'] = $query;
+    }
+
+    if (($filters['type'] ?? '') !== '') {
+        $params['type'] = (string) $filters['type'];
+    }
+
+    if (!empty($filters['taxonomy']) && is_array($filters['taxonomy'])) {
+        $params['taxonomy'] = $filters['taxonomy'];
+    }
+
+    $suffix = $params !== [] ? '?' . http_build_query($params) : '';
+    $links  = [];
+
+    foreach (site_locales() as $code => $label) {
+        $links[] = [
+            'code'       => $code,
+            'label'      => $label,
+            'url'        => absolute_url(locale_search_url($code) . $suffix),
+            'translated' => true,
+            'current'    => $code === $current,
+        ];
+    }
+
+    return $links;
+}
+
+
+/**
+ * Language links to each locale's home, used when there is no translated page.
+ */
+function locale_home_alternates(?string $locale = null): array
+{
+    $current = $locale ?? current_locale();
+    $links   = [];
+
+    foreach (site_locales() as $code => $label) {
+        $links[] = [
+            'code'       => $code,
+            'label'      => $label,
+            'url'        => absolute_url(locale_home_url($code)),
+            'translated' => true,
+            'current'    => $code === $current,
+        ];
+    }
+
+    return $links;
+}
+
+
+/**
  * Language switcher links for whichever kind of front page this is.
  *
  * Content pages have translated bodies; taxonomy archives have translated
- * terms. Both keep a locale URL even without a translation, marked fallback.
+ * terms; search pages keep the query and filters. They keep a locale URL even
+ * without a translation, marked fallback.
  *
  * @return list<array{code: string, label: string, url: string, current: bool, translated: bool}>
  */
 function page_locale_alternates(array $page, ?string $locale = null): array
 {
+    if (($page['type'] ?? '') === 'search') {
+        return search_locale_alternates($page, $locale);
+    }
+
+    if (($page['status'] ?? '') === '404' && empty($page['id'])) {
+        return locale_home_alternates($locale);
+    }
+
     if (!empty($page['taxonomy']) && is_array($page['taxonomy'])) {
         return taxonomy_locale_alternates($page, $locale);
     }

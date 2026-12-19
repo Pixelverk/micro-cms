@@ -236,6 +236,21 @@ function setup_schema(PDO $pdo): void
     ");
 
     $pdo->exec("
+    CREATE TABLE media_translations (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        media_id INTEGER NOT NULL,
+        locale TEXT NOT NULL,
+        alt_text TEXT,
+        description TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        UNIQUE(media_id, locale)
+    );
+    ");
+
+    $pdo->exec("CREATE INDEX idx_media_translations_locale ON media_translations (locale)");
+
+    $pdo->exec("
     CREATE TABLE taxonomy (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         taxonomy_type TEXT NOT NULL,

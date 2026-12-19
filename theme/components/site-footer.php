@@ -51,7 +51,7 @@ footer {
 }
 
 footer nav a {
-    margin-right: 1.25rem;
+    margin-inline-end: 1.25rem;
     text-decoration: none;
     color: #ccc;
     font-size: 0.95rem;

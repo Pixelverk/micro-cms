@@ -19,6 +19,7 @@ $settings = load_settings();
 $replaceId    = !empty($_POST['replace_id']) ? (int)$_POST['replace_id'] : null;
 $altText      = trim($_POST['alt_text'] ?? '');
 $description  = trim($_POST['description'] ?? '');
+$translations = is_array($_POST['translations'] ?? null) ? $_POST['translations'] : [];
 $file         = $_FILES['file'] ?? null;
 $hasNewUpload = $file && $file['error'] === UPLOAD_ERR_OK;
 
@@ -297,6 +298,12 @@ if ($replaceId) {
 // ----------------------------
 // Audit the upload/replace (the id differs per branch, so read it here).
 $mediaId = $replaceId ?: ($newMediaId ?? null);
+
+if ($mediaId !== null) {
+    save_media_translations((int) $mediaId, $translations);
+}
+
+invalidate_cache();
 
 log_activity(
     $replaceId ? 'media.replaced' : 'media.uploaded',

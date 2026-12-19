@@ -135,7 +135,11 @@ list. Which content types use a taxonomy is shown on its page ("Used by …").
   `/category/news/` for the default language and `/sv/kategori/nyheter/` for a
   Swedish prefix and term slug. Themes supply a default prefix per language;
   **Settings → URL prefixes** can override it for each enabled language.
+* The term's description appears above the item list in the stock archive
+  layouts, in that language.
 * Renaming a term's slug keeps the old archive URL working with a redirect.
+* Deleting a language's taxonomy translation returns its archive to the base
+  slug and redirects the old archive URL.
 * Deleting a term never deletes content: the items are kept and simply lose the
   term.
 
@@ -198,7 +202,11 @@ accessible and searchable, and an optional description.
 * Uploads are resized into several widths and converted to WebP where possible,
   with a JPEG or PNG fallback; the original is kept.
 * Selecting a file opens an inspector with the preview, name, size, upload date,
-  alt text, description and an optional replacement file.
+  alt text, description and an optional replacement file. When more than one
+  language is enabled, the inspector adds alt text and description fields for
+  each other language; leave one blank to use the shared value.
+* Rendered image alt text follows the page's language; a language without an
+  override falls back to the shared alt text.
 * **Choose size/format** lists every stored variant with its pixel dimensions,
   and **Copy URL** puts the chosen one on your clipboard.
 * Deleting a file that content still uses would break that content, so the
@@ -270,6 +278,8 @@ appear under **Forms** in the sidebar (one entry per form type).
 * **Export CSV** downloads every submission, or just the current filtered view.
 * Deleting submissions is permanent and can be done in bulk.
 * Notifications go to the address(es) set in **Settings** for that form.
+* Public validation and error messages follow the page's language. Notification
+  emails and the admin inbox keep the theme's field labels.
 
 ---
 
@@ -286,6 +296,10 @@ fields as you type.
   site account.
 * Site-wide defaults (title suffix, social image, handle) live under
   **Settings → SEO and social**; anything set on an item overrides them.
+* The site title, site description, title suffix and default social image can
+  each have a value for a non-default language under
+  **Settings → Localized site settings**. Leave a field blank to use the shared
+  value. The global web app manifest uses the default language's values.
 
 ---
 
@@ -325,11 +339,11 @@ signs out any session opened with the old password.
 
 ## 16. Settings
 
-**Settings** is grouped by what you are changing: Site, Editor account, Layout,
-SEO and social, Media uploads, Custom code, Maintenance, and URL prefixes (one
-per content type, plus one per taxonomy and site language). Related fields sit
-side by side, with the Save button at the top right. Saving settings clears the
-page cache.
+**Settings** is grouped by what you are changing: Site, Languages, Localized
+site settings, Editor account, Layout, SEO and social, Media uploads, Custom
+code, Maintenance, and URL prefixes (one per content type, plus one per taxonomy
+and site language). Related fields sit side by side, with the Save button at
+the top right. Saving settings clears the page cache.
 
 * **Site URL** matters most: set it to the site's real address so canonical
   URLs, the sitemap and social sharing are correct. Leave it blank and the CMS
@@ -337,6 +351,10 @@ page cache.
 * **URL prefixes** — change one only on a site that is not yet public, or with
   redirects ready: links to the old paths will otherwise break. Taxonomy
   prefixes are per language; leaving a field blank uses the theme default.
+* **Localized site settings** — per-language overrides for the site title,
+  description, title suffix and default social image. A blank field falls back
+  to the shared value; changing the default language is refused while these
+  overrides exist.
 * **Custom code and custom CSS** are written into every public page exactly as
   typed, so treat them as trusted-administrator-only input.
 * **Maintenance mode** closes the public site (a 503 for visitors) while
@@ -429,7 +447,12 @@ theme) and this file.
 * **Changing a URL prefix** in Settings breaks existing links unless redirects
   are ready. Changing a term's translated slug records redirects for that
   language's archive URL.
+* **Deleting a content translation** returns that language to the default page
+  and redirects its old locale URL; **deleting a taxonomy translation** does
+  the same for the archive.
 * **An Author cannot publish**; ask an Editor or Administrator.
 * **Required component fields block publishing**; the checklist says which.
 * **Preview links are safe to share** — they are not cached or indexed — but
   they need a signed-in editor with the matching token.
+* **Right-to-left languages** mirror the public theme and the admin layout,
+  including the sidebar, drawers and form controls.

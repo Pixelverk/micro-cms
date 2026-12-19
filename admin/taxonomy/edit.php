@@ -83,6 +83,18 @@ ob_start();
     </div>
 </div>
 
+<?php foreach (array_keys($translations) as $localeCode): ?>
+    <form id="delete-taxonomy-translation-<?= e($localeCode) ?>" method="post"
+          action="<?= e(url('admin/taxonomy/translation-delete') . '?type=' . urlencode($type)) ?>"
+          class="js-confirm-form" hidden
+          data-confirm-title="<?= e(admin_trans('taxonomy_translation_delete')) ?>"
+          data-confirm="<?= e(admin_trans('taxonomy_translation_delete_confirm')) ?>">
+        <?= csrf_field() ?>
+        <input type="hidden" name="id" value="<?= (int) $id ?>">
+        <input type="hidden" name="locale" value="<?= e($localeCode) ?>">
+    </form>
+<?php endforeach; ?>
+
 <form method="post" action="<?= e(url('admin/taxonomy/save') . '?type=' . urlencode($type)) ?>">
     <?= csrf_field() ?>
 
@@ -178,6 +190,15 @@ ob_start();
             </div>
 
             <small><?= e(admin_trans('taxonomy_translation_help')) ?></small>
+
+            <?php if (isset($translations[$localeCode])): ?>
+                <div class="form-actions">
+                    <button type="submit" form="delete-taxonomy-translation-<?= e($localeCode) ?>" class="btn-small btn-text-danger">
+                        <?= icon('trash', 16) ?>
+                        <?= e(admin_trans('taxonomy_translation_delete')) ?>
+                    </button>
+                </div>
+            <?php endif; ?>
         </fieldset>
     <?php endforeach; ?>
 

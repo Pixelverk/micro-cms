@@ -5,7 +5,7 @@ header('Content-Type: application/json; charset=utf-8');
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);
-    echo json_encode(['error' => 'Method not allowed']);
+    echo json_encode(['error' => theme_trans('form_error_method')]);
     exit;
 }
 
@@ -28,7 +28,7 @@ $formType = $_POST['form_type'] ?? null;
 
 if (!$formType || !isset($formTypes[$formType])) {
     http_response_code(400);
-    echo json_encode(['error' => 'Invalid form type']);
+    echo json_encode(['error' => theme_trans('form_error_invalid_type')]);
     exit;
 }
 
@@ -40,7 +40,7 @@ $submittedToken = $_POST['_form_token'] ?? null;
 if (!form_token_check((string) $formType, is_string($submittedToken) ? $submittedToken : null)) {
     http_response_code(419);
     echo json_encode([
-        'error' => 'That form has expired. Reloading the page should fix it.',
+        'error' => theme_trans('form_error_expired'),
         'stale' => true,
     ]);
     exit;
@@ -51,7 +51,7 @@ if (!form_token_check((string) $formType, is_string($submittedToken) ? $submitte
 // --------------------------------------------------
 if (!form_rate_limit_ok((string) $formType)) {
     http_response_code(429);
-    echo json_encode(['error' => 'Too many submissions. Please try again later.']);
+    echo json_encode(['error' => theme_trans('form_error_rate_limit')]);
     exit;
 }
 
@@ -60,7 +60,7 @@ $fields     = $formConfig['fields'] ?? [];
 
 if (!$fields) {
     http_response_code(500);
-    echo json_encode(['error' => 'Form has no fields configured']);
+    echo json_encode(['error' => theme_trans('form_error_no_fields')]);
     exit;
 }
 
@@ -69,14 +69,14 @@ if (!$fields) {
 // --------------------------------------------------
 // The rules come from the theme's field definitions: required, the declared
 // type, any length bound, and the options a select or radio offers.
-$validation = form_submission_validate($fields, $_POST);
+$validation = form_submission_validate($fields, $_POST, (string) $formType);
 $data       = $validation['data'];
 $errors     = $validation['errors'];
 
 if ($errors) {
     http_response_code(422);
     echo json_encode([
-        'error'  => 'Validation failed',
+        'error'  => theme_trans('form_error_validation'),
         'fields' => $errors,
     ]);
     exit;
@@ -187,7 +187,7 @@ if ($recipients) {
 
 if (!$sent) {
     http_response_code(500);
-    echo json_encode(['error' => 'Failed to send notification']);
+    echo json_encode(['error' => theme_trans('form_error_notification')]);
     exit;
 }
 

@@ -26,10 +26,13 @@
     content: attr(data-component-label);
     position: absolute;
     top: 0;
-    left: 0;
+    inset-inline-start: 0;
     z-index: 2147483000;
     padding: 0.15rem 0.45rem;
-    border-radius: 0 0 0.35rem 0;
+    border-start-start-radius: 0;
+    border-start-end-radius: 0;
+    border-end-end-radius: 0.35rem;
+    border-end-start-radius: 0;
     background: #00796b;
     color: #fff;
     font: 600 11px/1.4 ui-sans-serif, system-ui, sans-serif;
@@ -45,7 +48,7 @@
 .cms-editor-section > .cms-editor-tools {
     position: absolute;
     top: 0.4rem;
-    right: 0.4rem;
+    inset-inline-end: 0.4rem;
     z-index: 2147483001;
     display: flex;
     align-items: center;
@@ -86,16 +89,26 @@
 }
 
 .cms-editor-tools .cms-editor-tool:first-child {
-    border-radius: 0.25rem 0 0 0.25rem;
+    border-start-start-radius: 0.25rem;
+    border-start-end-radius: 0;
+    border-end-end-radius: 0;
+    border-end-start-radius: 0.25rem;
 }
 
 .cms-editor-tools .cms-editor-tool:last-child {
-    border-radius: 0 0.25rem 0.25rem 0;
+    border-start-start-radius: 0;
+    border-start-end-radius: 0.25rem;
+    border-end-end-radius: 0.25rem;
+    border-end-start-radius: 0;
     color: #b91c1c;
 }
 
 .cms-editor-tools .cms-editor-tool:hover {
     background: #e3f1ef;
+}
+
+[dir="rtl"] .cms-editor-tools .cms-editor-tool + .cms-editor-tool {
+    box-shadow: inset -1px 0 0 rgba(15, 23, 42, 0.1);
 }
 
 .cms-editor-tools .cms-editor-tool svg {
@@ -117,8 +130,8 @@
 
 .cms-editor-drop-line {
     position: fixed;
-    left: 0;
-    right: 0;
+    inset-inline-start: 0;
+    inset-inline-end: 0;
     z-index: 2147483002;
     height: 3px;
     border-radius: 2px;

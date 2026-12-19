@@ -23,7 +23,7 @@ $formType = isset($_GET['form_type']) ? (string) $_GET['form_type'] : '';
 
 if ($formType === '' || !isset($formTypes[$formType])) {
     http_response_code(400);
-    echo json_encode(['error' => 'Invalid form type']);
+    echo json_encode(['error' => theme_trans('form_error_invalid_type')]);
     exit;
 }
 

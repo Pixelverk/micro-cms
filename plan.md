@@ -41,8 +41,8 @@ These are not up for renegotiation inside a phase:
 * **C — running a site** (the editor/operator side).
 * **D — multi-language front end** (site locales in Settings, a translation per
   content item, non-default locale URL prefixes and the editor's locale
-  switcher; default URLs unchanged). Phases D1–D8, all shipped, in the track at
-  the end of this file.
+  switcher; default URLs unchanged). Phases D1–D16, all shipped, in the track at
+  the end of this file. No localization follow-ups are currently planned.
 * **E — structure refactor** (organisational only: `core/` grouped into modules
   plus the boundary fixes that make the modules point one way; no behaviour
   change). Phases M1–M8, then optional M9, in the track at the end of this file.
@@ -2645,7 +2645,8 @@ comment describe the policy and the public-page exception.
 
 # Track D — multi-language front end
 
-**Status:** D1–D8 shipped. Decisions confirmed.
+**Status:** D1–D16 shipped. Decisions confirmed; no localization follow-ups are
+currently planned.
 Revives the deferred design from `old-plan.md` and adapts it to the current
 admin shell, generic taxonomies, content package, search, static export and
 CSP.
@@ -2813,6 +2814,14 @@ a one-locale site do not change.
 | **D6** | Locale-aware search and translation index. **Shipped.** | M |
 | **D7** | Content package, warm cache and static export for translations/locales. **Shipped.** | M |
 | **D8** | Per-locale menu labels, taxonomy terms/slugs and taxonomy URL prefixes. **Shipped.** | L |
+| **D9** | Per-locale site title/description/SEO/social-image settings, media usage and package text overrides. **Shipped.** | M |
+| **D10** | Search and 404 language switchers, preserving search query/filters. **Shipped.** | S |
+| **D11** | Theme-language overrides for content-type labels and form field/option labels. **Shipped.** | S |
+| **D12** | Per-locale media alt text and descriptions with shared fallback. **Shipped.** | M |
+| **D13** | Delete content and taxonomy translations, with redirects and refresh. **Shipped.** | M |
+| **D14** | Render localized taxonomy descriptions in both stock archive layouts. **Shipped.** | S |
+| **D15** | Localize public form validation and endpoint messages through theme language keys. **Shipped.** | S |
+| **D16** | RTL direction for the public theme and admin, with logical CSS and mirrored controls. **Shipped.** | M |
 
 ### D1 — Locales, schema and locale context
 
@@ -3058,6 +3067,108 @@ declaration, CRUD, routing, search, sitemap, static export, packages and admin
 editor; browser checks covered Settings, the taxonomy editor, menu labels and a
 static Swedish taxonomy archive with fallbacks.
 
+### D9 — Per-locale site settings
+
+**Shipped.** Site title, site description, SEO title suffix and default social
+image can have non-default locale overrides under Settings → Localized site
+settings, falling back to the shared value. The front header and SEO metadata
+use the current page locale; the global web manifest uses the default locale.
+Media usage scans localized social images.
+
+Content packages carry localized text overrides (`localized_site_settings`) and
+the shared title suffix; per-locale default social images stay site-local.
+Package planning validates locale keys, allowed fields and default-locale
+changes, and the shared package key now uses the real `seo_title_suffix` name.
+Changing the default locale is refused while localized site settings exist.
+Tests cover the helper, header, SEO, manifest, media usage, Settings rendering
+and package round-trips; browser checks covered saving the Settings group and
+the default-locale refusal.
+
+### D10 — Search and 404 language switchers
+
+**Shipped.** The header switcher now appears on search results and 404 pages.
+Search links keep the current `q`, `type` and taxonomy filters; a 404 content
+page follows its translations and fallbacks, while a synthesised 404 links to
+each locale's home. Tests cover the switcher helper, header rendering, search
+links and 404 responses.
+
+### D11 — Theme-manifest labels
+
+**Shipped.** Search result type labels and public form field and option labels
+can be overridden from theme language files. The keys are
+`content_type_<type>_label`, `form_<formType>_<field>_label` and
+`form_<formType>_<field>_<option>_label`, falling back to the manifest label.
+The stock language files carry the demo content types and forms. The shipped
+search layout and shared form partial use the new helpers. Core validation and
+generic submission message wording remains a separate follow-up.
+Browser checks covered the Swedish contact form labels and search result type
+label.
+
+### D12 — Localized media metadata
+
+**Shipped.** Media alt text and descriptions can have per-locale overrides for
+enabled non-default languages in `media_translations`. Each field falls back
+independently to the shared media row. The media inspector renders fields for
+each other enabled language; clearing both removes that locale's override.
+Image rendering uses the current locale's alt text, and the media save path
+clears the page cache.
+
+Deleting media and orphan-row cleanup remove translations too. The media
+library search includes translated alt text and descriptions. Default-locale
+changes are refused while media translations exist, in Settings and in the
+content-package planner. Media metadata translations stay site-local, like
+the media rows and default social images. Tests cover the helper, image rendering, deletion,
+admin save, search and the package guard; browser checks covered saving in the
+media inspector and the default-locale refusal.
+
+### D13 — Translation deletion UI
+
+**Shipped.** The content and taxonomy editors show a confirmed Delete
+translation action for a saved non-default translation. Deleting a content
+translation returns that locale to the fallback page, redirects the old locale
+URL, removes its search-index entry and refreshes the cache and sitemap.
+Deleting a taxonomy translation restores the base archive URL and redirects
+the old archive. Homepage and unpublished content skip content redirects.
+
+Deletion is logged and content packages export without the removed rows.
+Tests cover both deletion functions, their redirects and outputs, the admin
+forms and POST routes, and package export; browser checks covered both
+confirmation flows.
+
+### D14 — Taxonomy archive descriptions
+
+**Shipped.** The stock `taxonomy` and `blog-archive` layouts render the term's
+description under the archive header when present. The value is already
+localized by `taxonomy_with_locale()` and falls back to the base description
+when a language has no translation. Tests cover both layouts, a localized
+description and the untranslated fallback; browser checks covered both layouts
+and the fallback.
+
+### D15 — Public form messages
+
+**Shipped.** Public forms post to the locale endpoint
+(`locale_form_submit_url()`), so validation and `/form-token` errors use the
+page's language. Field labels, validation phrases and generic form endpoint
+errors use theme language keys; the stock English and Swedish files carry
+them. Notification emails and the admin inbox keep manifest/admin labels.
+Tests cover localized validation, locale-prefixed endpoints and token errors;
+browser checks covered the Swedish form action and visible validation message.
+
+### D16 — RTL support
+
+**Shipped.** `language_direction()` maps right-to-left language codes for site
+locales and admin languages. Public pages, maintenance, admin pages and admin
+authentication pages emit `dir="rtl"` for those locales. The web manifest
+declares the default language and direction.
+
+The theme and admin CSS use inline-start/end logical properties, with targeted
+`[dir="rtl"]` overrides for off-canvas panels, editor transforms, floating
+labels, form checks, Quill controls and directional icons. The admin direction
+comes from the admin language, so adding an RTL admin language mirrors the
+admin automatically. Tests cover the direction helper, RTL site HTML and
+manifest; browser checks covered Arabic frontend layout, an RTL admin language
+(temporary for verification), desktop and mobile off-canvas behavior.
+
 ## Verification
 
 * `php tests/run.php` passes after every phase, with the suites named in each
@@ -3069,7 +3180,12 @@ static Swedish taxonomy archive with fallbacks.
   shared fields untouched); front default and locale URLs (translation,
   fallback, canonical, robots, hreflang); language switcher, locale-aware menu
   content links, search and static export output. D8 covers menu labels,
-  taxonomy archives and their static-export pages.
+  taxonomy archives and their static-export pages; D9 covers the Localized site
+  settings save and the default-locale refusal; D10 covers search and 404
+  switchers; D11 covers theme-language content and form labels; D12 covers
+  localized media metadata; D13 covers content and taxonomy translation
+  deletion; D14 covers archive descriptions; D15 covers public form messages;
+  D16 covers RTL direction and mirrored layouts.
 * Migration idempotence; purge cleanup; media/link scans; content package
   round-trip; `find admin core theme *.php -type f ! -perm -o=r` prints nothing.
 
@@ -3097,16 +3213,17 @@ static Swedish taxonomy archive with fallbacks.
 * No automatic locale detection, Accept-Language negotiation, redirect or
   machine translation.
 * No translation of the admin interface; site locales are content locales.
-* No translation of media metadata or site settings; menu labels and taxonomy
-  terms are localized by D8.
+* Other site settings stay shared beyond D9's site title, description, title
+  suffix and default social image.
 * No locale-specific date or number formatting; the global date format and
   timezone stay.
 * No translation version history or autosave; version history and autosave stay
   default-language only, and the editor disables them for non-default locales.
 * No per-locale permissions, workflows, status, layouts, headers/footers,
   parent nesting or taxonomies.
-* No separate content-list rows per locale; one row per item. No
-  delete-translation UI; removing a locale hides its rows.
+* No separate content-list rows per locale; one row per item. Translation
+  deletion is a planned localization follow-up; removing a locale still hides
+  its rows.
 * No per-locale content type URL prefixes; taxonomy prefixes are per-locale by
   D8.
 * No change to default-locale URLs or data, and no new dependency.
@@ -3128,12 +3245,48 @@ static Swedish taxonomy archive with fallbacks.
 4. **Editor.** Locale switcher; an untranslated locale opens as a copy of the
    default and is marked untranslated; non-default edits translated fields only;
    preview follows the locale; autosave and version history stay default-only;
-   no translation deletion.
+   translation deletion is handled by D13.
 5. **Scope.** Theme UI strings and the switcher (D5), locale-aware search (D6),
    package/static export (D7) and menu/taxonomy localisation (D8) are in the
    track; media and broken-link scans include translations.
 6. **Search.** Non-default search returns only content translated into that
    locale; default search is unchanged.
+7. **Per-locale site settings (D9).** Site title, description, title suffix
+   and default social image override per non-default locale with shared
+   fallback. Front header/SEO use the page locale; the global manifest uses the
+   default locale. Text overrides travel in packages, media references stay
+   local, and changing the default locale while overrides exist is refused.
+8. **Search and 404 switchers (D10).** Search links preserve `q`, `type` and
+   taxonomy filters. A 404 content page uses its translations/fallbacks; a
+   synthesised 404 links to each locale's home.
+9. **Theme-manifest labels (D11).** Content type labels and form field/option
+   labels use theme language keys with the manifest label as fallback. Core
+   validation and generic form messages are D15.
+10. **Localized media metadata (D12).** Media alt text and descriptions
+    override per enabled non-default locale, each field falling back to the
+    shared media row. Clearing both fields removes the override; changing the
+    default locale is refused while media translations exist.
+11. **Translation deletion UI (D13).** A saved non-default content or taxonomy
+    translation can be deleted from its editor after confirmation. Content
+    returns to fallback with a redirect, search cleanup and cache/sitemap
+    refresh; taxonomy returns to its base archive URL with a redirect. Media
+    overrides already clear by emptying both fields (D12).
+12. **Taxonomy archive descriptions (D14).** Both stock archive layouts render
+    the term's localized description when present; an untranslated language
+    falls back to the base description.
+13. **Public form messages (D15).** Forms post to their locale endpoint and
+    public validation/endpoint errors use theme language keys. Notification
+    emails and the admin inbox keep manifest/admin labels.
+14. **RTL support (D16).** `language_direction()` drives document direction for
+    site and admin languages. CSS uses inline logical properties with targeted
+    RTL overrides; the manifest declares language and direction.
+
+---
+
+# Localization follow-ups
+
+All identified localization follow-ups are shipped through D16. No
+localization follow-ups are currently planned.
 
 ---
 
@@ -3196,8 +3349,8 @@ Utilities Export/Import cards. It is not a non-goal.
 
 # Open decisions
 
-None current. Track F's, Track H's, Track J's and Track D's decisions are
-settled and recorded at the end of their tracks.
+Track F's, Track H's, Track J's and Track D's D1–D16 decisions are settled and
+recorded at the end of their tracks.
 
 # Notes
 

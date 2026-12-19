@@ -312,9 +312,10 @@ absolute URL.
 
 | Call | Use |
 | --- | --- |
-| `render_image($value, $attrs)` | The one to reach for. A media id becomes a responsive `<picture>` (WebP source, LQIP background, alt from the media row); an absolute URL becomes a plain `<img>`; anything else the CMS placeholder box. Extra `$attrs` (class, alt, ratio, …) are passed through. |
+| `render_image($value, $attrs)` | The one to reach for. A media id becomes a responsive `<picture>` (WebP source, LQIP background, alt from the media row in the current locale); an absolute URL becomes a plain `<img>`; anything else the CMS placeholder box. Extra `$attrs` (class, alt, ratio, …) are passed through. |
 | `resolve_image_value($value, $width)` | The same value as a plain URL — for `og:image`, a CSS background, or JSON-LD. |
 | `picture($mediaId, $attrs)` | The `<picture>` element directly, when you know you have a media id. |
+| `media_with_locale($media, $locale = null)` | A media row with the current locale's alt text and description overlaid; each blank field falls back to the shared value. |
 | `media_url($id, $width)` | A URL for any uploaded file, images included (PDF, MP4, …). |
 | `image_placeholder($ratio, $attrs)` | The placeholder box on its own. |
 
@@ -383,6 +384,8 @@ first single-term taxonomy is used when none is marked). The archive's
 uses its base name and slug with `noindex`. Each taxonomy has an effective
 prefix per locale: the theme's `url_prefix` is the fallback, `url_prefixes`
 can supply theme defaults, and Settings → URL prefixes overrides either.
+The stock archive layouts render the term's localized `description` under the
+header when it is not empty.
 Effective prefixes must be unique per locale and must not collide with a
 content type, a reserved route or a locale code at the root; Health reports it.
 
@@ -425,6 +428,17 @@ The default theme renders every type through one partial,
 on the page and comes in two variants — stacked (a card, floating labels) and
 inline (a signup row). A new form needs only a `form_types` entry and somewhere
 to put it.
+
+Public forms post to the locale endpoint (`locale_form_submit_url()`), so
+validation and endpoint errors use the page's language. The phrases come from
+theme language keys: `form_error_required`, `form_error_email`,
+`form_error_tel`, `form_error_url`, `form_error_number`, `form_error_option`
+and `form_error_too_long`; the endpoint uses `form_error_method`,
+`form_error_invalid_type`, `form_error_expired`, `form_error_rate_limit`,
+`form_error_no_fields`, `form_error_validation` and
+`form_error_notification`. Field names in those messages use the
+`form_<formType>_<field>_label` keys. Notification emails and the admin inbox
+deliberately keep the manifest labels.
 
 ---
 
@@ -593,8 +607,42 @@ The shipped archive layouts display a taxonomy's type with the theme string
 the taxonomy declaration's `label` when the theme has no string for it. Add the
 key to each language file to localize a theme-declared taxonomy's type label.
 
+Manifest labels use the same convention. A content type's public label reads
+`content_type_<type>_label`; a form field reads
+`form_<formType>_<field>_label`; and a form option reads
+`form_<formType>_<field>_<option>_label`. Each falls back to the label in
+`theme.php`. The helpers `theme_content_type_label()`,
+`theme_form_field_label()` and `theme_form_option_label()` apply the rules; the
+search results layout and the shared form partial use them.
+
 The shipped header renders a language switcher from
 `page_locale_alternates($page)` whenever more than one locale is enabled.
 Labels come from Settings and links are absolute; a locale without a
 translation still links to its valid fallback URL. The switcher appears on
-content pages, the locale home and taxonomy archives.
+content pages, the locale home, taxonomy archives, search results and 404
+pages. Search links keep the query and filters.
+
+Theme code that reads site-wide text should use `localized_setting()` rather
+than `get_setting()` for the translatable settings: `site_title`,
+`site_description`, `seo_title_suffix` and `default_og_image`. It returns the
+current locale's override and falls back to the shared value; the global web
+manifest deliberately uses the default language.
+
+---
+
+## 17. Right-to-left locales
+
+`language_direction()` maps common right-to-left language codes (Arabic,
+Hebrew, Persian, Urdu, Pashto, Sindhi, Uyghur, Yiddish, Dhivehi and others) to
+`rtl`. A site page in an RTL locale renders `<html lang="..." dir="rtl">`; the
+admin does the same from its interface language.
+
+The shipped CSS uses inline-start/end logical properties, so spacing, borders,
+dropdown positions and flex order mirror with the direction. Keep new CSS
+logical (`margin-inline-start`, `padding-inline-end`, `inset-inline-start`,
+`text-align: start`) instead of writing separate left/right rules.
+
+Components that need to flip a glyph can use `.rtl-flip`; the theme's
+arrow-right links do. The shared form partial handles floating labels and check
+controls in both directions. Direction-specific overrides belong behind
+`[dir="rtl"]` and should not change the LTR output.

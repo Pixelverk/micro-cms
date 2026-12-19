@@ -36,7 +36,7 @@ CSS,
                                 <div class="badge bg-primary bg-gradient rounded-pill mb-2"><?= e(theme_trans('badge_news')) ?></div>
                                 <div class="h2 fw-bolder"><?= e($post['title']) ?></div>
                                 <?php if ($excerpt): ?><p><?= e($excerpt) ?></p><?php endif; ?>
-                                <a class="stretched-link text-decoration-none" href="<?= e(content_url($post)) ?>"><?= e(theme_trans('read_more')) ?> <?= theme_icon('arrow-right') ?></a>
+                                <a class="stretched-link text-decoration-none" href="<?= e(content_url($post)) ?>"><?= e(theme_trans('read_more')) ?> <?= theme_icon('arrow-right', 'theme-icon rtl-flip') ?></a>
                             </div>
                         </div>
                         <div class="col-lg-6 col-xl-7">

@@ -827,7 +827,185 @@ t('theme_trans() follows the locale fallback chain and replaces placeholders', f
     }
 });
 
-t('the header shows a language switcher on content pages and the locale home only', function () {
+t('theme manifest labels use theme language keys with manifest fallbacks', function () {
+    $oldLocales = get_setting('locales');
+    $oldLocale  = current_locale();
+
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+    locale_set_current('sv');
+
+    try {
+        assert_eq('Sida', theme_content_type_label('page'));
+        assert_eq('Blogginlägg', theme_content_type_label('blog_post'));
+        assert_eq('Ditt namn', theme_form_field_label('contact', 'name', 'Your name'));
+        assert_eq('Allmän förfrågan', theme_form_option_label('contact', 'subject', 'general', 'General enquiry'));
+        assert_eq('Fallback field', theme_form_field_label('contact', 'not_a_field', 'Fallback field'));
+        assert_eq('Fallback option', theme_form_option_label('contact', 'subject', 'not-an-option', 'Fallback option'));
+
+        $js = [];
+        $css = [];
+        $page = ['id' => 0];
+        ob_start();
+        component('contact-section', ['form_type' => 'contact', 'title' => 'Kontakt'], $page, $js, $css);
+        $contact = (string) ob_get_clean();
+
+        assert_contains('Ditt namn', $contact, 'contact field labels use the theme language file');
+        assert_contains('Allmän förfrågan', $contact, 'select option labels do too');
+        assert_contains('Önskat svarssätt', $contact, 'radio labels too');
+        assert_contains('Meddelande', $contact, 'and the message field');
+
+        ob_start();
+        component('contact-section', ['form_type' => 'newsletter'], $page, $js, $css);
+        $newsletter = (string) ob_get_clean();
+
+        assert_contains('Ja, skicka mig nyhetsbrevet', $newsletter, 'newsletter option labels use the theme language file');
+
+        locale_set_current('en');
+        assert_eq('Page', theme_content_type_label('page'));
+        assert_eq('Your name', theme_form_field_label('contact', 'name', 'Your name'));
+        assert_eq('General enquiry', theme_form_option_label('contact', 'subject', 'general', 'General enquiry'));
+    } finally {
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        locale_set_current($oldLocale);
+    }
+});
+
+t('RTL site locales set the document direction', function () {
+    $oldLocales = get_setting('locales');
+    $oldLocale  = current_locale();
+
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'ar', 'label' => 'العربية'],
+    ]);
+    locale_set_current('ar');
+
+    try {
+        $page = load_content_by_slug('about', null, 'ar');
+        assert_true($page !== null, 'the fallback page resolves in Arabic');
+
+        $html = render_page($page)['body'];
+        assert_contains("<html lang='ar' dir='rtl'>", $html, 'an RTL locale sets the document direction');
+
+        locale_set_current('en');
+        $english = render_page(load_content_by_slug('about', null, 'en'))['body'];
+        assert_contains("<html lang='en'>", $english, 'LTR output is unchanged');
+        assert_not_contains(" dir='rtl'", $english);
+    } finally {
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        locale_set_current($oldLocale);
+    }
+});
+
+t('archive layouts render localized taxonomy descriptions', function () {
+    $oldLocales = get_setting('locales');
+    $oldLocale  = current_locale();
+    $categoryId = 0;
+    $tagId      = 0;
+
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+        ['code' => 'de', 'label' => 'Deutsch'],
+    ]);
+    locale_set_current('en');
+
+    try {
+        save_taxonomy('category', [
+            'name'         => 'Theme Description Category',
+            'slug'         => 'theme-description-category',
+            'description'  => 'Base category description',
+            'translations' => [
+                'sv' => [
+                    'name'        => 'Tema beskrivningskategori',
+                    'slug'        => 'tema-beskrivningskategori',
+                    'description' => 'Svensk kategoribeskrivning',
+                ],
+            ],
+        ]);
+        save_taxonomy('tag', [
+            'name'         => 'Theme Description Tag',
+            'slug'         => 'theme-description-tag',
+            'description'  => 'Base tag description',
+            'translations' => [
+                'sv' => [
+                    'name'        => 'Tema beskrivningstagg',
+                    'slug'        => 'tema-beskrivningstagg',
+                    'description' => 'Svensk taggbekrivning',
+                ],
+            ],
+        ]);
+
+        $category = taxonomy_term_by_base_slug('category', 'theme-description-category');
+        $tag      = taxonomy_term_by_base_slug('tag', 'theme-description-tag');
+        assert_true($category !== null && $tag !== null, 'the test terms are created');
+        $categoryId = (int) $category['id'];
+        $tagId      = (int) $tag['id'];
+
+        $categoryHtml = render_page(load_taxonomy_archive('category', 'theme-description-category'))['body'];
+        assert_contains('class="taxonomy-description"', $categoryHtml, 'the blog archive layout renders the description');
+        assert_contains('Base category description', $categoryHtml);
+
+        $tagHtml = render_page(load_taxonomy_archive('tag', 'theme-description-tag'))['body'];
+        assert_contains('class="taxonomy-description"', $tagHtml, 'the taxonomy layout renders the description');
+        assert_contains('Base tag description', $tagHtml);
+
+        locale_set_current('sv');
+
+        $categoryHtml = render_page(load_taxonomy_archive('category', 'tema-beskrivningskategori'))['body'];
+        assert_contains('Svensk kategoribeskrivning', $categoryHtml, 'the category archive uses its translation');
+        assert_not_contains('Base category description', $categoryHtml);
+
+        $tagHtml = render_page(load_taxonomy_archive('tag', 'tema-beskrivningstagg'))['body'];
+        assert_contains('Svensk taggbekrivning', $tagHtml, 'the taxonomy layout uses its translation');
+        assert_not_contains('Base tag description', $tagHtml);
+
+        locale_set_current('de');
+        $categoryHtml = render_page(load_taxonomy_archive('category', 'theme-description-category'))['body'];
+        assert_contains('Base category description', $categoryHtml, 'an untranslated locale falls back to the base description');
+    } finally {
+        if ($categoryId > 0) {
+            taxonomy_delete('category', $categoryId);
+        }
+
+        if ($tagId > 0) {
+            taxonomy_delete('tag', $tagId);
+        }
+
+        db()->prepare("
+            DELETE FROM redirects
+            WHERE from_path LIKE '%theme-description-category%'
+               OR from_path LIKE '%theme-description-tag%'
+               OR to_path LIKE '%theme-description-category%'
+               OR to_path LIKE '%theme-description-tag%'
+        ")->execute();
+
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        locale_set_current($oldLocale);
+        load_settings(true);
+        test_clear_cache_files();
+    }
+});
+
+t('the header shows a language switcher across locale pages', function () {
     $oldLocales  = get_setting('locales');
     $oldLocale   = current_locale();
     $oldHomepage = get_setting('homepage_id');
@@ -870,6 +1048,22 @@ t('the header shows a language switcher on content pages and the locale home onl
             assert_contains('hreflang="' . $code . '"', $html);
         }
 
+        $notFoundPage = load_content_by_slug('theme-locale-switch');
+        $notFoundPage['status'] = '404';
+        $notFoundLinks = page_locale_alternates($notFoundPage, 'sv');
+
+        assert_eq(
+            [
+                absolute_url(url('theme-locale-switch')),
+                absolute_url(url('sv/theme-locale-switch-sv')),
+                absolute_url(url('de/theme-locale-switch')),
+            ],
+            array_column($notFoundLinks, 'url'),
+            'a 404 content page follows its translations and fallbacks'
+        );
+        assert_true($notFoundLinks[1]['current'], 'the current locale is marked on a 404 content page');
+        assert_true($notFoundLinks[2]['translated'] === false, 'an untranslated 404 locale is marked as fallback');
+
         set_setting('homepage_id', $id);
         locale_set_current('sv');
 
@@ -890,6 +1084,32 @@ t('the header shows a language switcher on content pages and the locale home onl
         assert_contains('class="site-locales"', $taxonomyHeader, 'taxonomy archives switch languages too');
         assert_contains('href="' . e(absolute_url(url('sv/category/news'))) . '"', $taxonomyHeader, 'with the current fallback archive');
         assert_contains('href="' . e(absolute_url(url('de/category/news'))) . '"', $taxonomyHeader, 'and fallback links for untranslated locales');
+
+        $searchPage = [
+            'id' => null, 'type' => 'search', 'status' => 'published', 'slug' => 'search',
+            'query' => 'needle', 'filters' => ['type' => 'page', 'taxonomy' => ['category' => 'news']],
+        ];
+        $searchLinks = page_locale_alternates($searchPage, 'sv');
+        $searchQuery = http_build_query(['q' => 'needle', 'type' => 'page', 'taxonomy' => ['category' => 'news']]);
+        $searchUrls  = array_map(
+            static fn(array $link): string => absolute_url(locale_search_url($link['code'])) . '?' . $searchQuery,
+            $searchLinks
+        );
+
+        assert_eq(['en', 'sv', 'de'], array_column($searchLinks, 'code'), 'search keeps every locale');
+        assert_eq($searchUrls, array_column($searchLinks, 'url'), 'search links keep the query and filters');
+        assert_true($searchLinks[1]['current'], 'the current locale is marked on search');
+        assert_true($searchLinks[0]['translated'], 'search is available in every locale');
+
+        $missingPage = ['id' => null, 'type' => 'page', 'status' => '404', 'slug' => '404', 'title' => 'Page Not Found'];
+        $missingLinks = page_locale_alternates($missingPage, 'sv');
+
+        assert_eq(
+            [absolute_url(locale_home_url('en')), absolute_url(locale_home_url('sv')), absolute_url(locale_home_url('de'))],
+            array_column($missingLinks, 'url'),
+            'a synthesised 404 links back to each language home'
+        );
+        assert_true($missingLinks[1]['current'], 'the current locale is marked on 404');
 
         set_setting('locales', [['code' => 'en', 'label' => 'English']]);
         locale_set_current('en');

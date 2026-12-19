@@ -102,6 +102,7 @@ function activity_action_label(string $action): string
         'content.updated'     => 'Updated content',
         'content.published'   => 'Published content',
         'content.translated'  => 'Translated content',
+        'content.translation_deleted' => 'Deleted a content translation',
         'content.scheduled'   => 'Scheduled content',
         'content.drafted'     => 'Reverted to draft',
         'content.archived'    => 'Archived content',
@@ -128,6 +129,7 @@ function activity_action_label(string $action): string
         'taxonomy.created'    => 'Created a term',
         'taxonomy.updated'    => 'Updated a term',
         'taxonomy.deleted'    => 'Deleted a term',
+        'taxonomy.translation_deleted' => 'Deleted a taxonomy translation',
         'utility.cache_cleared' => 'Cleared the cache',
         'utility.sitemap'     => 'Regenerated the sitemap',
         'utility.published_due' => 'Published due content',
@@ -297,4 +299,3 @@ function activity_maybe_prune(): void
         // Ignore: this is housekeeping.
     }
 }
-

@@ -13,4 +13,5 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     exit(admin_trans('error_method'));
 }
 
-save_taxonomy($type, $_POST);
+$result = save_taxonomy($type, $_POST);
+redirect_with_toast($result['path'], $result['status'], $result['message'], $result['query']);

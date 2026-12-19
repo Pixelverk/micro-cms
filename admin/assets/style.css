@@ -271,12 +271,15 @@ a:focus-visible,
 .skip-link {
     position: absolute;
     top: 0;
-    left: 0;
+    inset-inline-start: 0;
     z-index: 1100;
     padding: 0.6rem 1rem;
     background: var(--primary);
     color: var(--primary-contrast);
-    border-radius: 0 0 var(--radius-sm) 0;
+    border-start-start-radius: 0;
+    border-start-end-radius: 0;
+    border-end-end-radius: var(--radius-sm);
+    border-end-start-radius: 0;
     text-decoration: none;
     transform: translateY(-120%);
     transition: transform var(--transition-fast) var(--ease);
@@ -305,8 +308,8 @@ a:focus-visible,
     .hide-text-on-mobile {
         font-size: 0 !important;
         gap: 0;
-        padding-left: 0.5rem;
-        padding-right: 0.5rem;
+        padding-inline-start: 0.5rem;
+        padding-inline-end: 0.5rem;
     }
 }
 
@@ -446,7 +449,7 @@ input[type="file"] {
 }
 
 input[type="file"]::file-selector-button {
-    margin-right: 0.6rem;
+    margin-inline-end: 0.6rem;
     padding: 0.3rem 0.65rem;
     font-family: inherit;
     font-size: 0.85rem;
@@ -602,7 +605,7 @@ header {
 .account-menu {
     position: absolute;
     top: calc(100% + 0.5rem);
-    right: 0;
+    inset-inline-end: 0;
     min-width: 11rem;
     padding: 0.35rem;
     background: var(--surface);
@@ -632,7 +635,7 @@ header {
     color: var(--text);
     font: inherit;
     font-size: 0.9rem;
-    text-align: left;
+    text-align: start;
     text-decoration: none;
     cursor: pointer;
 }
@@ -660,7 +663,7 @@ header {
     color: var(--sidebar-text);
     margin-top: 0;
     transition: width 0.25s ease;
-    border-right: 1px solid var(--sidebar-border);
+    border-inline-end: 1px solid var(--sidebar-border);
     /* A viewport-height rail that stays put: a long page no longer scrolls the
        menu away. A nav taller than the viewport scrolls inside the rail, which
        is why the collapsed labels are drawn by `.sidebar-tooltip` instead of by
@@ -1054,7 +1057,7 @@ header {
     box-shadow: none;
     font: inherit;
     color: inherit;
-    text-align: left;
+    text-align: start;
     cursor: pointer;
 }
 
@@ -1613,7 +1616,7 @@ html.dark .menu-item .remove {
 }
 
 .badge {
-    margin-left: 0.4em;
+    margin-inline-start: 0.4em;
     font-size: 0.68rem;
     text-transform: uppercase;
     letter-spacing: 0.03em;
@@ -1632,7 +1635,7 @@ html.dark .menu-item .remove {
 }
 
 .language-list .badge {
-    margin-left: 0;
+    margin-inline-start: 0;
     text-decoration: none;
 }
 
@@ -2124,7 +2127,7 @@ button.header-icon:hover { background: transparent; }
     flex-wrap: wrap;
     align-items: center;
     gap: 0.5rem;
-    margin-left: auto;
+    margin-inline-start: auto;
 }
 
 .select-icon-btn,
@@ -2255,7 +2258,7 @@ button.header-icon:hover { background: transparent; }
     }
 }
 
-.mr-md { margin-right: 1rem; }
+.mr-md { margin-inline-end: 1rem; }
 
 /* Menu editor item rows (admin/partials/menu-editor-templates.php).
    A row is a title, a grid of fields, then the icon actions. Rows sit on the
@@ -2455,7 +2458,7 @@ button.header-icon:hover { background: transparent; }
 
 .menu-children {
     width: 100%;
-    margin-left: 1rem;
+    margin-inline-start: 1rem;
     margin-top: 0.6rem;
 }
 
@@ -2603,12 +2606,15 @@ button.header-icon:hover { background: transparent; }
 .sidebar-link.active::before {
     content: "";
     position: absolute;
-    left: -0.75rem;
+    inset-inline-start: -0.75rem;
     top: 50%;
     transform: translateY(-50%);
     width: 3px;
     height: 1.1rem;
-    border-radius: 0 3px 3px 0;
+    border-start-start-radius: 0;
+    border-start-end-radius: 3px;
+    border-end-end-radius: 3px;
+    border-end-start-radius: 0;
     background: var(--primary);
 }
 
@@ -2634,7 +2640,7 @@ button.sidebar-link {
     background: none;
     font: inherit;
     font-size: 0.9rem;
-    text-align: left;
+    text-align: start;
     cursor: pointer;
 }
 
@@ -2705,7 +2711,7 @@ button.sidebar-link {
 /* The submission modal has no bottom close button, so its lone status badge
    sits at the start of the footer instead of hugging the right edge. */
 .modal-actions .status {
-    margin-right: auto;
+    margin-inline-end: auto;
 }
 
 .modal-header {
@@ -2780,7 +2786,7 @@ button.sidebar-link {
     color: var(--text-muted);
     background: var(--surface-muted);
     border-bottom: 1px solid var(--border);
-    text-align: left;
+    text-align: start;
 }
 
 .content-table td,
@@ -2807,7 +2813,7 @@ button.sidebar-link {
 .col-actions-icons {
     width: 1%;
     white-space: nowrap;
-    text-align: right;
+    text-align: end;
 }
 
 /* The header drives the width; the cell must stay `auto` or its own flex
@@ -2895,7 +2901,7 @@ button.sidebar-link {
 }
 
 .component-actions button {
-    margin-left: 0.5rem;
+    margin-inline-start: 0.5rem;
     margin-top: 0;
 }
 
@@ -2941,7 +2947,7 @@ button.sidebar-link {
     font-family: inherit;
     font-size: inherit;
     white-space: normal;
-    text-align: left;
+    text-align: start;
     color: var(--text);
     background: var(--surface);
     border: 1px solid var(--border);
@@ -3019,7 +3025,7 @@ button.sidebar-link {
    other action columns. The column is left to size itself. */
 .version-table .col-actions {
     width: auto;
-    text-align: right;
+    text-align: end;
     flex-wrap: nowrap;
     justify-content: flex-end;
 }
@@ -3038,11 +3044,11 @@ button.sidebar-link {
     margin: 0.25rem 0 0.75rem;
 }
 
-.version-changes .badge { margin-right: 0.25rem; }
+.version-changes .badge { margin-inline-end: 0.25rem; }
 
 .version-meta-list {
     margin: 0.5rem 0 0;
-    padding-left: 1.25rem;
+    padding-inline-start: 1.25rem;
     font-size: 0.9rem;
 }
 
@@ -3100,7 +3106,7 @@ button.sidebar-link {
 .notice {
     padding: 0.75rem 1rem;
     border: 1px solid var(--border);
-    border-left-width: 4px;
+    border-inline-start-width: 4px;
     border-radius: var(--radius-sm);
     background: var(--surface);
     margin-bottom: 1rem;
@@ -3109,10 +3115,10 @@ button.sidebar-link {
 .notice p { margin: 0 0 0.35rem; }
 .notice p:last-child { margin-bottom: 0; }
 
-.notice-error { border-left-color: var(--danger); color: var(--danger); }
-.notice-success { border-left-color: var(--success); }
-.notice-info { border-left-color: var(--info); }
-.notice-warning { border-left-color: var(--warning); }
+.notice-error { border-inline-start-color: var(--danger); color: var(--danger); }
+.notice-success { border-inline-start-color: var(--success); }
+.notice-info { border-inline-start-color: var(--info); }
+.notice-warning { border-inline-start-color: var(--warning); }
 
 /* A notice with a text column and an action column, used for the pending
    autosave offer. */
@@ -3242,7 +3248,7 @@ button.sidebar-link {
 
 .docs-section > ul {
     margin: 0;
-    padding-left: 1.35rem;
+    padding-inline-start: 1.35rem;
     list-style: disc;
 }
 
@@ -3511,7 +3517,7 @@ button.sidebar-link {
    which stacked these two in a column narrow enough for each to wrap. */
 .messages-table .col-actions {
     width: 7.5rem;
-    text-align: right;
+    text-align: end;
     flex-wrap: nowrap;
     justify-content: flex-end;
 }
@@ -3542,7 +3548,7 @@ button.sidebar-link {
 /* The submitted values, revealed by the row's <details>. */
 .messages-data {
     margin: 0.75rem 0 0;
-    padding-left: 1.2rem;
+    padding-inline-start: 1.2rem;
     list-style: disc;
 }
 
@@ -3564,7 +3570,7 @@ button.sidebar-link {
 #help-panel {
     position: fixed;
     top: 6.5rem;
-    right: 2rem;
+    inset-inline-end: 2rem;
     width: fit-content;
     max-width: calc(100vw - 3rem);
     background: var(--surface);
@@ -3587,7 +3593,7 @@ button.sidebar-link {
 #toast-container {
     position: fixed;
     bottom: 1.5rem;
-    right: 1.5rem;
+    inset-inline-end: 1.5rem;
     z-index: var(--z-modal);
 }
 
@@ -3722,7 +3728,7 @@ body.sidebar-collapsed .sidebar-icon {
    this element over the hovered link instead. */
 .sidebar-tooltip {
     position: fixed;
-    left: calc(var(--sidebar-collapsed-width) + 0.5rem);
+    inset-inline-start: calc(var(--sidebar-collapsed-width) + 0.5rem);
     transform: translateY(-50%);
     padding: 0.35rem 0.6rem;
     background: #111;
@@ -3804,7 +3810,9 @@ body.sidebar-collapsed .sidebar-icon {
 
     .sidebar {
         position: fixed;
-        inset: 0 auto 0 0;
+        inset-block: 0;
+        inset-inline-start: 0;
+        inset-inline-end: auto;
         z-index: var(--z-modal);
         transform: translateX(-100%);
         transition: transform var(--transition-normal) var(--ease);
@@ -3863,7 +3871,7 @@ body.editor-shell .main-container {
     min-width: 0;
     min-height: 0;
     overflow-y: auto;
-    border-right: 1px solid var(--border);
+    border-inline-end: 1px solid var(--border);
     padding: 1rem;
 }
 
@@ -3915,7 +3923,7 @@ body.editor-shell .main-container {
 
 .editor-devices button {
     border: 0;
-    border-right: 1px solid var(--border);
+    border-inline-end: 1px solid var(--border);
     border-radius: 0;
     padding: 0.35rem 0.55rem;
     background: transparent;
@@ -3925,7 +3933,7 @@ body.editor-shell .main-container {
     cursor: pointer;
 }
 
-.editor-devices button:last-child { border-right: 0; }
+.editor-devices button:last-child { border-inline-end: 0; }
 
 .editor-devices button[aria-pressed="true"] {
     background: var(--primary-soft);
@@ -3981,7 +3989,7 @@ body.editor-shell .main-container {
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    margin-left: auto;
+    margin-inline-start: auto;
 }
 
 /* One row, one control height: the device group, zoom select and actions
@@ -4034,7 +4042,7 @@ body.editor-shell .main-container {
 
     .editor-panel {
         max-height: 55vh;
-        border-right: 0;
+        border-inline-end: 0;
         border-bottom: 1px solid var(--border);
     }
 
@@ -4187,7 +4195,7 @@ body.editor-shell .main-container {
     color: var(--text-muted);
     font: inherit;
     font-size: 0.9rem;
-    text-align: left;
+    text-align: start;
     text-decoration: none;
     cursor: pointer;
 }
@@ -4303,7 +4311,7 @@ body.editor-shell .main-container {
     color: var(--text);
     font: inherit;
     font-size: 0.85rem;
-    text-align: left;
+    text-align: start;
     cursor: pointer;
 }
 
@@ -4397,7 +4405,7 @@ body.editor-shell .main-container {
 .editor-section-tabs button {
     padding: 0.35rem 0.7rem;
     border: 0;
-    border-right: 1px solid var(--border);
+    border-inline-end: 1px solid var(--border);
     background: transparent;
     color: var(--text-muted);
     font: inherit;
@@ -4405,7 +4413,7 @@ body.editor-shell .main-container {
     cursor: pointer;
 }
 
-.editor-section-tabs button:last-child { border-right: 0; }
+.editor-section-tabs button:last-child { border-inline-end: 0; }
 
 .editor-section-tabs button.is-active {
     background: var(--primary-soft);
@@ -4552,7 +4560,7 @@ body.editor-shell .main-container {
 .component-tile-check {
     position: absolute;
     top: 0.55rem;
-    right: 0.55rem;
+    inset-inline-end: 0.55rem;
     display: none;
     width: 1.4rem;
     height: 1.4rem;
@@ -4586,8 +4594,8 @@ body.editor-shell .main-container {
     .modal-picker .modal-header,
     .section-picker-body,
     .section-picker-footer {
-        padding-left: 1rem;
-        padding-right: 1rem;
+        padding-inline-start: 1rem;
+        padding-inline-end: 1rem;
     }
 }
 
@@ -4635,11 +4643,11 @@ body.editor-shell .main-container {
         position: fixed;
         top: var(--header-height);
         bottom: 0;
-        left: 0;
+        inset-inline-start: 0;
         z-index: 850;
         width: min(22rem, 92vw);
         max-height: none;
-        border-right: 1px solid var(--border);
+        border-inline-end: 1px solid var(--border);
         border-bottom: 0;
         background: var(--surface);
         transform: translateX(-100%);
@@ -4682,7 +4690,7 @@ body.editor-shell .main-container {
         justify-content: center;
         width: 2rem;
         height: 2rem;
-        margin-left: auto;
+        margin-inline-start: auto;
         padding: 0;
         border: 1px solid var(--border);
         border-radius: var(--radius-sm);
@@ -4771,3 +4779,38 @@ body.editor-shell .main-container {
         width: 100vw;
     }
 }
+
+/* 11. Right-to-left admin languages */
+
+[dir="rtl"] .rtl-flip,
+[dir="rtl"] #sidebar-collapse svg,
+[dir="rtl"] #sidebar-expand svg {
+    transform: scaleX(-1);
+}
+
+[dir="rtl"] .editor-canvas-frame {
+    transform-origin: top right;
+}
+
+@media (max-width: 900px) {
+    [dir="rtl"] .sidebar { transform: translateX(100%); }
+    [dir="rtl"] body.mobile-nav-open .sidebar { transform: translateX(0); }
+    [dir="rtl"] .editor-panel { transform: translateX(100%); }
+    [dir="rtl"] .editor-workspace.is-drawer-open .editor-panel { transform: translateX(0); }
+}
+
+/* Quill follows the admin's writing direction. */
+[dir="rtl"] .ql-editor { text-align: start; }
+[dir="rtl"] .ql-snow .ql-toolbar button,
+[dir="rtl"] .ql-snow .ql-toolbar .ql-picker { float: right; }
+[dir="rtl"] .ql-toolbar.ql-snow .ql-formats { margin-right: 0; margin-left: 15px; }
+[dir="rtl"] .ql-snow .ql-picker-label { padding-left: 2px; padding-right: 8px; }
+[dir="rtl"] .ql-snow .ql-tooltip a.ql-action::after {
+    border-right: 0;
+    border-left: 1px solid #ccc;
+    margin-left: 0;
+    margin-right: 16px;
+    padding-right: 0;
+    padding-left: 8px;
+}
+[dir="rtl"] .ql-snow .ql-tooltip a.ql-remove::before { margin-left: 0; margin-right: 8px; }

@@ -1052,6 +1052,169 @@ t('the package planner validates taxonomy translations, labels and prefixes', fu
     }
 });
 
+t('localized site settings travel as text and images stay local', function () {
+    load_settings(true);
+
+    $oldLocales      = get_setting('locales');
+    $oldLocale       = current_locale();
+    $oldTitle        = get_setting('site_title');
+    $oldDescription  = get_setting('site_description');
+    $oldSuffix       = get_setting('seo_title_suffix');
+    $oldLocalized    = get_setting('localized_site_settings');
+    $oldLocalizedImg = get_setting('localized_default_og_images');
+
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+    set_setting('site_title', 'Shared Site');
+    set_setting('site_description', 'Shared description');
+    set_setting('seo_title_suffix', '| Shared');
+    set_setting('localized_site_settings', [
+        'sv' => [
+            'site_title'       => 'Delad webbplats',
+            'site_description' => 'Svensk beskrivning',
+            'seo_title_suffix' => '| Svensk',
+        ],
+    ]);
+    set_setting('localized_default_og_images', [
+        'sv' => 'https://example.com/svensk-og.jpg',
+    ]);
+    locale_set_current('en');
+
+    try {
+        $settings = content_package_export_settings();
+
+        assert_eq(
+            [
+                'sv' => [
+                    'site_title'       => 'Delad webbplats',
+                    'site_description' => 'Svensk beskrivning',
+                    'seo_title_suffix' => '| Svensk',
+                ],
+            ],
+            $settings['settings']['localized_site_settings'] ?? null,
+            'localized text settings travel'
+        );
+        assert_eq('| Shared', $settings['settings']['seo_title_suffix'] ?? null, 'the shared title suffix travels');
+        assert_false(isset($settings['settings']['localized_default_og_images']), 'site-local media settings stay out');
+
+        $plan = content_package_plan(content_package_merge([$settings])['package']);
+        assert_count(0, $plan['problems'], implode('; ', $plan['problems']));
+
+        $before = content_package_export_settings();
+        content_package_import(content_package_merge([$settings])['package']);
+
+        assert_eq($before, content_package_export_settings(), 'localized text settings survive a settings round trip');
+        assert_eq(
+            ['sv' => 'https://example.com/svensk-og.jpg'],
+            get_setting('localized_default_og_images'),
+            'the site-local image override is left alone'
+        );
+
+        $bad = $settings;
+        $bad['settings']['localized_site_settings']['sv']['default_og_image'] = 'https://example.com/bad.jpg';
+        $report = implode('; ', content_package_plan(content_package_merge([$bad])['package'])['problems']);
+        assert_contains("cannot carry 'default_og_image'", $report);
+
+        $bad = $settings;
+        $bad['settings']['localized_site_settings']['en'] = ['site_title' => 'English'];
+        $report = implode('; ', content_package_plan(content_package_merge([$bad])['package'])['problems']);
+        assert_contains("cannot store values for the default locale 'en'", $report);
+
+        $bad = $settings;
+        $bad['settings']['localized_site_settings']['sv']['site_title'] = '';
+        $report = implode('; ', content_package_plan(content_package_merge([$bad])['package'])['problems']);
+        assert_contains("empty or invalid 'site_title'", $report);
+
+        $bad = $settings;
+        $bad['settings']['locales'] = [
+            ['code' => 'sv', 'label' => 'Svenska'],
+            ['code' => 'en', 'label' => 'English'],
+        ];
+        $report = implode('; ', content_package_plan(content_package_merge([$bad])['package'])['problems']);
+        assert_contains('default locale cannot change while localized site settings exist', $report);
+
+        $bad = $settings;
+        $bad['settings']['localized_default_og_images'] = ['sv' => 'https://example.com/local.jpg'];
+        $report = implode('; ', content_package_plan(content_package_merge([$bad])['package'])['problems']);
+        assert_contains("Setting 'localized_default_og_images' cannot travel", $report);
+    } finally {
+        foreach ([
+            'locales'                     => $oldLocales,
+            'site_title'                  => $oldTitle,
+            'site_description'            => $oldDescription,
+            'seo_title_suffix'            => $oldSuffix,
+            'localized_site_settings'     => $oldLocalized,
+            'localized_default_og_images' => $oldLocalizedImg,
+        ] as $key => $value) {
+            if ($value === null) {
+                db()->prepare("DELETE FROM settings WHERE `key` = :key")->execute(['key' => $key]);
+            } else {
+                set_setting($key, $value);
+            }
+        }
+
+        locale_set_current($oldLocale);
+        settings_cache_clear();
+        test_clear_cache_files();
+    }
+});
+
+t('the package planner refuses a default locale change while media translations exist', function () {
+    load_settings(true);
+
+    $oldLocales = get_setting('locales');
+    $oldLocale  = current_locale();
+    $mediaId    = 0;
+
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+    locale_set_current('en');
+
+    try {
+        $now = time();
+        db()->prepare("
+            INSERT INTO media (original_name, base_path, mime_type, original_size, width, height,
+                               sizes_json, formats_json, lqip_base64, alt_text, description,
+                               created_at, updated_at)
+            VALUES ('planner-localized.jpg', '2026/12/plannerloc', 'image/jpeg', 100, 10, 10,
+                    '{}', '{}', NULL, 'Shared alt', NULL, ?, ?)
+        ")->execute([$now, $now]);
+        $mediaId = (int) db()->lastInsertId();
+        db()->prepare("
+            INSERT INTO media_translations (media_id, locale, alt_text, description, created_at, updated_at)
+            VALUES (?, 'sv', 'Svensk alt', '', ?, ?)
+        ")->execute([$mediaId, $now, $now]);
+
+        $settings = content_package_export_settings();
+        $settings['settings']['locales'] = [
+            ['code' => 'sv', 'label' => 'Svenska'],
+            ['code' => 'en', 'label' => 'English'],
+        ];
+        $report = implode('; ', content_package_plan(content_package_merge([$settings])['package'])['problems']);
+
+        assert_contains('default locale cannot change while media translations exist', $report);
+    } finally {
+        if ($mediaId > 0) {
+            db()->prepare("DELETE FROM media_translations WHERE media_id = ?")->execute([$mediaId]);
+            db()->prepare("DELETE FROM media WHERE id = ?")->execute([$mediaId]);
+        }
+
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        locale_set_current($oldLocale);
+        settings_cache_clear();
+        test_clear_cache_files();
+    }
+});
+
 t('the shipped theme demo stays default-only', function () {
     $demo = content_package_theme_demo();
 

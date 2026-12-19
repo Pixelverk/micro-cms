@@ -45,6 +45,8 @@ function render_image(mixed $value, array $attrs = []): string
             return '';
         }
 
+        $media = media_with_locale($media);
+        $attrs['alt'] ??= (string) ($media['alt_text'] ?? '');
         $url = media_url((int) $value);
     } elseif (preg_match('#^https?://#i', $value)) {
         $url = $value;
@@ -128,6 +130,8 @@ function picture(int $id, array $attrs = []): string
 
         return '';
     }
+
+    $media = media_with_locale($media);
 
     $formats = media_formats($media);
 

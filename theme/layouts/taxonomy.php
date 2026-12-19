@@ -38,9 +38,14 @@ if (!$taxonomy) {
         $typeLabel = (string) ($page['taxonomy_config']['label'] ?? $typeName);
     }
 
+    $description = trim((string) ($taxonomy['description'] ?? ''));
+
     echo '<header>';
     echo '<h1>' . e($taxonomy['name']) . '</h1>';
     echo '<p>' . e(theme_trans('taxonomy_type_label', ['type' => $typeLabel])) . '</p>';
+    if ($description !== '') {
+        echo '<p class="taxonomy-description">' . nl2br(e($description)) . '</p>';
+    }
     echo '</header>';
 
     if (empty($items)) {

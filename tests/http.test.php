@@ -3130,6 +3130,8 @@ t('the taxonomy editor saves a translation', function () use ($base) {
 t('the settings page renders per-locale taxonomy prefix fields', function () use ($base) {
     $oldLocales  = get_setting('locales');
     $oldPrefixes = get_setting('taxonomy_prefixes');
+    $oldLocalized = get_setting('localized_site_settings');
+    $oldLocalizedImages = get_setting('localized_default_og_images');
     $oldLocale   = current_locale();
 
     set_setting('locales', [
@@ -3137,6 +3139,16 @@ t('the settings page renders per-locale taxonomy prefix fields', function () use
         ['code' => 'sv', 'label' => 'Svenska'],
     ]);
     set_setting('taxonomy_prefixes', ['category' => ['sv' => 'kategori']]);
+    set_setting('localized_site_settings', [
+        'sv' => [
+            'site_title'       => 'Delad webbplats',
+            'site_description' => 'Svensk beskrivning',
+            'seo_title_suffix' => '| Svensk',
+        ],
+    ]);
+    set_setting('localized_default_og_images', [
+        'sv' => 'https://example.com/svensk-og.jpg',
+    ]);
     locale_set_current('en');
 
     try {
@@ -3148,7 +3160,25 @@ t('the settings page renders per-locale taxonomy prefix fields', function () use
         assert_contains('name="taxonomy_prefix_category_sv"', $page, 'the taxonomy and locale have a field');
         assert_contains('value="kategori"', $page, 'the stored override is shown');
         assert_contains('Leave blank to use the theme default (category).', $page, 'the theme default is explained');
+        assert_contains('name="localized_site_title_sv"', $page, 'the site title has a localized field');
+        assert_contains('name="localized_site_description_sv"', $page, 'so does the site description');
+        assert_contains('name="localized_seo_title_suffix_sv"', $page, 'the title suffix has one too');
+        assert_contains('name="localized_default_og_image_sv"', $page, 'and the default social image');
+        assert_contains('value="Delad webbplats"', $page, 'the stored localized value is shown');
+        assert_contains('Localized site settings', $page, 'the localized group is labelled');
     } finally {
+        if ($oldLocalizedImages === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'localized_default_og_images'")->execute();
+        } else {
+            set_setting('localized_default_og_images', $oldLocalizedImages);
+        }
+
+        if ($oldLocalized === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'localized_site_settings'")->execute();
+        } else {
+            set_setting('localized_site_settings', $oldLocalized);
+        }
+
         if ($oldPrefixes === null) {
             db()->prepare("DELETE FROM settings WHERE `key` = 'taxonomy_prefixes'")->execute();
         } else {
@@ -3163,6 +3193,311 @@ t('the settings page renders per-locale taxonomy prefix fields', function () use
 
         locale_set_current($oldLocale);
         settings_cache_clear();
+    }
+});
+
+t('search and 404 pages get language switchers', function () use ($base) {
+    $oldLocales = get_setting('locales');
+    $oldSiteUrl = get_setting('site_url');
+    $oldLocale  = current_locale();
+
+    test_clear_cache_files();
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+    set_setting('site_url', 'https://example.com');
+    locale_set_current('en');
+
+    try {
+        $params = http_build_query([
+            'q'        => 'needle',
+            'type'     => 'page',
+            'taxonomy' => ['category' => 'news'],
+        ]);
+
+        [$status, $search] = http('GET', $base . '/sv/search?' . $params, false);
+
+        assert_eq(200, $status);
+        assert_contains('class="site-locales"', $search, 'the search page has a language switcher');
+        assert_contains(
+            'href="' . e(absolute_url(locale_search_url('en')) . '?' . $params) . '"',
+            $search,
+            'the default-language search link keeps the query and filters'
+        );
+        assert_contains(
+            'href="' . e(absolute_url(locale_search_url('sv')) . '?' . $params) . '"',
+            $search,
+            'the Swedish search link keeps them too'
+        );
+
+        [$status, $missing] = http('GET', $base . '/sv/no-such-page-d9/', false);
+
+        assert_eq(404, $status);
+        assert_contains('class="site-locales"', $missing, 'a 404 page has a language switcher');
+    } finally {
+        if ($oldSiteUrl === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'site_url'")->execute();
+        } else {
+            set_setting('site_url', $oldSiteUrl);
+        }
+
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        locale_set_current($oldLocale);
+        test_clear_cache_files();
+    }
+});
+
+t('search result type labels follow theme language keys', function () use ($base) {
+    $oldLocales = get_setting('locales');
+    $oldLocale  = current_locale();
+    $contentId  = 0;
+
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+    locale_set_current('en');
+
+    try {
+        $contentId = seed_content([
+            'type'         => 'page',
+            'slug'         => 'd9-search-label',
+            'title'        => 'D9 Search Label',
+            'status'       => 'published',
+            'published_at' => time() - 10,
+            'body'         => [[
+                'type'     => 'quill-editor',
+                'props'    => ['content' => '<p>D9TypeLabelMarker</p>'],
+                'children' => [],
+            ]],
+        ]);
+        seed_content_translation($contentId, 'sv', [
+            'title' => 'D9 Sök Etikett',
+            'slug'  => 'd9-sok-etikett',
+            'meta'  => [],
+            'body'  => [[
+                'type'     => 'quill-editor',
+                'props'    => ['content' => '<p>D9TypeLabelMarker</p>'],
+                'children' => [],
+            ]],
+        ]);
+        search_reindex_all();
+        test_clear_cache_files();
+
+        [$status, $sv] = http('GET', $base . '/sv/search?q=D9TypeLabelMarker', false);
+        assert_eq(200, $status);
+        assert_contains('class="search-type">Sida</span>', $sv, 'the Swedish content type label is used');
+
+        [$status, $en] = http('GET', $base . '/search?q=D9TypeLabelMarker', false);
+        assert_eq(200, $status);
+        assert_contains('class="search-type">Page</span>', $en, 'the default label is used in English');
+    } finally {
+        if ($contentId > 0) {
+            db()->prepare("DELETE FROM content_translations WHERE content_id = :id")->execute(['id' => $contentId]);
+            db()->prepare("DELETE FROM content WHERE id = :id")->execute(['id' => $contentId]);
+        }
+
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        locale_set_current($oldLocale);
+        test_clear_cache_files();
+        search_reindex_all();
+    }
+});
+
+t('the media editor saves localized alt text and description', function () use ($base) {
+    $oldLocales = get_setting('locales');
+    $oldLocale  = current_locale();
+    $mediaId    = 0;
+
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+    locale_set_current('en');
+
+    try {
+        $now = time();
+        db()->prepare("
+            INSERT INTO media (original_name, base_path, mime_type, original_size, width, height,
+                               sizes_json, formats_json, lqip_base64, alt_text, description,
+                               created_at, updated_at)
+            VALUES ('d11-localized.jpg', '2026/12/d11local', 'image/jpeg', 100, 10, 10,
+                    '{}', '{}', NULL, 'Shared alt', 'Shared description', ?, ?)
+        ")->execute([$now, $now]);
+        $mediaId = (int) db()->lastInsertId();
+
+        http_login($base);
+
+        [$status, $page] = http('GET', $base . '/admin/media', true);
+
+        assert_eq(200, $status);
+        assert_contains('name="translations[sv][alt_text]"', $page, 'the localized alt field is rendered');
+        assert_contains('name="translations[sv][description]"', $page, 'so is the localized description');
+
+        $token = http_csrf_token($base, '/admin/media');
+
+        [$status] = http('POST', $base . '/admin/media/save', true, [
+            '_token'      => $token,
+            'replace_id'  => $mediaId,
+            'alt_text'    => 'Shared alt',
+            'description' => 'Shared description',
+            'translations' => [
+                'sv' => ['alt_text' => 'Svensk alt', 'description' => 'Svensk beskrivning'],
+            ],
+        ]);
+
+        assert_eq(302, $status, 'saving media metadata redirects back');
+        $localized = media_with_locale(media_by_id($mediaId), 'sv');
+        assert_eq('Svensk alt', $localized['alt_text']);
+        assert_eq('Svensk beskrivning', $localized['description']);
+
+        [$status, $searchPage] = http('GET', $base . '/admin/media?q=' . rawurlencode('Svensk alt'), true);
+        assert_eq(200, $status);
+        assert_contains('d11-localized.jpg', $searchPage, 'media search finds a localized alt text');
+
+        $token = http_csrf_token($base, '/admin/media');
+
+        [$status] = http('POST', $base . '/admin/media/save', true, [
+            '_token'      => $token,
+            'replace_id'  => $mediaId,
+            'alt_text'    => 'Shared alt',
+            'description' => 'Shared description',
+            'translations' => [
+                'sv' => ['alt_text' => '', 'description' => ''],
+            ],
+        ]);
+
+        assert_eq(302, $status);
+        assert_eq(null, media_translation($mediaId, 'sv'), 'clearing both translation fields removes the row');
+    } finally {
+        if ($mediaId > 0) {
+            db()->prepare("DELETE FROM media_translations WHERE media_id = ?")->execute([$mediaId]);
+            db()->prepare("DELETE FROM media WHERE id = ?")->execute([$mediaId]);
+        }
+
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        locale_set_current($oldLocale);
+        settings_cache_clear();
+    }
+});
+
+t('content and taxonomy translation delete actions remove the translation', function () use ($base) {
+    $oldLocales = get_setting('locales');
+    $oldLocale  = current_locale();
+    $contentId  = 0;
+    $taxonomyId = 0;
+
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+    locale_set_current('en');
+
+    try {
+        $contentId = seed_content([
+            'slug'         => 'delete-translation-base',
+            'title'        => 'Delete translation base',
+            'status'       => 'published',
+            'published_at' => time() - 10,
+            'meta'         => [],
+            'body'         => [],
+        ]);
+        seed_content_translation($contentId, 'sv', [
+            'title' => 'Delete translation SV',
+            'slug'  => 'delete-translation-sv',
+        ]);
+
+        $now = time();
+        db()->prepare("
+            INSERT INTO taxonomy (taxonomy_type, content_type, name, slug, description, created_at, updated_at)
+            VALUES ('category', '', 'Delete taxonomy', 'delete-taxonomy-base', '', ?, ?)
+        ")->execute([$now, $now]);
+        $taxonomyId = (int) db()->lastInsertId();
+        db()->prepare("
+            INSERT INTO taxonomy_translations (taxonomy_id, locale, name, slug, description, created_at, updated_at)
+            VALUES (?, 'sv', 'Ta bort taxonomi', 'delete-taxonomy-sv', '', ?, ?)
+        ")->execute([$taxonomyId, $now, $now]);
+
+        http_login($base);
+
+        [$status, $contentEditor] = http(
+            'GET',
+            $base . '/admin/content/edit?type=page&id=' . $contentId . '&locale=sv',
+            true
+        );
+        assert_eq(200, $status);
+        assert_contains('id="delete-translation"', $contentEditor, 'the content editor renders the delete form');
+        assert_contains('form="delete-translation"', $contentEditor, 'and its delete action');
+
+        $token = http_csrf_token($base, '/admin/content/edit?type=page&id=' . $contentId . '&locale=sv');
+        [$status] = http('POST', $base . '/admin/content/translation-delete', true, [
+            '_token' => $token,
+            'id'     => $contentId,
+            'type'   => 'page',
+            'locale' => 'sv',
+        ]);
+        assert_eq(302, $status);
+        assert_eq(null, content_translation($contentId, 'sv'), 'the content translation is gone');
+
+        [$status, $taxonomyEditor] = http(
+            'GET',
+            $base . '/admin/taxonomy/edit?type=category&id=' . $taxonomyId,
+            true
+        );
+        assert_eq(200, $status);
+        assert_contains('id="delete-taxonomy-translation-sv"', $taxonomyEditor, 'the taxonomy editor renders the delete form');
+        assert_contains(
+            'form="delete-taxonomy-translation-sv"',
+            $taxonomyEditor,
+            'and its delete action'
+        );
+
+        $token = http_csrf_token($base, '/admin/taxonomy/edit?type=category&id=' . $taxonomyId);
+        [$status] = http('POST', $base . '/admin/taxonomy/translation-delete?type=category', true, [
+            '_token' => $token,
+            'id'     => $taxonomyId,
+            'locale' => 'sv',
+        ]);
+        assert_eq(302, $status);
+        assert_eq(null, taxonomy_translation($taxonomyId, 'sv'), 'the taxonomy translation is gone');
+    } finally {
+        if ($contentId > 0) {
+            db()->prepare("DELETE FROM redirects WHERE from_path LIKE 'sv/delete-translation-%'")->execute();
+            db()->prepare("DELETE FROM content_translations WHERE content_id = ?")->execute([$contentId]);
+            db()->prepare("DELETE FROM content WHERE id = ?")->execute([$contentId]);
+        }
+
+        if ($taxonomyId > 0) {
+            db()->prepare("DELETE FROM redirects WHERE from_path LIKE 'sv/category/delete-taxonomy-%'")->execute();
+            db()->prepare("DELETE FROM taxonomy_translations WHERE taxonomy_id = ?")->execute([$taxonomyId]);
+            db()->prepare("DELETE FROM taxonomy WHERE id = ?")->execute([$taxonomyId]);
+        }
+
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        locale_set_current($oldLocale);
+        settings_cache_clear();
+        test_clear_cache_files();
     }
 });
 

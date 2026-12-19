@@ -305,6 +305,39 @@ t('length is bounded per field, with an optional max', function () {
     assert_count(0, $at['errors'], 'the bounds are inclusive');
 });
 
+t('public form errors follow the theme language', function () {
+    $oldLocales = get_setting('locales');
+    $oldLocale  = current_locale();
+
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+    locale_set_current('sv');
+
+    try {
+        $fields = theme_config()['form_types']['contact']['fields'];
+        $result = form_submission_validate($fields, ['email' => 'not-an-email'], 'contact');
+
+        assert_contains('Ditt namn är obligatoriskt.', $result['errors']['name'] ?? '');
+        assert_contains('E-postadress måste vara en giltig e-postadress.', $result['errors']['email'] ?? '');
+
+        $result = form_submission_validate([
+            'subject' => ['type' => 'select', 'required' => false, 'options' => ['general' => 'General']],
+        ], ['subject' => 'other'], 'contact');
+
+        assert_contains('Ämne har ett okänt värde.', $result['errors']['subject'] ?? '');
+    } finally {
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        locale_set_current($oldLocale);
+    }
+});
+
 t('a notification setting can name several recipients', function () {
     assert_eq(
         ['a@example.com', 'b@example.com'],

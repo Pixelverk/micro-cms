@@ -147,21 +147,33 @@ document.addEventListener('submit', function(e){
 JS);
 
 /** The attributes and label every field shares. */
-$formField = static function (array $cfg, string $name, string $formId): array {
+$formField = static function (array $cfg, string $name, string $formId, string $formType): array {
     $type = (string) ($cfg['type'] ?? 'text');
+    $label = (string) ($cfg['label'] ?? ucfirst(str_replace('_', ' ', (string) $name)));
+    $label = theme_form_field_label($formType, (string) $name, $label);
+    $options = is_array($cfg['options'] ?? null) ? $cfg['options'] : [];
+
+    foreach ($options as $optionValue => $optionLabel) {
+        $options[$optionValue] = theme_form_option_label(
+            $formType,
+            (string) $name,
+            (string) $optionValue,
+            (string) $optionLabel
+        );
+    }
 
     return [
         'type'     => $type,
         'name'     => (string) $name,
         'id'       => $formId . '-' . $name,
-        'label'    => (string) ($cfg['label'] ?? ucfirst(str_replace('_', ' ', (string) $name))),
+        'label'    => $label,
         'required' => !empty($cfg['required']) ? 'required' : '',
-        'options'  => is_array($cfg['options'] ?? null) ? $cfg['options'] : [],
+        'options'  => $options,
     ];
 };
 
 ?>
-<form class="theme-form theme-form--<?= e($formVariant) ?>" action="<?= url('form-submit') ?>" method="post"
+<form class="theme-form theme-form--<?= e($formVariant) ?>" action="<?= e(locale_form_submit_url()) ?>" method="post"
       data-success="<?= e($formSuccess) ?>"
       data-error="<?= e($formError) ?>">
 
@@ -185,7 +197,7 @@ $formField = static function (array $cfg, string $name, string $formId): array {
     <?php if ($formInline): ?>
         <div class="input-group mb-2">
             <?php foreach ($formFields as $name => $cfg): ?>
-                <?php $field = $formField($cfg, (string) $name, $formId); ?>
+                <?php $field = $formField($cfg, (string) $name, $formId, $formType); ?>
                 <?php if ($field['type'] === 'checkbox' || $field['type'] === 'radio'): continue; endif; ?>
 
                 <?php if ($field['type'] === 'select'): ?>
@@ -207,7 +219,7 @@ $formField = static function (array $cfg, string $name, string $formId): array {
     <?php endif; ?>
 
     <?php foreach ($formFields as $name => $cfg): ?>
-        <?php $field = $formField($cfg, (string) $name, $formId); ?>
+        <?php $field = $formField($cfg, (string) $name, $formId, $formType); ?>
 
         <?php if ($field['type'] === 'checkbox'): ?>
             <div class="form-check <?= $formInline ? 'small text-white-50' : 'mb-3' ?>">

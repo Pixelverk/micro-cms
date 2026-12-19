@@ -568,6 +568,61 @@ t('the theme newsletter signup posts to the newsletter form type', function () u
     assert_eq($before + 1, $after, 'and the submission is stored');
 });
 
+t('public form messages follow the locale-prefixed endpoint', function () use ($base) {
+    $oldLocales = get_setting('locales');
+    $oldLocale  = current_locale();
+
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+    locale_set_current('en');
+    test_clear_cache_files();
+
+    try {
+        [$status, $page] = inbox_http('GET', $base . '/sv/contact/', false);
+
+        assert_eq(200, $status);
+        assert_contains('action="/sv/form-submit/"', $page, 'the form posts to its locale endpoint');
+
+        $token = inbox_form_token($base, 'contact');
+        [$status, $body] = inbox_http('POST', $base . '/sv/form-submit', false, [
+            'form_type'   => 'contact',
+            '_form_token' => $token,
+            'email'       => 'not-an-email',
+        ]);
+
+        assert_eq(422, $status);
+        $decoded = json_decode($body, true) ?: [];
+        assert_eq('Validering misslyckades.', $decoded['error'] ?? null, 'the generic validation error is Swedish');
+        assert_contains('Ditt namn är obligatoriskt.', $decoded['fields']['name'] ?? '', 'field labels use the theme language');
+        assert_contains('E-postadress måste vara en giltig e-postadress.', $decoded['fields']['email'] ?? '');
+
+        [$status, $body] = inbox_http('POST', $base . '/sv/form-submit', false, [
+            'form_type' => 'contact',
+        ]);
+
+        assert_eq(419, $status);
+        $decoded = json_decode($body, true) ?: [];
+        assert_contains('Formuläret har gått ut', $decoded['error'] ?? '', 'the token error is Swedish');
+
+        [$status, $body] = inbox_http('GET', $base . '/sv/form-token?form_type=bogus', false);
+
+        assert_eq(400, $status);
+        $decoded = json_decode($body, true) ?: [];
+        assert_contains('Ogiltig formulärtyp', $decoded['error'] ?? '', 'the token endpoint error is Swedish');
+    } finally {
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        locale_set_current($oldLocale);
+        test_clear_cache_files();
+    }
+});
+
 proc_terminate($server);
 proc_close($server);
 

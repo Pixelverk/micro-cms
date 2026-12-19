@@ -234,6 +234,104 @@ t('locale pages carry canonical, hreflang, og locale and inLanguage metadata', f
     }
 });
 
+t('localized site settings drive SEO values and the manifest stays default-language', function () {
+    load_settings(true);
+
+    $oldLocales      = get_setting('locales');
+    $oldLocale       = current_locale();
+    $oldTitle        = get_setting('site_title');
+    $oldDescription  = get_setting('site_description');
+    $oldSuffix       = get_setting('seo_title_suffix');
+    $oldSharedImage  = get_setting('default_og_image');
+    $oldLocalized    = get_setting('localized_site_settings');
+    $oldLocalizedImg = get_setting('localized_default_og_images');
+
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+    set_setting('site_title', 'Shared Site');
+    set_setting('site_description', 'Shared description');
+    set_setting('seo_title_suffix', '');
+    set_setting('default_og_image', 'https://example.com/shared-og.jpg');
+    set_setting('localized_site_settings', [
+        'sv' => [
+            'site_title'       => 'Delad webbplats',
+            'site_description' => 'Svensk beskrivning',
+        ],
+    ]);
+    set_setting('localized_default_og_images', [
+        'sv' => 'https://example.com/svensk-og.jpg',
+    ]);
+    locale_set_current('en');
+
+    try {
+        $en = seo_metadata([
+            'id' => 0, 'type' => 'page', 'slug' => 'd8-site-settings', 'path' => 'd8-site-settings',
+            'title' => 'Sida', 'status' => 'published', 'meta' => [], 'locale' => 'en',
+        ]);
+        $sv = seo_metadata([
+            'id' => 0, 'type' => 'page', 'slug' => 'd8-site-settings', 'path' => 'd8-site-settings',
+            'title' => 'Sida', 'status' => 'published', 'meta' => [], 'locale' => 'sv',
+        ]);
+
+        assert_eq('Sida - Shared Site', $en['title'], 'the default locale uses the shared title');
+        assert_eq('Sida - Delad webbplats', $sv['title'], 'the locale override replaces the site title');
+        assert_eq('Shared Site', $en['site_name']);
+        assert_eq('Delad webbplats', $sv['site_name']);
+        assert_eq('Shared description', $en['description']);
+        assert_eq('Svensk beskrivning', $sv['description']);
+        assert_eq('https://example.com/shared-og.jpg', $en['og_image']);
+        assert_eq('https://example.com/svensk-og.jpg', $sv['og_image']);
+
+        set_setting('seo_title_suffix', '| Shared');
+        set_setting('localized_site_settings', [
+            'sv' => [
+                'site_title'       => 'Delad webbplats',
+                'site_description' => 'Svensk beskrivning',
+                'seo_title_suffix' => '| Svensk',
+            ],
+        ]);
+
+        $en = seo_metadata([
+            'id' => 0, 'type' => 'page', 'slug' => 'd8-site-settings', 'path' => 'd8-site-settings',
+            'title' => 'Sida', 'status' => 'published', 'meta' => [], 'locale' => 'en',
+        ]);
+        $sv = seo_metadata([
+            'id' => 0, 'type' => 'page', 'slug' => 'd8-site-settings', 'path' => 'd8-site-settings',
+            'title' => 'Sida', 'status' => 'published', 'meta' => [], 'locale' => 'sv',
+        ]);
+
+        assert_eq('Sida | Shared', $en['title'], 'the shared title suffix still applies');
+        assert_eq('Sida | Svensk', $sv['title'], 'the localized title suffix applies to its locale');
+
+        locale_set_current('sv');
+        $manifest = seo_manifest();
+
+        assert_eq('Shared Site', $manifest['name'], 'the global manifest uses the default language');
+        assert_eq('Shared description', $manifest['description'], 'and its description');
+    } finally {
+        foreach ([
+            'locales'                     => $oldLocales,
+            'site_title'                  => $oldTitle,
+            'site_description'            => $oldDescription,
+            'seo_title_suffix'            => $oldSuffix,
+            'default_og_image'            => $oldSharedImage,
+            'localized_site_settings'     => $oldLocalized,
+            'localized_default_og_images' => $oldLocalizedImg,
+        ] as $key => $value) {
+            if ($value === null) {
+                db()->prepare("DELETE FROM settings WHERE `key` = :key")->execute(['key' => $key]);
+            } else {
+                set_setting($key, $value);
+            }
+        }
+
+        locale_set_current($oldLocale);
+        settings_cache_clear();
+    }
+});
+
 t('unpublished states are always noindex', function () {
     foreach (['draft', 'scheduled', 'archived'] as $status) {
         assert_eq('noindex, nofollow', seo_metadata(seo_page(['status' => $status]))['robots']);
@@ -699,6 +797,32 @@ t('a manifest is built from the site settings and stays valid without icons', fu
     $bare = seo_manifest();
     assert_eq('#212529', (string) ($bare['theme_color'] ?? ''), 'the theme colour is the fallback');
     assert_true(isset($bare['icons']), 'and the theme icons are still there');
+});
+
+t('the manifest declares the default language and direction', function () {
+    $oldLocales = get_setting('locales');
+    $oldLocale  = current_locale();
+
+    set_setting('locales', [
+        ['code' => 'ar', 'label' => 'العربية'],
+        ['code' => 'en', 'label' => 'English'],
+    ]);
+    locale_set_current('en');
+
+    try {
+        $manifest = seo_manifest();
+
+        assert_eq('ar', $manifest['lang'] ?? null);
+        assert_eq('rtl', $manifest['dir'] ?? null);
+    } finally {
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        locale_set_current($oldLocale);
+    }
 });
 
 t('the head offers the manifest, the apple icon and the browser colour', function () {

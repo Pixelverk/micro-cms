@@ -78,7 +78,7 @@ foreach (site_locales() as $localeCode => $localeLabel) {
 
             <div class="menu-action-buttons">
                 <button type="button" class="add-child btn-small btn-icon" title="<?= e(admin_trans('editor_child')) ?>">
-                    <?= icon('corner-down-right', 16) ?>
+                    <?= icon('corner-down-right', 16, 'rtl-flip') ?>
                     <span class="off-screen"><?= e(admin_trans('editor_child')) ?></span>
                 </button>
                 <button type="button" class="duplicate btn-small btn-icon" title="<?= e(admin_trans('editor_duplicate')) ?>">

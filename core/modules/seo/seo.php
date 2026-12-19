@@ -99,10 +99,10 @@ function seo_metadata(array $page): array
     $settings  = load_settings();
     $locale    = (string) ($page['locale'] ?? current_locale());
 
-    $siteTitle = trim((string) ($settings['site_title'] ?? 'My Site'));
+    $siteTitle = trim((string) localized_setting('site_title', $locale, 'My Site'));
     $pageTitle = trim((string) ($page['title'] ?? ''));
 
-    $suffix = trim((string) ($settings['seo_title_suffix'] ?? ''));
+    $suffix = trim((string) localized_setting('seo_title_suffix', $locale, ''));
 
     // Title: item override, else "Page - Site" (or just the site on the home page).
     $title = trim((string) ($meta['seo_title'] ?? ''));
@@ -121,7 +121,7 @@ function seo_metadata(array $page): array
 
     // A page with no description of its own borrows the site description.
     if ($description === '') {
-        $description = trim((string) ($settings['site_description'] ?? ''));
+        $description = trim((string) localized_setting('site_description', $locale, ''));
     }
 
     $canonical = trim((string) ($meta['canonical'] ?? ''));
@@ -141,7 +141,7 @@ function seo_metadata(array $page): array
 
     if ($ogImage === '') {
         // A media id (integer) or a theme image filename may be configured.
-        $defaultImage = trim((string) ($settings['default_og_image'] ?? ''));
+        $defaultImage = trim((string) localized_setting('default_og_image', $locale, ''));
         $ogImage = $defaultImage;
     }
 

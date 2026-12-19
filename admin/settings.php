@@ -241,6 +241,12 @@ $settingGroups = [
         'columns' => 2,
         'fields'  => ['locales'],
     ],
+    'localized' => [
+        'label'   => 'settings_group_localized_site',
+        'icon'    => 'group',
+        'columns' => 2,
+        'fields'  => [],
+    ],
     'account' => [
         'label'   => 'settings_group_account',
         'icon'    => 'profile-circle',
@@ -340,6 +346,59 @@ foreach (array_keys(theme_taxonomies()) as $taxonomyName) {
     }
 }
 
+$storedLocalizedSite = is_array($settings['localized_site_settings'] ?? null)
+    ? $settings['localized_site_settings']
+    : [];
+$storedLocalizedImages = is_array($settings['localized_default_og_images'] ?? null)
+    ? $settings['localized_default_og_images']
+    : [];
+$localizedLocaleCodes = array_unique(array_merge(
+    array_map('strval', array_keys(site_locales())),
+    array_map('strval', array_keys($storedLocalizedSite)),
+    array_map('strval', array_keys($storedLocalizedImages))
+));
+
+foreach ($localizedLocaleCodes as $localeCode) {
+    $localeCode = (string) $localeCode;
+
+    if ($localeCode === default_locale()) {
+        continue;
+    }
+
+    $localeLabel = (string) (site_locales()[$localeCode] ?? $localeCode);
+
+    foreach (localized_site_setting_keys() as $field) {
+        $baseMeta = $settingFields[$field] ?? null;
+
+        if ($baseMeta === null) {
+            continue;
+        }
+
+        $key = 'localized_' . $field . '_' . $localeCode;
+        $stored = $field === 'default_og_image'
+            ? ($storedLocalizedImages[$localeCode] ?? '')
+            : ($storedLocalizedSite[$localeCode][$field] ?? '');
+
+        $settingFields[$key] = [
+            'type'          => $baseMeta['type'],
+            'label'         => 'settings_localized_label',
+            'label_replace' => [
+                'field'  => admin_trans((string) $baseMeta['label']),
+                'locale' => $localeLabel,
+            ],
+            'help'          => 'settings_localized_help',
+            'default'       => $stored,
+            'localized_key' => $field,
+            'locale'        => $localeCode,
+        ];
+        $settingGroups['localized']['fields'][] = $key;
+
+        if (($baseMeta['type'] ?? '') === 'textarea') {
+            $settingSpanFields[] = $key;
+        }
+    }
+}
+
 // ----------------------------
 // Handle save
 // ----------------------------
@@ -349,6 +408,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $newValues   = [];
     $newPrefixes = [];
     $newTaxonomyPrefixes = [];
+    $newLocalizedSiteSettings = [];
+    $newLocalizedOgImages = [];
+    $postedLocalizedSiteSettings = [];
+    $postedLocalizedOgImages = [];
     $oldValues   = $settings;
     $localesDefaultCode = null;
     $oldDefaultLocale   = default_locale();
@@ -371,6 +434,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         $localeSettings['taxonomy_prefixes'][(string) $meta['taxonomy']][(string) $meta['locale']] = trim($_POST[$key]);
+    }
+
+    foreach ($settingFields as $key => $meta) {
+        if (!isset($meta['localized_key'], $meta['locale']) || !isset($_POST[$key]) || !is_string($_POST[$key])) {
+            continue;
+        }
+
+        $value = trim($_POST[$key]);
+
+        if ($value === '') {
+            continue;
+        }
+
+        if ((string) $meta['localized_key'] === 'default_og_image') {
+            $postedLocalizedOgImages[(string) $meta['locale']] = $value;
+        } else {
+            $postedLocalizedSiteSettings[(string) $meta['locale']][(string) $meta['localized_key']] = $value;
+        }
     }
 
     foreach ($settingFields as $key => $meta) {
@@ -403,6 +484,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // ----------------------------
         $label = admin_trans((string) ($meta['label'] ?? $key), $meta['label_replace'] ?? []);
 
+        if (isset($meta['localized_key'], $meta['locale'])) {
+            if ($value !== '') {
+                if (!is_string($value)) {
+                    $errors[$key] = admin_trans('settings_error_selection', ['label' => $label]);
+                    continue;
+                }
+
+                $field  = (string) $meta['localized_key'];
+                $locale = (string) $meta['locale'];
+
+                if ($field === 'default_og_image') {
+                    if (!validate_image_reference($value)) {
+                        $errors[$key] = admin_trans('settings_error_og_image');
+                        continue;
+                    }
+
+                    $newLocalizedOgImages[$locale] = $value;
+                } else {
+                    $newLocalizedSiteSettings[$locale][$field] = $value;
+                }
+            }
+
+            continue;
+        }
+
         if (isset($meta['taxonomy'], $meta['locale'])) {
             if ($value !== '' && (!is_string($value) || !taxonomy_prefix_valid((string) $value))) {
                 $errors[$key] = admin_trans('settings_error_taxonomy_prefix', ['label' => $label]);
@@ -426,7 +532,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($problems === [] && $defaultLocale !== $oldDefaultLocale) {
                 $hasTranslations = (int) db()->query("SELECT COUNT(*) FROM content_translations")->fetchColumn() > 0
                     || (int) db()->query("SELECT COUNT(*) FROM taxonomy_translations")->fetchColumn() > 0
-                    || menus_have_label_translations();
+                    || (int) db()->query("SELECT COUNT(*) FROM media_translations")->fetchColumn() > 0
+                    || menus_have_label_translations()
+                    || !empty($settings['localized_site_settings'])
+                    || !empty($settings['localized_default_og_images'])
+                    || $postedLocalizedSiteSettings !== []
+                    || $postedLocalizedOgImages !== [];
 
                 if ($hasTranslations) {
                     $problems[] = ['problem' => 'default_changed', 'code' => $defaultLocale];
@@ -605,6 +716,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $changedLabels[] = admin_trans('settings_taxonomy_prefixes_changed');
     }
 
+    $localizedSiteChanged = setting_value_changed(
+        $oldValues['localized_site_settings'] ?? [],
+        $newLocalizedSiteSettings
+    ) || setting_value_changed(
+        $oldValues['localized_default_og_images'] ?? [],
+        $newLocalizedOgImages
+    );
+
+    if ($localizedSiteChanged) {
+        $changedLabels[] = admin_trans('settings_group_localized_site');
+    }
+
     $localesChanged = array_key_exists('locales', $newValues)
         && setting_value_changed(
             $oldValues['locales'] ?? ($settingFields['locales']['default'] ?? null),
@@ -622,6 +745,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     $newValues['taxonomy_prefixes'] = $newTaxonomyPrefixes;
+
+    if ($newLocalizedSiteSettings !== [] || array_key_exists('localized_site_settings', $oldValues)) {
+        $newValues['localized_site_settings'] = $newLocalizedSiteSettings;
+    }
+
+    if ($newLocalizedOgImages !== [] || array_key_exists('localized_default_og_images', $oldValues)) {
+        $newValues['localized_default_og_images'] = $newLocalizedOgImages;
+    }
 
     $siteUrlChanged = array_key_exists('site_url', $newValues)
         && setting_value_changed($oldValues['site_url'] ?? null, $newValues['site_url']);

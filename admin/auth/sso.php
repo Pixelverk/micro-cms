@@ -19,7 +19,7 @@ function sso_render_failure(int $status): void
     http_response_code($status);
     ?>
 <!DOCTYPE html>
-<html lang="<?= e(admin_locale()) ?>">
+<html lang="<?= e(admin_locale()) ?>"<?= admin_direction() === 'rtl' ? ' dir="rtl"' : '' ?>>
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">

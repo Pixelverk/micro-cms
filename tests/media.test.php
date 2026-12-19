@@ -298,6 +298,86 @@ t('render_image() falls back to the original file when there are no variants', f
     assert_eq('', render_image((string) $pdf));
 });
 
+t('media_with_locale() overlays localized alt text and descriptions', function () {
+    $oldLocales = get_setting('locales');
+    $oldLocale  = current_locale();
+    $id         = 0;
+    $fallbackId = 0;
+
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+    locale_set_current('sv');
+
+    try {
+        $base = '2026/03/loc00001';
+        $id = seed_media([
+            'base_path'    => $base,
+            'alt_text'     => 'Shared alt',
+            'description'  => 'Shared description',
+            'formats_json' => json_encode([
+                'webp' => ["{$base}/photo-640.webp"],
+                'jpg'  => ["{$base}/photo-640.jpg"],
+            ]),
+        ]);
+
+        save_media_translations($id, ['sv' => ['alt_text' => 'Svensk alt', 'description' => '']]);
+
+        $localized = media_with_locale(media_by_id($id));
+
+        assert_eq('Svensk alt', $localized['alt_text']);
+        assert_eq('Shared description', $localized['description'], 'a blank field falls back to the shared value');
+        assert_contains('alt="Svensk alt"', picture($id), 'rendered images use the localized alt text');
+        assert_contains('alt="Svensk alt"', render_image((string) $id));
+        assert_contains('alt="Custom alt"', picture($id, ['alt' => 'Custom alt']), 'a caller override still wins');
+
+        save_media_translations($id, ['sv' => ['alt_text' => 'Svensk alt', 'description' => 'Svensk beskrivning']]);
+        assert_eq('Svensk beskrivning', media_with_locale(media_by_id($id))['description']);
+
+        locale_set_current('en');
+        assert_eq('Shared alt', media_with_locale(media_by_id($id))['alt_text']);
+        assert_contains('alt="Shared alt"', picture($id), 'the default locale uses the shared values');
+
+        locale_set_current('sv');
+        save_media_translations($id, ['sv' => ['alt_text' => '', 'description' => '']]);
+        assert_eq(null, media_translation($id, 'sv'), 'clearing both fields removes the translation');
+        assert_eq('Shared alt', media_with_locale(media_by_id($id))['alt_text']);
+
+        save_media_translations($id, ['en' => ['alt_text' => 'Not stored']]);
+        assert_eq(null, media_translation($id, 'en'), 'the default locale is not stored as a translation');
+
+        $fallbackBase = '2026/03/loc00002';
+        $fallbackId = seed_media([
+            'base_path'    => $fallbackBase,
+            'alt_text'     => 'Shared fallback alt',
+            'formats_json' => '{}',
+        ]);
+        save_media_translations($fallbackId, ['sv' => ['alt_text' => 'Svensk fallback alt']]);
+        assert_contains(
+            'alt="Svensk fallback alt"',
+            render_image((string) $fallbackId),
+            'the no-variant fallback reads localized alt text too'
+        );
+    } finally {
+        foreach ([$id, $fallbackId] as $cleanupId) {
+            if ($cleanupId > 0) {
+                db()->prepare("DELETE FROM media_translations WHERE media_id = ?")->execute([$cleanupId]);
+                db()->prepare("DELETE FROM media WHERE id = ?")->execute([$cleanupId]);
+            }
+        }
+
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        locale_set_current($oldLocale);
+        settings_cache_clear();
+    }
+});
+
 t('media_usage_map() finds where a file is referenced', function () {
     $base  = '2026/03/used0001';
     $spare = '2026/03/spare001';
@@ -321,6 +401,7 @@ t('media_usage_map() finds where a file is referenced', function () {
     ")->execute([json_encode(['thumbnail' => (string) $id]), json_encode($body), 'now' => time()]);
 
     set_setting('logo', (string) $id);
+    set_setting('localized_default_og_images', ['sv' => (string) $id]);
     // A numeric setting is not a media reference either.
     set_setting('quality_webp', (string) $id);
     settings_cache_clear();
@@ -330,12 +411,18 @@ t('media_usage_map() finds where a file is referenced', function () {
 
     $map = media_usage_map();
 
-    assert_eq(['Page “Usage Page”', 'Site settings (logo)'], $map[$id] ?? [], 'an image prop and a setting');
+    assert_eq(
+        ['Page “Usage Page”', 'Site settings (logo)', 'Localized site settings (sv, default_og_image)'],
+        $map[$id] ?? [],
+        'an image prop and a setting'
+    );
     assert_eq(['Page “Usage Page”', 'Menu “Usage Menu”'], $map[$other] ?? [], 'a path in rich text and in a menu');
 
     // A file nothing points at is absent rather than listed with no places.
     $unused = seed_media(['base_path' => '2026/03/unused01']);
     assert_false(isset($map[$unused]));
+
+    set_setting('localized_default_og_images', []);
 });
 
 t('media_delete() removes the row and the folder, and refuses bad input', function () {
@@ -356,6 +443,10 @@ t('media_delete() removes the row and the folder, and refuses bad input', functi
 
     $insert->execute(['name' => 'delete-me.jpg', 'base' => $base, 'now' => $now]);
     $id = (int) db()->lastInsertId();
+    db()->prepare("
+        INSERT INTO media_translations (media_id, locale, alt_text, description, created_at, updated_at)
+        VALUES (?, 'sv', 'Svensk alt', '', ?, ?)
+    ")->execute([$id, $now, $now]);
 
     assert_eq('deleted', media_delete($id));
     assert_false(is_dir($folder), 'the folder is gone');
@@ -363,6 +454,10 @@ t('media_delete() removes the row and the folder, and refuses bad input', functi
     $check = db()->prepare("SELECT COUNT(*) FROM media WHERE id = ?");
     $check->execute([$id]);
     assert_eq(0, (int) $check->fetchColumn(), 'the row is gone');
+
+    $checkTranslation = db()->prepare("SELECT COUNT(*) FROM media_translations WHERE media_id = ?");
+    $checkTranslation->execute([$id]);
+    assert_eq(0, (int) $checkTranslation->fetchColumn(), 'the media translations are gone too');
 
     // Empty YYYY/MM parents are tidied up behind it.
     assert_false(is_dir(STORAGE_PATH . '/media/2026/03'), 'the month folder is removed too');
@@ -406,6 +501,10 @@ t('media_orphans() reports both directions and the repair is careful', function 
     $ghost = '2026/04/cccc0003';
     $insert->execute(['name' => 'ghost.jpg', 'base' => $ghost, 'now' => $now]);
     $ghostId = (int) db()->lastInsertId();
+    db()->prepare("
+        INSERT INTO media_translations (media_id, locale, alt_text, description, created_at, updated_at)
+        VALUES (?, 'sv', 'Spöke', '', ?, ?)
+    ")->execute([$ghostId, $now, $now]);
 
     $scan     = media_orphans();
     $fileList = array_column($scan['files'], 'path');
@@ -450,6 +549,11 @@ t('media_orphans() reports both directions and the repair is careful', function 
     // ...but the scan repair can.
     assert_eq(1, media_delete_missing_rows([$ghostId]), 'the repair removes the row');
     assert_eq(0, (int) db()->query("SELECT COUNT(*) FROM media WHERE id = {$ghostId}")->fetchColumn(), 'and it is gone');
+    assert_eq(
+        0,
+        (int) db()->query("SELECT COUNT(*) FROM media_translations WHERE media_id = {$ghostId}")->fetchColumn(),
+        'and its translations go with it'
+    );
 });
 
 t('media usage and referenced paths include translations with their locale', function () {

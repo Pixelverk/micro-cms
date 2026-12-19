@@ -233,19 +233,21 @@ function seo_theme_color(): string
 function seo_manifest(): array
 {
     $settings  = load_settings();
-    $title     = trim((string) ($settings['site_title'] ?? 'My Site'));
+    $title     = trim((string) localized_setting('site_title', default_locale(), 'My Site'));
     $shortName = mb_substr($title, 0, 15);
 
     $manifest = [
         'name'             => $title,
         'short_name'       => $shortName !== '' ? $shortName : 'Site',
+        'lang'             => default_locale(),
+        'dir'              => language_direction(default_locale()),
         'start_url'        => url('/'),
         'scope'            => url('/'),
         'display'          => 'standalone',
         'background_color' => trim((string) (theme_config()['meta']['background_color'] ?? '')) ?: '#ffffff',
     ];
 
-    $description = trim((string) ($settings['site_description'] ?? ''));
+    $description = trim((string) localized_setting('site_description', default_locale(), ''));
 
     if ($description !== '') {
         $manifest['description'] = $description;

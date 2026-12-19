@@ -20,6 +20,40 @@ function admin_locale(): string
     return array_key_exists($locale, admin_languages()) ? $locale : 'en';
 }
 
+/**
+ * The writing direction of a language code, ignoring any region suffix.
+ *
+ * The list covers the common right-to-left languages plus their common
+ * three-letter or legacy codes.
+ */
+function language_direction(string $code): string
+{
+    $parts = preg_split('/[-_]/', strtolower(trim($code)));
+    $base  = is_array($parts) ? (string) ($parts[0] ?? '') : '';
+
+    return in_array($base, [
+        'ar', 'arc', 'ckb', 'dv', 'fa', 'he', 'iw', 'ji', 'ks', 'prs', 'ps', 'sd', 'ug', 'ur', 'yi',
+    ], true) ? 'rtl' : 'ltr';
+}
+
+
+/**
+ * The writing direction of a site locale.
+ */
+function locale_direction(?string $locale = null): string
+{
+    return language_direction($locale ?? current_locale());
+}
+
+
+/**
+ * The writing direction of the admin interface language.
+ */
+function admin_direction(): string
+{
+    return language_direction(admin_locale());
+}
+
 
 function admin_trans(string $key, array $replace = []): string
 {

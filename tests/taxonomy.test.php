@@ -201,6 +201,77 @@ t('taxonomy prefix validation catches path collisions', function () {
     assert_true($localeProblems !== [], 'locale validation uses the effective taxonomy prefix');
 });
 
+t('deleting a taxonomy translation restores its fallback archive URL', function () {
+    $oldLocales  = get_setting('locales');
+    $oldPrefixes = get_setting('taxonomy_prefixes');
+    $oldLocale   = current_locale();
+    $termId      = 0;
+
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+    set_setting('taxonomy_prefixes', ['category' => ['sv' => 'kategori']]);
+    locale_set_current('en');
+
+    try {
+        $now = time();
+        db()->prepare("
+            INSERT INTO taxonomy (taxonomy_type, content_type, name, slug, description, created_at, updated_at)
+            VALUES ('category', '', 'D12 Delete Topic', 'd12-delete-topic', 'Base term', ?, ?)
+        ")->execute([$now, $now]);
+        $termId = (int) db()->lastInsertId();
+
+        db()->prepare("
+            INSERT INTO taxonomy_translations (taxonomy_id, locale, name, slug, description, created_at, updated_at)
+            VALUES (?, 'sv', 'D12 Delete Ämne', 'd12-delete-amne', 'Svensk term', ?, ?)
+        ")->execute([$termId, $now, $now]);
+
+        db()->prepare("
+            INSERT INTO redirects (from_path, to_path, status, hits, created_at)
+            VALUES ('sv/kategori/d12-delete-topic', 'sv/kategori/d12-delete-amne', 301, 0, ?)
+        ")->execute([$now]);
+
+        assert_true(delete_taxonomy_translation('category', $termId, 'sv'), 'the translation is deleted');
+        assert_eq(null, taxonomy_translation($termId, 'sv'), 'the translation row is gone');
+        assert_eq(null, redirect_find('sv/kategori/d12-delete-topic'), 'the fallback archive is live again');
+        assert_eq(
+            'sv/kategori/d12-delete-topic',
+            redirect_find('sv/kategori/d12-delete-amne')['to_path'] ?? null,
+            'the old translated URL redirects to the fallback'
+        );
+
+        assert_false(delete_taxonomy_translation('category', $termId, 'sv'), 'deleting it again is a no-op');
+        assert_false(delete_taxonomy_translation('category', $termId, default_locale()), 'the default row is not a translation');
+    } finally {
+        if ($termId > 0) {
+            taxonomy_delete('category', $termId);
+        }
+
+        db()->prepare("
+            DELETE FROM redirects
+            WHERE from_path LIKE '%d12-delete%'
+               OR to_path LIKE '%d12-delete%'
+        ")->execute();
+
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        if ($oldPrefixes === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'taxonomy_prefixes'")->execute();
+        } else {
+            set_setting('taxonomy_prefixes', $oldPrefixes);
+        }
+
+        locale_set_current($oldLocale);
+        load_settings(true);
+        test_clear_cache_files();
+    }
+});
+
 t('taxonomy translations save, move URLs and keep fallbacks working', function () {
     $oldLocales      = get_setting('locales');
     $oldPrefixes     = get_setting('taxonomy_prefixes');

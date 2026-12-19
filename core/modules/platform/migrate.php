@@ -294,6 +294,24 @@ function migrate_registry(): array
             $pdo->exec("CREATE INDEX IF NOT EXISTS idx_taxonomy_translations_locale_slug ON taxonomy_translations (locale, slug)");
         },
 
+        // Per-locale media alt text and descriptions.
+        '2026_12_19_000022_media_translations' => function (PDO $pdo): void {
+            $pdo->exec("
+                CREATE TABLE IF NOT EXISTS media_translations (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    media_id INTEGER NOT NULL,
+                    locale TEXT NOT NULL,
+                    alt_text TEXT,
+                    description TEXT,
+                    created_at INTEGER NOT NULL,
+                    updated_at INTEGER NOT NULL,
+                    UNIQUE(media_id, locale)
+                )
+            ");
+
+            $pdo->exec("CREATE INDEX IF NOT EXISTS idx_media_translations_locale ON media_translations (locale)");
+        },
+
     ];
 }
 

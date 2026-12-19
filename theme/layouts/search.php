@@ -19,7 +19,6 @@ require theme('partials/taxonomy-archive.css.php');
 $results = $page['results'] ?? ['items' => [], 'total' => 0, 'query' => '', 'page' => 1, 'pages' => 1];
 $query   = (string) ($results['query'] ?? '');
 $filters = $page['filters'] ?? [];
-$theme   = theme_config();
 
 // Render header
 component($headerComponent, [], $page, $collectedJs, $collectedCss);
@@ -95,7 +94,7 @@ $pageUrl = function (int $pageNumber) use ($action, $query, $filters): string {
                         <?php endif; ?>
 
                         <p class="search-meta text-muted">
-                            <span class="search-type"><?= e($theme['content_types'][$item['type']]['label'] ?? ucfirst($item['type'])) ?></span>
+                            <span class="search-type"><?= e(theme_content_type_label((string) $item['type'])) ?></span>
                             <?php if (!empty($item['published_at'])): ?>
                                 &middot; <?= e(format_date((int) $item['published_at'], 'j M Y')) ?>
                             <?php endif; ?>

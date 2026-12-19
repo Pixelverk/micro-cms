@@ -38,6 +38,55 @@ function theme_trans(string $key, array $replace = []): string
 
 
 /**
+ * A theme string when the locale provides one, else the manifest label.
+ */
+function theme_label(string $key, string $fallback): string
+{
+    $text = theme_trans($key);
+
+    return $text === $key ? $fallback : $text;
+}
+
+
+/**
+ * The public label of a content type, with a theme-language override.
+ */
+function theme_content_type_label(string $type): string
+{
+    $config   = theme_config()['content_types'][$type] ?? [];
+    $fallback = (string) ($config['label'] ?? ucfirst(str_replace('_', ' ', $type)));
+
+    return theme_label('content_type_' . $type . '_label', $fallback);
+}
+
+
+/**
+ * Public form field label, with a theme-language override.
+ */
+function theme_form_field_label(string $formType, string $field, string $fallback): string
+{
+    if ($formType === '' || $field === '') {
+        return $fallback;
+    }
+
+    return theme_label('form_' . $formType . '_' . $field . '_label', $fallback);
+}
+
+
+/**
+ * Public form option label, with a theme-language override.
+ */
+function theme_form_option_label(string $formType, string $field, string $option, string $fallback): string
+{
+    if ($formType === '' || $field === '') {
+        return $fallback;
+    }
+
+    return theme_label('form_' . $formType . '_' . $field . '_' . $option . '_label', $fallback);
+}
+
+
+/**
  * The site logo: the Settings value, else the theme manifest, else nothing.
  */
 function site_logo_url(): string

@@ -129,8 +129,9 @@ function taxonomy_effective_slug_taken(string $kind, string $locale, string $slu
  *
  * @param string $kind 'category' or 'tag'
  * @param array<string, mixed> $post
+ * @return array{status: string, message: string, path: string, query: array<string, mixed>}
  */
-function save_taxonomy(string $kind, array $post): void
+function save_taxonomy(string $kind, array $post): array
 {
     $pdo = db();
     $now = time();
@@ -145,7 +146,12 @@ function save_taxonomy(string $kind, array $post): void
     $oldTranslations = [];
 
     if ($name === '') {
-        redirect_with_toast('taxonomy', 'error', 'Name is required.', ['type' => $kind]);
+        return [
+            'status'  => 'error',
+            'message' => 'Name is required.',
+            'path'    => 'taxonomy',
+            'query'   => ['type' => $kind],
+        ];
     }
 
     if ($isUpdate) {
@@ -193,7 +199,12 @@ function save_taxonomy(string $kind, array $post): void
         if ($tName === '') {
             $message = admin_trans('taxonomy_error_translation_name', ['locale' => (string) $label]);
             $target  = $isUpdate ? ['type' => $kind, 'id' => (int) $id] : ['type' => $kind];
-            redirect_with_toast('taxonomy/edit', 'error', $message, $target);
+            return [
+                'status'  => 'error',
+                'message' => $message,
+                'path'    => 'taxonomy/edit',
+                'query'   => $target,
+            ];
         }
 
         $preparedTranslations[$locale] = [
@@ -376,10 +387,61 @@ function save_taxonomy(string $kind, array $post): void
     // Archive URLs and their lastmod dates are in the sitemap.
     save_sitemap();
 
-    redirect_with_toast('taxonomy', 'success', $message, ['type' => $kind]);
+    return [
+        'status'  => 'success',
+        'message' => $message,
+        'path'    => 'taxonomy',
+        'query'   => ['type' => $kind],
+    ];
 }
 
 
+
+
+/**
+ * Delete one non-default taxonomy translation and return its archive to the
+ * base slug. A changed archive URL keeps a redirect.
+ */
+function delete_taxonomy_translation(string $kind, int $taxonomyId, string $locale): bool
+{
+    if ($taxonomyId <= 0 || $locale === '' || $locale === default_locale() || !isset(site_locales()[$locale])) {
+        return false;
+    }
+
+    $pdo = db();
+    $stmt = $pdo->prepare("SELECT slug FROM taxonomy WHERE id = ? AND taxonomy_type = ? LIMIT 1");
+    $stmt->execute([$taxonomyId, $kind]);
+    $baseSlug = $stmt->fetchColumn();
+
+    if ($baseSlug === false || $baseSlug === '') {
+        return false;
+    }
+
+    $translation = taxonomy_translation($taxonomyId, $locale);
+
+    if ($translation === null) {
+        return false;
+    }
+
+    $oldSlug = (string) $translation['slug'];
+    $pdo->prepare("DELETE FROM taxonomy_translations WHERE taxonomy_id = ? AND locale = ?")
+        ->execute([$taxonomyId, $locale]);
+
+    $newPath = taxonomy_archive_path($kind, (string) $baseSlug, $locale);
+
+    if ($newPath !== '') {
+        redirect_forget_path($newPath);
+    }
+
+    if ($oldSlug !== (string) $baseSlug) {
+        redirect_record_taxonomy_slug_change($kind, $oldSlug, (string) $baseSlug, $locale);
+    }
+
+    invalidate_cache();
+    save_sitemap();
+
+    return true;
+}
 
 
 /**

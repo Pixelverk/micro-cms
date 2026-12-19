@@ -229,6 +229,7 @@ function bootstrap_core(): void
 
     // media
     require_once CORE_PATH . '/modules/media/media.php';
+    require_once CORE_PATH . '/modules/media/translations.php';
     require_once CORE_PATH . '/modules/media/upload.php';
 
     // admin shell

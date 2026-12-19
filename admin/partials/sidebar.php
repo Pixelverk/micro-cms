@@ -174,7 +174,7 @@ $formTypes = $theme['form_types'] ?? [];
         <form method="post" action="<?= url('admin/auth/logout') ?>">
             <?= csrf_field() ?>
             <button type="submit" class="sidebar-link danger sidebar-logout" data-label="Logout">
-                <span class="sidebar-icon"><?= icon('log-out', 20) ?></span>
+                <span class="sidebar-icon"><?= icon('log-out', 20, 'rtl-flip') ?></span>
                 <?= e(admin_trans('nav_logout')) ?>
             </button>
         </form>

@@ -291,4 +291,74 @@ t('an additional locale code cannot shadow a root content slug', function () {
     }
 });
 
+t('localized site settings follow the locale and fall back to shared values', function () {
+    load_settings(true);
+
+    $oldLocales      = get_setting('locales');
+    $oldLocale       = current_locale();
+    $oldTitle        = get_setting('site_title');
+    $oldDescription  = get_setting('site_description');
+    $oldSuffix       = get_setting('seo_title_suffix');
+    $oldSharedImage  = get_setting('default_og_image');
+    $oldLocalized    = get_setting('localized_site_settings');
+    $oldLocalizedImg = get_setting('localized_default_og_images');
+
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+    set_setting('site_title', 'Shared title');
+    set_setting('site_description', 'Shared description');
+    set_setting('seo_title_suffix', '| Shared');
+    set_setting('default_og_image', 'https://example.com/shared.jpg');
+    set_setting('localized_site_settings', [
+        'sv' => [
+            'site_title'       => 'Delad titel',
+            'seo_title_suffix' => '| Svensk',
+        ],
+    ]);
+    set_setting('localized_default_og_images', [
+        'sv' => 'https://example.com/svensk.jpg',
+    ]);
+    locale_set_current('en');
+
+    try {
+        assert_eq('Shared title', localized_setting('site_title', 'en'), 'the default locale uses the shared value');
+        assert_eq('Delad titel', localized_setting('site_title', 'sv'), 'another locale uses its override');
+        assert_eq('Shared description', localized_setting('site_description', 'sv'), 'a missing field falls back to shared');
+        assert_eq('| Svensk', localized_setting('seo_title_suffix', 'sv'));
+        assert_eq('https://example.com/svensk.jpg', localized_setting('default_og_image', 'sv'));
+        assert_eq('https://example.com/shared.jpg', localized_setting('default_og_image', 'en'));
+
+        locale_set_current('sv');
+        $html = render_page(load_content_by_slug('about', null, 'sv'))['body'];
+        assert_contains('Delad titel', $html, 'the front header uses the localized site title');
+        locale_set_current('en');
+
+        set_setting('localized_site_settings', [
+            'sv' => ['site_title' => ''],
+        ]);
+        assert_eq('Shared title', localized_setting('site_title', 'sv'), 'a blank override does not erase the shared value');
+    } finally {
+        foreach ([
+            'locales'                     => $oldLocales,
+            'site_title'                  => $oldTitle,
+            'site_description'            => $oldDescription,
+            'seo_title_suffix'            => $oldSuffix,
+            'default_og_image'            => $oldSharedImage,
+            'localized_site_settings'     => $oldLocalized,
+            'localized_default_og_images' => $oldLocalizedImg,
+        ] as $key => $value) {
+            if ($value === null) {
+                db()->prepare("DELETE FROM settings WHERE `key` = :key")->execute(['key' => $key]);
+            } else {
+                set_setting($key, $value);
+            }
+        }
+
+        locale_set_current($oldLocale);
+        settings_cache_clear();
+    }
+});
+
 exit(test_summary());

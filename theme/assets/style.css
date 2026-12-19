@@ -112,7 +112,7 @@ img { max-width: 100%; }
 .skip-link {
     position: absolute;
     top: 0;
-    left: 0;
+    inset-inline-start: 0;
     z-index: 2000;
     padding: 0.75rem 1rem;
     background: var(--theme-dark);
@@ -135,4 +135,23 @@ img { max-width: 100%; }
     clip: rect(0, 0, 0, 0);
     white-space: nowrap;
     border: 0;
+}
+
+/* Right-to-left locales mirror form-control anatomy and directional icons. */
+[dir="rtl"] .form-check-input {
+    float: right;
+}
+
+[dir="rtl"] .form-floating > label {
+    transform-origin: 100% 0;
+}
+
+[dir="rtl"] .form-floating > .form-control:focus ~ label,
+[dir="rtl"] .form-floating > .form-control:not(:placeholder-shown) ~ label,
+[dir="rtl"] .form-floating > select.form-control ~ label {
+    transform: scale(.85) translateY(-.5rem) translateX(-.15rem);
+}
+
+[dir="rtl"] .rtl-flip {
+    transform: scaleX(-1);
 }

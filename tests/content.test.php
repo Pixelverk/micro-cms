@@ -1106,6 +1106,81 @@ t('a translation save keeps old locale URLs alive', function () {
     }
 });
 
+t('deleting a content translation removes it, redirects and refreshes outputs', function () {
+    $oldLocales = get_setting('locales');
+    $oldLocale  = current_locale();
+    $id         = 0;
+
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+    locale_set_current('en');
+
+    try {
+        $id = seed_content([
+            'slug'         => 'translation-delete-base',
+            'title'        => 'Translation delete base',
+            'status'       => 'published',
+            'published_at' => time() - 50,
+        ]);
+        save_content_translation($id, 'sv', [
+            'title' => 'Translation delete SV',
+            'slug'  => 'translation-delete-sv',
+            'meta'  => [],
+            'body'  => [],
+        ]);
+        assert_true(redirect_find('sv/translation-delete-base') !== null, 'precondition: the fallback URL redirects');
+
+        test_clear_cache_files();
+        cache_write('sv/translation-delete-sv', '<html>translation</html>');
+
+        assert_true(delete_content_translation($id, 'sv'), 'the translation is deleted');
+        assert_eq(null, content_translation($id, 'sv'), 'the translation row is gone');
+        assert_eq(
+            'sv/translation-delete-base',
+            redirect_find('sv/translation-delete-sv')['to_path'] ?? null,
+            'the old translated URL redirects to the fallback'
+        );
+        assert_eq(null, redirect_find('sv/translation-delete-base'), 'the fallback URL is live again');
+        assert_count(0, test_cache_files(), 'deleting a translation clears the page cache');
+
+        $sitemap = (string) @file_get_contents(STORAGE_PATH . '/sitemap.xml');
+        assert_not_contains('sv/translation-delete-sv/', $sitemap, 'the old translation leaves the sitemap');
+
+        $packageItem = null;
+
+        foreach (content_package_export_content()['content'] as $item) {
+            if (($item['type'] ?? '') === 'page' && ($item['path'] ?? '') === 'translation-delete-base') {
+                $packageItem = $item;
+                break;
+            }
+        }
+
+        assert_true(is_array($packageItem), 'the page is in a content package');
+        assert_false(isset($packageItem['translations']['sv']), 'the deleted translation is absent from the package');
+
+        assert_false(delete_content_translation($id, 'sv'), 'deleting it again is a no-op');
+        assert_false(delete_content_translation($id, default_locale()), 'the default row is not a translation');
+    } finally {
+        db()->prepare("DELETE FROM redirects WHERE from_path LIKE 'sv/translation-delete-%'")->execute();
+
+        if ($id > 0) {
+            db()->prepare("DELETE FROM content_translations WHERE content_id = :id")->execute(['id' => $id]);
+            db()->prepare("DELETE FROM content WHERE id = :id")->execute(['id' => $id]);
+        }
+
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        locale_set_current($oldLocale);
+        invalidate_cache();
+    }
+});
+
 t('content_broken_links() scans translations with their locale', function () {
     $oldLocales = get_setting('locales');
     $oldLocale  = current_locale();

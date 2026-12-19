@@ -52,7 +52,16 @@ $where  = [];
 $params = [];
 
 if ($search !== '') {
-    $where[] = "(original_name LIKE :q ESCAPE '\\' OR alt_text LIKE :q ESCAPE '\\' OR description LIKE :q ESCAPE '\\')";
+    $where[] = "(
+        original_name LIKE :q ESCAPE '\\'
+        OR alt_text LIKE :q ESCAPE '\\'
+        OR description LIKE :q ESCAPE '\\'
+        OR EXISTS (
+            SELECT 1 FROM media_translations mt
+            WHERE mt.media_id = media.id
+              AND (mt.alt_text LIKE :q ESCAPE '\\' OR mt.description LIKE :q ESCAPE '\\')
+        )
+    )";
     $params['q'] = '%' . like_escape($search) . '%';
 }
 
@@ -83,6 +92,13 @@ $mediaFiles = [];
 // Where each file is used, so deleting one can say what it would break. Built
 // in one pass for the whole library rather than a query per row.
 $usage = $rows ? media_usage_map() : [];
+
+$mediaTranslationLocales = site_locales();
+unset($mediaTranslationLocales[default_locale()]);
+
+$mediaTranslations = $mediaTranslationLocales
+    ? media_translation_map(array_map(static fn(array $row): int => (int) $row['id'], $rows))
+    : [];
 
 foreach ($rows as $row) {
     $formats = json_decode($row['formats_json'], true) ?? [];
@@ -132,6 +148,17 @@ foreach ($rows as $row) {
         }
     }
 
+    $translations = [];
+
+    foreach ($mediaTranslationLocales as $localeCode => $localeLabel) {
+        $translation = $mediaTranslations[(int) $row['id']][$localeCode] ?? [];
+
+        $translations[$localeCode] = [
+            'alt'         => (string) ($translation['alt_text'] ?? ''),
+            'description' => (string) ($translation['description'] ?? ''),
+        ];
+    }
+
     $mediaFiles[] = [
         'id'            => (int) $row['id'],
         'base_path'     => (string) $row['base_path'],
@@ -149,6 +176,7 @@ foreach ($rows as $row) {
         'is_image'      => $isImage,
         'extension'     => strtoupper(pathinfo((string) $row['original_name'], PATHINFO_EXTENSION)),
         'usage'         => $usage[(int) $row['id']] ?? [],
+        'translations'  => $translations,
     ];
 }
 
@@ -379,6 +407,31 @@ if ((int) $result['pages'] > 1) {
                     <textarea class="field-input" id="media-view-description" name="description" rows="3"></textarea>
                 </div>
 
+                <?php if ($mediaTranslationLocales): ?>
+                    <h4><?= e(admin_trans('media_translations_heading')) ?></h4>
+                    <p class="text-muted"><?= e(admin_trans('media_translations_help')) ?></p>
+
+                    <?php foreach ($mediaTranslationLocales as $localeCode => $localeLabel): ?>
+                        <div class="field">
+                            <label class="field-label" for="media-view-alt-<?= e($localeCode) ?>">
+                                <?= e(admin_trans('media_alt_label_locale', ['locale' => $localeLabel])) ?>
+                            </label>
+                            <input class="field-input" type="text" id="media-view-alt-<?= e($localeCode) ?>"
+                                   name="translations[<?= e($localeCode) ?>][alt_text]" value=""
+                                   data-media-translation-locale="<?= e($localeCode) ?>" data-media-translation-field="alt">
+                        </div>
+
+                        <div class="field">
+                            <label class="field-label" for="media-view-description-<?= e($localeCode) ?>">
+                                <?= e(admin_trans('media_description_label_locale', ['locale' => $localeLabel])) ?>
+                            </label>
+                            <textarea class="field-input" id="media-view-description-<?= e($localeCode) ?>"
+                                      name="translations[<?= e($localeCode) ?>][description]" rows="3"
+                                      data-media-translation-locale="<?= e($localeCode) ?>" data-media-translation-field="description"></textarea>
+                        </div>
+                    <?php endforeach; ?>
+                <?php endif; ?>
+
                 <div class="form-actions">
                     <button type="submit" class="btn-primary"><?= e(admin_trans('common_save')) ?></button>
                 </div>
@@ -492,6 +545,13 @@ if ((int) $result['pages'] > 1) {
             document.getElementById('media-view-alt').value = media.alt;
             document.getElementById('media-view-description').value = media.description;
             document.getElementById('media-view-delete-id').value = media.id;
+
+            document.querySelectorAll('[data-media-translation-locale]').forEach(input => {
+                const translation = (media.translations || {})[input.dataset.mediaTranslationLocale] || {};
+                input.value = input.dataset.mediaTranslationField === 'alt'
+                    ? (translation.alt || '')
+                    : (translation.description || '');
+            });
 
             deleteForm.dataset.confirm = (media.usage && media.usage.length
                 ? (deleteForm.dataset.confirmTemplateUsed || '')

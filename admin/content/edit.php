@@ -58,6 +58,7 @@ $editorLocale   = $requestedLocale ?? $defaultLocale;
 $isTranslationEditor = $isEdit && $editorLocale !== $defaultLocale;
 $showSharedFields    = !$isTranslationEditor;
 $savedTranslationLocales = [];
+$currentTranslation = null;
 
 if ($isEdit) {
     $savedTranslationLocales = content_translation_locales([(int) $contentData['id']])[(int) $contentData['id']] ?? [];
@@ -534,13 +535,25 @@ $seoPreviewAttrs = 'data-seo-preview'
     . ' data-url-base="' . e($seoPreviewBase) . '"'
     . ' data-site-url="' . e(site_origin()) . '"'
     . ' data-site-title="' . e($seoPreview['site_name']) . '"'
-    . ' data-title-suffix="' . e((string) ($seoSettings['seo_title_suffix'] ?? '')) . '"'
+    . ' data-title-suffix="' . e((string) localized_setting('seo_title_suffix', (string) ($seoPreview['locale'] ?? current_locale()), '')) . '"'
     . ' data-home="' . ((int) ($contentData['id'] ?? 0) > 0 && (int) ($contentData['id'] ?? 0) === (int) ($seoSettings['homepage_id'] ?? 0) ? '1' : '') . '"'
     . ' data-default-description="' . e($seoPreview['description']) . '"'
     . ' data-default-image="' . e($seoPreview['og_image']) . '"'
     . ' data-no-image="' . e(admin_trans('editor_seo_preview_no_image')) . '"'
     . ' data-canonical="' . e((string) ($meta['canonical'] ?? '')) . '"';
 ?>
+
+<?php if ($isTranslationEditor && $currentTranslation !== null): ?>
+    <form id="delete-translation" method="post" action="<?= e(url('admin/content/translation-delete')) ?>"
+          class="js-confirm-form" hidden
+          data-confirm-title="<?= e(admin_trans('content_translation_delete')) ?>"
+          data-confirm="<?= e(admin_trans('content_translation_delete_confirm')) ?>">
+        <?= csrf_field() ?>
+        <input type="hidden" name="id" value="<?= (int) $contentData['id'] ?>">
+        <input type="hidden" name="type" value="<?= e($type) ?>">
+        <input type="hidden" name="locale" value="<?= e($editorLocale) ?>">
+    </form>
+<?php endif; ?>
 
 <form class="flex flex-row content-editor-form gap-lg" id="save" method="post"
       action="<?= url('admin/content/save') ?>"
@@ -572,6 +585,14 @@ $seoPreviewAttrs = 'data-seo-preview'
 
     <?php if ($isTranslationEditor): ?>
         <p class="editor-locale-note"><?= e(admin_trans('editor_locale_shared_note')) ?></p>
+        <?php if ($currentTranslation !== null): ?>
+            <div class="form-actions">
+                <button type="submit" form="delete-translation" class="btn-small btn-text-danger">
+                    <?= icon('trash', 16) ?>
+                    <?= e(admin_trans('content_translation_delete')) ?>
+                </button>
+            </div>
+        <?php endif; ?>
     <?php endif; ?>
 
     <!-- The editor's own navigation. Fields stay inside this one form; the
@@ -1140,4 +1161,3 @@ $pageHelp = ob_get_clean();
 $docsLink = ['tab' => 'editor', 'section' => 'drafts-scheduling-and-preview'];
 
 include CMS_PATH . '/admin/partials/layout.php';
-

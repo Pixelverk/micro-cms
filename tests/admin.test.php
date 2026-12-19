@@ -47,6 +47,19 @@ t('the role list and labels are stable', function () {
     assert_eq('Author', admin_role_label('author'));
 });
 
+t('language direction follows the language code', function () {
+    foreach (['ar', 'ar-SA', 'he', 'iw', 'fa', 'ur', 'ps', 'sd', 'ug', 'yi', 'dv', 'ckb'] as $code) {
+        assert_eq('rtl', language_direction($code), "{$code} is right-to-left");
+    }
+
+    foreach (['en', 'sv', 'de', 'en-US'] as $code) {
+        assert_eq('ltr', language_direction($code), "{$code} is left-to-right");
+    }
+
+    assert_eq('rtl', locale_direction('ar'));
+    assert_eq('ltr', admin_direction());
+});
+
 t('admin_role() reports the signed-in user role', function () {
     login_as_role('editor');
     assert_eq('editor', admin_role());

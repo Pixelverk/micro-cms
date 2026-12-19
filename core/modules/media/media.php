@@ -93,6 +93,7 @@ function media_delete(int $id): string
     }
 
     $pdo->prepare("DELETE FROM media WHERE id = ?")->execute([$id]);
+    $pdo->prepare("DELETE FROM media_translations WHERE media_id = ?")->execute([$id]);
 
     return 'deleted';
 }

@@ -307,10 +307,11 @@ current, so a normal request does no migration work.
 | `page_views` | Built-in analytics. No IPs; a per-day `visitor_hash`, plus `cache_hit`, `status`, referrer host. |
 | `redirects` | `from_path` → `to_path`, status, hit count. |
 | `users` | `username`, name, `email`, `password_hash`, `role`, `ui_language`. |
-| `settings` | Key/value; arrays are JSON-encoded. |
+| `settings` | Key/value; arrays are JSON-encoded. `localized_site_settings` holds per-locale site text overrides; `localized_default_og_images` holds per-locale default social images and stays site-local. |
 | `menus` | `slug`, `label`, `items` JSON. Item labels can carry a per-locale `labels` map. |
 | `form_submissions` | Public form entries plus workflow `status`. |
-| `media` | One row per upload: `base_path` (`YYYY/MM/random`), mime, dimensions, `formats_json` (variant paths), `sizes_json`, `lqip_base64`, alt text. |
+| `media` | One row per upload: `base_path` (`YYYY/MM/random`), mime, dimensions, `formats_json` (variant paths), `sizes_json`, `lqip_base64`, shared alt text and description. |
+| `media_translations` | Optional per-locale alt text and description overrides; a blank field falls back to the shared media value. |
 | `taxonomy`, `taxonomy_translations`, `taxonomy_term_relationships` | Taxonomy terms (Categories and Tags by default), their per-locale name/description/slug rows, and their links to content. `taxonomy.content_type` is a retired column and is never read. |
 | `login_attempts`, `form_rate_limits` | Throttling; SSO failures use `form_type = 'sso'`. |
 | `password_resets` | Hashed, expiring, single-use reset tokens. |
@@ -697,7 +698,9 @@ Full steps are in `AGENTS.md`; the essentials:
   a sidebar link, both language keys, and a `$pageHelp` block.
 * **Add a schema change** — `migrate_registry()` **and** `setup.php`.
 * **Add a language** — copy `admin/lang/en.php`, translate the values, add it to
-  `admin_languages()`.
+  `admin_languages()`. RTL codes such as `ar` or `he` automatically set
+  `dir="rtl"` through `language_direction()`; uncommon RTL codes can be added to
+  that list.
 
 ---
 

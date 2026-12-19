@@ -165,7 +165,7 @@ ob_start();
 
     <fieldset class="settings-group">
         <legend>
-            <?= icon('corner-down-right', 18) ?>
+            <?= icon('corner-down-right', 18, 'rtl-flip') ?>
             <?= e(admin_trans('analytics_top_referrers')) ?>
         </legend>
 

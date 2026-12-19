@@ -254,3 +254,71 @@ function save_content_translation(int $contentId, string $locale, array $data): 
 
     return $translationId;
 }
+
+
+/**
+ * Delete a non-default content translation.
+ *
+ * A published item's old locale URL redirects to the fallback URL after the
+ * translation row is gone. Search, cache and sitemap are refreshed here.
+ */
+function delete_content_translation(int $contentId, string $locale): bool
+{
+    if ($contentId <= 0 || $locale === default_locale() || !isset(site_locales()[$locale])) {
+        return false;
+    }
+
+    $row = load_content_by_id_admin($contentId);
+
+    if ($row === null) {
+        return false;
+    }
+
+    $translation = content_translation($contentId, $locale);
+
+    if ($translation === null) {
+        return false;
+    }
+
+    $pdo       = db();
+    $type      = (string) $row['type'];
+    $parentId  = $row['parent_id'] !== null ? (int) $row['parent_id'] : null;
+    $published = (string) ($row['status'] ?? '') === 'published';
+    $isHome    = (int) (load_settings()['homepage_id'] ?? 0) === $contentId;
+    $pathRow   = ['id' => $contentId, 'slug' => (string) $row['slug'], 'parent_id' => $parentId];
+    $oldPath   = '';
+
+    if ($published && !$isHome && function_exists('redirect_content_path')) {
+        $oldPath = redirect_content_path($type, $pathRow, [], $locale);
+    }
+
+    $pdo->prepare("DELETE FROM content_translations WHERE id = ?")->execute([(int) $translation['id']]);
+
+    if ($published && !$isHome && function_exists('redirect_content_path')) {
+        $newPath = redirect_content_path($type, $pathRow, [], $locale);
+
+        if ($newPath !== '' && function_exists('redirect_forget_path')) {
+            redirect_forget_path($newPath);
+        }
+
+        if ($oldPath !== '' && $newPath !== '' && $oldPath !== $newPath
+            && function_exists('redirect_save') && function_exists('redirect_is_reserved')
+            && !redirect_is_reserved($oldPath)
+        ) {
+            try {
+                redirect_save($oldPath, $newPath, 301);
+            } catch (Throwable $exception) {
+                debug_log('redirect not recorded for /' . $oldPath . '/: ' . $exception->getMessage());
+            }
+        }
+    }
+
+    if (function_exists('search_translation_index_remove')) {
+        search_translation_index_remove((int) $translation['id']);
+    }
+
+    invalidate_cache();
+    save_sitemap();
+
+    return true;
+}

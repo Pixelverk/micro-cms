@@ -52,7 +52,7 @@ $headerActions = $headerActions ?? '';
                 <form method="post" action="<?= url('admin/auth/logout') ?>">
                     <?= csrf_field() ?>
                     <button type="submit" class="account-menu-item account-menu-item-danger">
-                        <?= icon('log-out', 16) ?><?= e(admin_trans('nav_logout')) ?>
+                        <?= icon('log-out', 16, 'rtl-flip') ?><?= e(admin_trans('nav_logout')) ?>
                     </button>
                 </form>
             </div>

@@ -138,12 +138,13 @@ function content_package_setting_keys(): array
     return [
         'site_title',
         'site_description',
-        'title_suffix',
+        'seo_title_suffix',
         'default_layout',
         'default_header',
         'default_footer',
         'content_prefixes',
         'taxonomy_prefixes',
+        'localized_site_settings',
         'menu_locations',
         'locales',
     ];
@@ -372,6 +373,37 @@ function content_package_export_settings(): array
 
     foreach (content_package_setting_keys() as $key) {
         if ($key === 'locales') {
+            continue;
+        }
+
+        if ($key === 'localized_site_settings') {
+            $localized = is_array($settings[$key] ?? null) ? $settings[$key] : [];
+            $packaged  = [];
+
+            foreach ($localized as $locale => $valuesInLocale) {
+                if (!is_array($valuesInLocale)) {
+                    continue;
+                }
+
+                $entry = [];
+
+                foreach (localized_site_text_setting_keys() as $field) {
+                    $value = $valuesInLocale[$field] ?? null;
+
+                    if (is_scalar($value) && trim((string) $value) !== '') {
+                        $entry[$field] = (string) $value;
+                    }
+                }
+
+                if ($entry !== []) {
+                    $packaged[(string) $locale] = $entry;
+                }
+            }
+
+            if ($packaged !== []) {
+                $values[$key] = $packaged;
+            }
+
             continue;
         }
 
@@ -758,6 +790,20 @@ function content_package_locale_problems(array $package, array $contentTypes, ar
                     $problems[] = 'The default locale cannot change while translations exist; import content with the settings or remove the translations first.';
                 }
             }
+
+            if ($newDefault !== '' && $newDefault !== default_locale() && (
+                !empty($current['localized_site_settings'])
+                || !empty($current['localized_default_og_images'])
+                || !empty($packageSettings['localized_site_settings'])
+            )) {
+                $problems[] = 'The default locale cannot change while localized site settings exist; remove them first.';
+            }
+
+            if ($newDefault !== '' && $newDefault !== default_locale()
+                && (int) db()->query('SELECT COUNT(*) FROM media_translations')->fetchColumn() > 0
+            ) {
+                $problems[] = 'The default locale cannot change while media translations exist; remove them first.';
+            }
         }
     }
 
@@ -854,6 +900,14 @@ function content_package_locale_problems(array $package, array $contentTypes, ar
                 $packageSettings['taxonomy_prefixes'] ?? null,
                 array_key_exists('taxonomy_prefixes', $packageSettings),
                 $effectiveSettings
+            )
+        );
+        $problems = array_merge(
+            $problems,
+            content_package_localized_site_setting_problems(
+                $packageSettings['localized_site_settings'] ?? null,
+                array_key_exists('localized_site_settings', $packageSettings),
+                $effectiveDefault
             )
         );
     }
@@ -1202,6 +1256,63 @@ function content_package_taxonomy_prefix_problems(mixed $prefixes, bool $present
     }
 
     return array_values(array_unique($problems));
+}
+
+/**
+ * Validate the per-locale site text settings a package would write.
+ *
+ * Media references stay local, like the shared logo, favicon and default
+ * social image, so only the text overrides travel.
+ *
+ * @return list<string>
+ */
+function content_package_localized_site_setting_problems(mixed $localized, bool $present, string $defaultLocale): array
+{
+    $problems = [];
+
+    if (!$present) {
+        return [];
+    }
+
+    if (!is_array($localized)) {
+        return ["Setting 'localized_site_settings' must be an object keyed by locale."];
+    }
+
+    $allowed = localized_site_text_setting_keys();
+
+    foreach ($localized as $localeCode => $values) {
+        $localeCode = trim((string) $localeCode);
+
+        if (!validate_language_code($localeCode)) {
+            $problems[] = "Setting 'localized_site_settings' has an invalid locale '{$localeCode}'.";
+            continue;
+        }
+
+        if ($localeCode === $defaultLocale) {
+            $problems[] = "Setting 'localized_site_settings' cannot store values for the default locale '{$localeCode}'.";
+            continue;
+        }
+
+        if (!is_array($values)) {
+            $problems[] = "Setting 'localized_site_settings' for '{$localeCode}' must be an object.";
+            continue;
+        }
+
+        foreach ($values as $field => $value) {
+            $field = (string) $field;
+
+            if (!in_array($field, $allowed, true)) {
+                $problems[] = "Setting 'localized_site_settings' for '{$localeCode}' cannot carry '{$field}'.";
+                continue;
+            }
+
+            if (!is_scalar($value) || trim((string) $value) === '') {
+                $problems[] = "Setting 'localized_site_settings' for '{$localeCode}' has an empty or invalid '{$field}' value.";
+            }
+        }
+    }
+
+    return $problems;
 }
 
 /**

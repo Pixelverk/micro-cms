@@ -188,6 +188,16 @@ function media_usage_map(): array
 
     $notePaths(array_filter($settings, 'is_scalar'), 'Site settings');
 
+    $localizedImages = is_array($settings['localized_default_og_images'] ?? null)
+        ? $settings['localized_default_og_images']
+        : [];
+
+    foreach ($localizedImages as $locale => $image) {
+        $label = 'Localized site settings (' . locale_label((string) $locale) . ', default_og_image)';
+        $noteId($image, $label);
+        $notePaths($image, $label);
+    }
+
     // Menus only ever store URLs, so paths are the only thing to match.
     foreach (list_menus() as $menu) {
         $notePaths($menu['items'] ?? [], 'Menu “' . (string) $menu['label'] . '”');
@@ -248,7 +258,7 @@ function media_referenced_paths(): array
         $walk(json_decode((string) $row['body'], true));
     }
 
-    $walk(array_filter(load_settings(), 'is_scalar'));
+    $walk(load_settings());
 
     foreach (list_menus() as $menu) {
         $walk($menu['items'] ?? []);
@@ -395,6 +405,7 @@ function media_delete_missing_rows(array $ids): int
     }
 
     $placeholders = implode(',', array_fill(0, count($ids), '?'));
+    db()->prepare("DELETE FROM media_translations WHERE media_id IN ({$placeholders})")->execute($ids);
     $stmt = db()->prepare("DELETE FROM media WHERE id IN ({$placeholders})");
     $stmt->execute($ids);
 
