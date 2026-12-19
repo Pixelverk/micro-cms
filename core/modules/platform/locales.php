@@ -107,6 +107,40 @@ function current_locale(): string
 }
 
 /**
+ * Point the request at a locale. The front router calls this once per request.
+ */
+function locale_set_current(string $locale): void
+{
+    $GLOBALS['cms_current_locale'] = $locale;
+}
+
+/**
+ * Split a normalized front path into its locale and the remaining path.
+ *
+ * The default locale has no prefix, so its path is unchanged.
+ *
+ * @return array{path: string, locale: string}
+ */
+function locale_path_split(string $path): array
+{
+    $path   = trim($path, '/');
+    $locale = default_locale();
+
+    if ($path === '') {
+        return ['path' => '', 'locale' => $locale];
+    }
+
+    $parts     = explode('/', $path, 2);
+    $candidate = $parts[0];
+
+    if ($candidate !== $locale && isset(site_locales()[$candidate])) {
+        return ['path' => $parts[1] ?? '', 'locale' => $candidate];
+    }
+
+    return ['path' => $path, 'locale' => $locale];
+}
+
+/**
  * The display label for a locale code, or the code itself when unknown.
  */
 function locale_label(string $code): string
@@ -114,6 +148,16 @@ function locale_label(string $code): string
     $locales = site_locales();
 
     return isset($locales[$code]) ? (string) $locales[$code] : $code;
+}
+
+/**
+ * The home URL for a locale: the site root for the default, /<L>/ otherwise.
+ */
+function locale_home_url(?string $locale = null): string
+{
+    $locale ??= current_locale();
+
+    return $locale === default_locale() ? url('') : url($locale);
 }
 
 /**

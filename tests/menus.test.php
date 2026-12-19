@@ -294,4 +294,75 @@ t('a package carries menu links without ids, and import resolves them', function
     assert_false($prepared[0]['broken']);
 });
 
+t('a menu content link follows the current locale', function () {
+    $oldLocales = get_setting('locales');
+    $oldLocale  = current_locale();
+    $translationId = 0;
+    $pageId        = 0;
+
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+    locale_set_current('en');
+
+    try {
+        $pageId = seed_content([
+            'slug'         => 'menu-locale-source',
+            'title'        => 'Menu locale source',
+            'status'       => 'published',
+            'published_at' => time() - 10,
+        ]);
+
+        $page = load_content_by_slug('menu-locale-source');
+        assert_true(is_array($page), 'the default page resolves');
+
+        $translationId = seed_content_translation((int) $page['id'], 'sv', [
+            'title' => 'Om oss',
+            'slug'  => 'menu-locale-sv',
+            'meta'  => $page['meta'] ?? [],
+            'body'  => $page['components'] ?? [],
+        ]);
+
+        locale_set_current('sv');
+
+        $byId = menu_items_prepare([[
+            'type'       => 'page',
+            'label'      => 'About',
+            'slug'       => 'menu-locale-source',
+            'content_id' => (int) $page['id'],
+            'children'   => [],
+        ]], '/sv/menu-locale-sv/');
+
+        assert_eq(url('sv/menu-locale-sv'), $byId[0]['url'], 'a content id resolves to the localized URL');
+        assert_true($byId[0]['current'], 'the localized item is marked current');
+
+        $bySlug = menu_items_prepare([[
+            'type'     => 'page',
+            'label'    => 'About',
+            'slug'     => 'menu-locale-source',
+            'children' => [],
+        ]], '/sv/menu-locale-sv/');
+
+        assert_eq(url('sv/menu-locale-sv'), $bySlug[0]['url'], 'a stored default slug also builds the localized URL');
+        assert_false($bySlug[0]['broken']);
+    } finally {
+        if ($translationId > 0) {
+            db()->prepare("DELETE FROM content_translations WHERE id = :id")->execute(['id' => $translationId]);
+        }
+
+        if ($pageId > 0) {
+            db()->prepare("DELETE FROM content WHERE id = :id")->execute(['id' => $pageId]);
+        }
+
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        locale_set_current($oldLocale);
+    }
+});
+
 exit(test_summary());

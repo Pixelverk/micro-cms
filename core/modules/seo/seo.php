@@ -192,6 +192,12 @@ function seo_robots(array $page): string
         return 'noindex, follow';
     }
 
+    // A locale page without its own translation mirrors the default-language
+    // content; let crawlers follow it but not index it as a separate page.
+    if (!empty($page['locale_fallback'])) {
+        return 'noindex, follow';
+    }
+
     $meta = is_array($page['meta'] ?? null) ? $page['meta'] : [];
     $extra = trim((string) ($meta['robots_extra'] ?? ''));
 

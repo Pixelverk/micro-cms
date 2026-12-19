@@ -42,7 +42,7 @@ These are not up for renegotiation inside a phase:
 * **D — multi-language front end** (site locales in Settings, a translation per
   content item, non-default locale URL prefixes and the editor's locale
   switcher; default URLs unchanged). Phases D1–D7, with optional D8, in the
-  track at the end of this file. D1 shipped; D2–D7 planned; decisions
+  track at the end of this file. D1–D2 shipped; D3–D7 planned; decisions
   confirmed.
 * **E — structure refactor** (organisational only: `core/` grouped into modules
   plus the boundary fixes that make the modules point one way; no behaviour
@@ -2646,7 +2646,7 @@ comment describe the policy and the public-page exception.
 
 # Track D — multi-language front end
 
-**Status:** D1 shipped; D2–D7 planned; D8 optional. Decisions confirmed.
+**Status:** D1–D2 shipped; D3–D7 planned; D8 optional. Decisions confirmed.
 Revives the deferred design from `old-plan.md` and adapts it to the current
 admin shell, generic taxonomies, content package, search, static export and
 CSP.
@@ -2807,7 +2807,7 @@ a one-locale site do not change.
 | Phase | Work | Size |
 | --- | --- | --- |
 | **D1** | Locale setting, validation/Health, translation table and migration, locale helpers and cleanup. No public URL or editor change yet. **Shipped.** | M |
-| **D2** | Locale-aware front routing, loaders, content/menu URLs, fallback noindex, cache invalidation and path redirects. | L |
+| **D2** | Locale-aware front routing, loaders, content/menu URLs, fallback noindex, cache invalidation and path redirects. **Shipped.** | L |
 | **D3** | Canonical, hreflang, `og:locale`, JSON-LD `inLanguage`, sitemap locale URLs and alternates. | M |
 | **D4** | Admin locale switcher, translation save/preview, completeness, media/link scans. | L |
 | **D5** | Theme UI translation files, front helper and language switcher. | M |
@@ -2843,6 +2843,19 @@ refusals.
   a one-locale site's HTML, URLs and cache behaviour are unchanged.
 
 ### D2 — Locale-aware front content and URLs
+
+**Shipped.** The front router strips a non-default locale prefix, sets the
+request locale and keeps reserved routes and 404s in context. Content, page and
+listing loaders merge translations, walk localized parent slugs and mark
+fallbacks; `content_url()` and the shipped menu, header and listing links follow
+the current locale. Fallback pages are `noindex, follow`. With more than one
+locale a content save clears the whole page cache, and base path changes record
+redirects for default and fallback locale URLs. The default locale's URLs and
+HTML are unchanged. Tests cover default/translated/fallback pages, the locale
+home, nested paths, listings, menus, link resolution, cache invalidation,
+fallback-path redirects and locale-aware redirect conflict checks; the browser
+check covered the translated page, a fallback page, the locale home, the header
+link and the untouched default page.
 
 * Router: recognize and strip a non-default locale prefix, set the locale
   context, keep reserved endpoints global and keep 404s in the locale context.

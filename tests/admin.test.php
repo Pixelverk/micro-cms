@@ -253,6 +253,81 @@ t('invalidate_cache() removes a single page using its prefix', function () {
     invalidate_cache();
 });
 
+t('invalidate_cache() clears every locale page while more than one locale is enabled', function () {
+    $old = get_setting('locales');
+
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+
+    try {
+        file_put_contents(STORAGE_PATH . '/cache/about.html', 'x');
+        file_put_contents(STORAGE_PATH . '/cache/sv_about.html', 'y');
+
+        invalidate_cache('about', 'page');
+
+        assert_count(0, test_cache_files(), 'a single-page invalidation clears the locale copies too');
+    } finally {
+        if ($old === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $old);
+        }
+
+        invalidate_cache();
+    }
+});
+
+t('saving content clears cached locale pages while more than one locale is enabled', function () {
+    $oldLocales = get_setting('locales');
+    $id         = 0;
+
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+
+    try {
+        $id = seed_content([
+            'slug'         => 'locale-cache-page',
+            'title'        => 'Locale cache page',
+            'status'       => 'published',
+            'published_at' => time() - 10,
+        ]);
+
+        file_put_contents(STORAGE_PATH . '/cache/locale-cache-page.html', 'x');
+        file_put_contents(STORAGE_PATH . '/cache/sv_locale-cache-page.html', 'y');
+
+        save_content('page', 'locale-cache-page', [
+            'title'        => 'Locale cache page updated',
+            'status'       => 'published',
+            'published_at' => time() - 10,
+            'scheduled_at' => null,
+            'parent_id'    => null,
+            'layout'       => null,
+            'header'       => null,
+            'footer'       => null,
+            'meta'         => [],
+            'body'         => [],
+        ], $id);
+
+        assert_count(0, test_cache_files(), 'a content save clears every locale page');
+    } finally {
+        if ($id > 0 && function_exists('purge_content')) {
+            purge_content($id);
+        }
+
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        invalidate_cache();
+    }
+});
+
 t('the capability map covers every guarded admin page', function () {
     // Every page listed in the map must name a capability that exists.
     foreach (admin_page_capabilities() as $page => $capability) {

@@ -15,11 +15,17 @@ function route_request($path): array
     $path = trim($path, '/');
     $settings = load_settings();
 
+    // Only non-default locales have a prefix. The default locale keeps every
+    // current URL, including its content type prefixes.
+    ['path' => $path, 'locale' => $locale] = locale_path_split($path);
+
+    locale_set_current($locale);
+
     // Front page
     if ($path === '') {
         $homepageId = $settings['homepage_id'] ?? null;
         if ($homepageId) {
-            $item = load_content_by_id((int)$homepageId);
+            $item = load_content_by_id((int)$homepageId, $locale);
             if ($item) {
                 $path = $item['slug'] ?? '';
             }
@@ -111,7 +117,7 @@ function route_request($path): array
     }
 
     // Normal page: load by slug
-    $item = load_content_by_slug($path);
+    $item = load_content_by_slug($path, null, $locale);
     if ($item) {
         return $item;
     }
@@ -127,7 +133,7 @@ function load_fallback_404(): array
     http_response_code(404);
 
     // get the nice 404 page in theme
-    $page = load_content_by_slug('404');
+    $page = load_content_by_slug('404', null, default_locale());
 
     // if no nice 404 page exist, make an empty page and return that
     if (!$page) {
@@ -147,6 +153,7 @@ function load_fallback_404(): array
     }
 
     // return the nice 404 page
+    $page = content_with_locale($page, current_locale());
     $page['status'] = '404';
     return $page;
 }

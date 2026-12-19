@@ -115,7 +115,7 @@ CSS,
     <header id="<?= $id ?>" class="navbar navbar-expand-lg navbar-dark bg-dark">
         <div class="container px-5">
             <?php $brandLogo = site_logo_url(); ?>
-            <a href="<?= url() ?>" class="navbar-brand">
+            <a href="<?= e(locale_home_url()) ?>" class="navbar-brand">
                 <?php if ($brandLogo !== ''): ?>
                     <img src="<?= e($brandLogo) ?>" alt="<?= e((string) get_setting('site_title', 'Home')) ?>">
                 <?php else: ?>

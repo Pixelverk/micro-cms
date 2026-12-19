@@ -367,4 +367,59 @@ t('a taxonomy slug change keeps its old archive URL alive', function () {
     db()->prepare("DELETE FROM redirects WHERE from_path = ?")->execute(['category/old-topic']);
 });
 
+t('a base slug change records redirects for fallback locale URLs', function () {
+    redirects_reset();
+
+    $oldLocales = get_setting('locales');
+    $oldLocale  = current_locale();
+    $id         = 0;
+
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+    locale_set_current('en');
+
+    try {
+        $id = seed_content([
+            'slug'         => 'old-locale-slug',
+            'title'        => 'Moved page',
+            'status'       => 'published',
+            'published_at' => time() - 10,
+        ]);
+
+        $row = load_content_by_id($id);
+
+        save_content('page', 'new-locale-slug', [
+            'title'        => 'Moved page',
+            'status'       => 'published',
+            'published_at' => $row['published_at'],
+            'scheduled_at' => null,
+            'parent_id'    => null,
+            'layout'       => null,
+            'header'       => null,
+            'footer'       => null,
+            'meta'         => $row['meta'],
+            'body'         => $row['body'],
+        ], $id);
+
+        assert_eq('new-locale-slug', redirect_find('old-locale-slug')['to_path'] ?? null, 'the default URL is kept');
+        assert_eq('sv/new-locale-slug', redirect_find('sv/old-locale-slug')['to_path'] ?? null, 'the fallback locale URL is kept');
+    } finally {
+        if ($id > 0 && function_exists('purge_content')) {
+            purge_content($id);
+        }
+
+        redirects_reset();
+
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        locale_set_current($oldLocale);
+    }
+});
+
 exit(test_summary());

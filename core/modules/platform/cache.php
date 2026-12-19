@@ -29,8 +29,16 @@ function cache_file_for(string $request): string
 
 function invalidate_cache(string $path = '', string $type = ''): void
 {
+    $clearAll = $path === '/' || $path === '';
+
+    // With more than one locale, a changed page can surface under several
+    // locale URLs (and fallback copies), so the safe target is the whole cache.
+    if (!$clearAll && function_exists('site_locales') && count(site_locales()) > 1) {
+        $clearAll = true;
+    }
+
     // If path is empty, delete all cache files
-    if ($path === '/' || $path === '') {
+    if ($clearAll) {
         $files = glob(STORAGE_PATH . '/cache/*.html');
         if ($files) {
             foreach ($files as $file) {

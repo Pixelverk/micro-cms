@@ -81,13 +81,17 @@ function content_homepage_slug(): string
  * Load a content item by its full slug path, honouring URL prefixes and
  * parent/child nesting.
  */
-function load_content_by_slug(string $slug, ?string $type = null): ?array
+function load_content_by_slug(string $slug, ?string $type = null, ?string $locale = null): ?array
 {
     $theme    = theme_config();
     $settings = load_settings();
     $types    = array_keys($theme['content_types'] ?? []);
     $prefixes = $settings['content_prefixes'] ?? [];
     $visible  = content_visibility_sql();
+
+    $defaultLocale = default_locale();
+    $locale        = $locale ?? current_locale();
+    $localized     = $locale !== $defaultLocale;
 
     $pdo = db();
 
@@ -120,15 +124,31 @@ function load_content_by_slug(string $slug, ?string $type = null): ?array
 
         // Walk the hierarchy
         foreach ($segments as $segment) {
-            $sql = "
-                SELECT *
-                FROM content
-                WHERE slug = :slug
-                  AND type = :type
-                  AND parent_id " . ($parentId === null ? 'IS NULL' : '= :parent_id') . "
-                  {$visible['sql']}
-                LIMIT 1
-            ";
+            $parentClause = $parentId === null ? 'IS NULL' : '= :parent_id';
+
+            if ($localized) {
+                $sql = "
+                    SELECT c.*
+                    FROM content c
+                    LEFT JOIN content_translations t
+                      ON t.content_id = c.id AND t.locale = :locale
+                    WHERE (CASE WHEN t.slug IS NOT NULL AND t.slug <> '' THEN t.slug ELSE c.slug END) = :slug
+                      AND c.type = :type
+                      AND c.parent_id {$parentClause}
+                      {$visible['sql']}
+                    LIMIT 1
+                ";
+            } else {
+                $sql = "
+                    SELECT c.*
+                    FROM content c
+                    WHERE c.slug = :slug
+                      AND c.type = :type
+                      AND c.parent_id {$parentClause}
+                      {$visible['sql']}
+                    LIMIT 1
+                ";
+            }
 
             $params = array_merge($visible['params'], [
                 'slug' => $segment,
@@ -137,6 +157,10 @@ function load_content_by_slug(string $slug, ?string $type = null): ?array
 
             if ($parentId !== null) {
                 $params['parent_id'] = $parentId;
+            }
+
+            if ($localized) {
+                $params['locale'] = $locale;
             }
 
             $stmt = $pdo->prepare($sql);
@@ -172,10 +196,13 @@ function load_content_by_slug(string $slug, ?string $type = null): ?array
         // header/footer from content type settings
         $ctConfig = $theme['content_types'][$ct] ?? [];
 
-        // Full public path (prefix + nested segments), used for canonical URLs.
-        $path = ($prefix ? $prefix . '/' : '') . $relativeSlug;
+        // Full public path (locale, prefix, nested segments), used for canonical
+        // URLs and links built from the page.
+        $path = ($localized ? $locale . '/' : '')
+            . ($prefix ? $prefix . '/' : '')
+            . $relativeSlug;
 
-        return [
+        $page = [
             'id'           => (int) $row['id'],
             'parent_id'    => $row['parent_id'] !== null ? (int) $row['parent_id'] : null,
             'type'         => $ct,
@@ -196,6 +223,8 @@ function load_content_by_slug(string $slug, ?string $type = null): ?array
             'categories'   => $tax['category'] ?? [],
             'tags'         => $tax['tag'] ?? [],
         ];
+
+        return content_with_locale($page, $locale);
     }
 
     return null;
@@ -211,7 +240,16 @@ function load_content_by_slug(string $slug, ?string $type = null): ?array
  */
 function list_content(string $type, array $filters = []): array
 {
-    return content_list_rows($type, $filters, content_visibility_sql(), false);
+    $rows = content_list_rows($type, $filters, content_visibility_sql(), false);
+
+    return array_map(
+        static function (array $row) use ($type): array {
+            $row['type'] = $row['type'] ?? $type;
+
+            return content_with_locale($row, current_locale());
+        },
+        $rows
+    );
 }
 
 
@@ -334,6 +372,7 @@ function list_content_page(string $type, int $page = 1, int $perPage = 10, array
         $item['id']           = (int) $item['id'];
         $item['published_at'] = $item['published_at'] !== null ? (int) $item['published_at'] : null;
         $item['meta']         = $item['meta'] ? json_decode((string) $item['meta'], true) : [];
+        $item                 = content_with_locale($item, current_locale());
     }
     unset($item);
 
@@ -351,7 +390,7 @@ function list_recent_content(string $type, int $limit = 3): array
     $limit = max(1, min($limit, 50));
 
     $stmt = $pdo->prepare("
-        SELECT id, slug, title, status, published_at, meta
+        SELECT id, slug, title, status, type, published_at, meta
         FROM content
         WHERE type = :type
           AND status = 'published'
@@ -371,6 +410,7 @@ function list_recent_content(string $type, int $limit = 3): array
         $item['id'] = (int) $item['id'];
         $item['published_at'] = (int) $item['published_at'];
         $item['meta'] = $item['meta'] ? json_decode($item['meta'], true) : [];
+        $item = content_with_locale($item, current_locale());
         $items[] = $item;
     }
 
@@ -382,9 +422,11 @@ function list_recent_content(string $type, int $limit = 3): array
 /**
  * Load a content item by ID, honouring front-end visibility.
  */
-function load_content_by_id(int $id): ?array
+function load_content_by_id(int $id, ?string $locale = null): ?array
 {
-    return content_load_by_id_with_visibility($id, content_visibility_sql());
+    $row = content_load_by_id_with_visibility($id, content_visibility_sql());
+
+    return $row !== null ? content_with_locale($row, $locale) : null;
 }
 
 
@@ -804,12 +846,18 @@ function save_content(string $type, string $slug, array $data, ?int $id = null, 
     // A live path outranks a redirect. Renaming a page back, or creating one on a
     // path an old entry still owns, has to clear that entry: the front end serves
     // a redirect before it routes, so leaving it would hide the page.
-    if ($status === 'published' && function_exists('redirect_forget_path') && function_exists('redirect_content_path')) {
-        redirect_forget_path(redirect_content_path($type, [
+    if ($status === 'published') {
+        $liveRow = [
             'id'        => $idToReturn,
             'slug'      => $slug,
             'parent_id' => $parentId,
-        ]));
+        ];
+
+        if (function_exists('redirect_forget_content_paths')) {
+            redirect_forget_content_paths($type, $liveRow);
+        } elseif (function_exists('redirect_forget_path') && function_exists('redirect_content_path')) {
+            redirect_forget_path(redirect_content_path($type, $liveRow));
+        }
     }
 
     // A published item that moved keeps its old URL alive with a 301, so a slug
@@ -881,20 +929,41 @@ function content_url_prefix(string $type): string
  * Rows of one content type, with just what building a full slug path needs.
  *
  * Trashed rows are excluded; drafts are not, because a published child still
- * lives under its parent's slug.
+ * lives under its parent's slug. A locale uses each translation's slug where
+ * one exists, so a full path can be built for it; the default is the current
+ * locale.
  *
  * @return list<array{id: int, type: string, slug: string, parent_id: int|null}>
  */
-function content_path_rows(string $type): array
+function content_path_rows(string $type, ?string $locale = null): array
 {
-    $stmt = db()->prepare("
-        SELECT id, type, slug, parent_id
-        FROM content
-        WHERE type = :type
-          AND deleted_at IS NULL
-        ORDER BY id ASC
-    ");
-    $stmt->execute(['type' => $type]);
+    $locale    = $locale ?? current_locale();
+    $localized = $locale !== default_locale();
+    $pdo       = db();
+
+    if ($localized) {
+        $stmt = $pdo->prepare("
+            SELECT c.id, c.type,
+                   CASE WHEN t.slug IS NOT NULL AND t.slug <> '' THEN t.slug ELSE c.slug END AS slug,
+                   c.parent_id
+            FROM content c
+            LEFT JOIN content_translations t
+              ON t.content_id = c.id AND t.locale = :locale
+            WHERE c.type = :type
+              AND c.deleted_at IS NULL
+            ORDER BY c.id ASC
+        ");
+        $stmt->execute(['type' => $type, 'locale' => $locale]);
+    } else {
+        $stmt = $pdo->prepare("
+            SELECT id, type, slug, parent_id
+            FROM content
+            WHERE type = :type
+              AND deleted_at IS NULL
+            ORDER BY id ASC
+        ");
+        $stmt->execute(['type' => $type]);
+    }
 
     $rows = [];
 
@@ -958,15 +1027,32 @@ function content_locale_root_collision(string $code, ?array $settings = null): ?
  * an archive listing and a card cannot each build it slightly differently.
  *
  * @param array<string, mixed> $row A content row, or any array with type, slug and parent_id.
- * @param list<array<string, mixed>> $allRows Rows of the same type; loaded when omitted.
+ * @param list<array<string, mixed>> $allRows Rows of the same type for the same locale; loaded when omitted.
+ * @param string|null $locale Defaults to the current locale.
  */
-function content_url(array $row, array $allRows = []): string
+function content_url(array $row, array $allRows = [], ?string $locale = null): string
 {
-    $type   = (string) ($row['type'] ?? '');
-    $prefix = content_url_prefix($type);
-    $path   = build_full_slug($row, $allRows !== [] ? $allRows : content_path_rows($type));
+    $locale    = $locale ?? current_locale();
+    $type      = (string) ($row['type'] ?? '');
+    $prefix    = content_url_prefix($type);
+    $rows      = $allRows !== [] ? $allRows : content_path_rows($type, $locale);
+    $localized = $row;
 
-    return url(($prefix !== '' ? $prefix . '/' : '') . $path);
+    // A caller may hand us the base row (a menu target, for example). Use the
+    // row's localized slug from the path rows when one is there.
+    if (!empty($row['id'])) {
+        foreach ($rows as $candidate) {
+            if ((int) ($candidate['id'] ?? 0) === (int) $row['id']) {
+                $localized['slug'] = (string) ($candidate['slug'] ?? $row['slug'] ?? '');
+                break;
+            }
+        }
+    }
+
+    $path         = build_full_slug($localized, $rows);
+    $localePrefix = $locale === default_locale() ? '' : trim($locale, '/') . '/';
+
+    return url($localePrefix . ($prefix !== '' ? $prefix . '/' : '') . $path);
 }
 
 
@@ -1051,6 +1137,9 @@ function content_link_resolves(string $href): bool
         return false;
     }
 
+    $fullPath = $path;
+    ['path' => $path, 'locale' => $locale] = locale_path_split($path);
+
     if ($path === '') {
         $homepageId = (int) (load_settings()['homepage_id'] ?? 0);
 
@@ -1058,10 +1147,8 @@ function content_link_resolves(string $href): bool
             return false;
         }
 
-        $home = load_content_by_id($homepageId);
-
         // A homepage that is not itself reachable (a draft, say) 404s at /.
-        return is_array($home) && content_link_resolves(content_url($home));
+        return load_content_by_id($homepageId) !== null;
     }
 
     if (in_array($path, ['search', 'sitemap.xml', 'robots.txt', 'site.webmanifest'], true)) {
@@ -1084,12 +1171,12 @@ function content_link_resolves(string $href): bool
 
     // A redirect is served before routing, so it resolves for a visitor.
     foreach (redirect_all() as $row) {
-        if (redirect_normalize_path((string) $row['from_path']) === $path) {
+        if (redirect_normalize_path((string) $row['from_path']) === $fullPath) {
             return true;
         }
     }
 
-    return load_content_by_slug($path) !== null;
+    return load_content_by_slug($path, null, $locale) !== null;
 }
 
 

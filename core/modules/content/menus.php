@@ -222,8 +222,10 @@ function menu_item_target(array $item, array &$context): array
         return ['url' => '', 'broken' => true];
     }
 
-    $row = null;
-    $id  = (int) ($item['content_id'] ?? 0);
+    $locale        = current_locale();
+    $defaultLocale = default_locale();
+    $row           = null;
+    $id            = (int) ($item['content_id'] ?? 0);
 
     if ($id > 0) {
         // Front visibility: a draft or trashed page is not something the public
@@ -236,8 +238,11 @@ function menu_item_target(array $item, array &$context): array
     }
 
     if ($row === null && $slug !== '') {
-        $context['rows'][$type] ??= content_path_rows($type);
-        $candidate = menu_content_row_by_slug($type, $slug, $context['rows'][$type]);
+        // Stored menu slugs are the default-language paths. Resolve them there,
+        // then build the URL below for the locale being rendered.
+        $defaultKey = $type . '|' . $defaultLocale;
+        $context['rows'][$defaultKey] ??= content_path_rows($type, $defaultLocale);
+        $candidate = menu_content_row_by_slug($type, $slug, $context['rows'][$defaultKey]);
 
         if ($candidate !== null) {
             $row = load_content_by_id((int) $candidate['id']);
@@ -248,9 +253,10 @@ function menu_item_target(array $item, array &$context): array
         return ['url' => '', 'broken' => true];
     }
 
-    $context['rows'][$type] ??= content_path_rows($type);
+    $localeKey = $type . '|' . $locale;
+    $context['rows'][$localeKey] ??= content_path_rows($type, $locale);
 
-    return ['url' => content_url($row, $context['rows'][$type]), 'broken' => false];
+    return ['url' => content_url($row, $context['rows'][$localeKey], $locale), 'broken' => false];
 }
 
 /**

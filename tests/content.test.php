@@ -708,4 +708,262 @@ t('content_broken_links() finds dead links in props and rich text', function () 
     assert_eq(['/gone-for-good/', '/also-gone/'], array_column($findings, 'href'));
 });
 
+t('locale URLs use translated slugs and fall back per item', function () {
+    $oldLocales = get_setting('locales');
+    $oldLocale  = current_locale();
+    $translationId = 0;
+    $pageId        = 0;
+    $fallbackId    = 0;
+
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+    locale_set_current('en');
+
+    try {
+        $pageId = seed_content([
+            'slug'         => 'locale-source',
+            'title'        => 'Locale Source',
+            'status'       => 'published',
+            'published_at' => time() - 10,
+        ]);
+        $fallbackId = seed_content([
+            'slug'         => 'locale-fallback',
+            'title'        => 'Locale Fallback',
+            'status'       => 'published',
+            'published_at' => time() - 10,
+        ]);
+
+        $page = load_content_by_slug('locale-source');
+        assert_true(is_array($page), 'the default page resolves');
+        assert_eq(url('locale-source'), content_url($page), 'the default URL is unchanged');
+
+        $translationId = seed_content_translation((int) $page['id'], 'sv', [
+            'title' => 'Om oss',
+            'slug'  => 'locale-source-sv',
+            'meta'  => $page['meta'] ?? [],
+            'body'  => $page['components'] ?? [],
+        ]);
+
+        locale_set_current('sv');
+
+        assert_eq(url('sv/locale-source-sv'), content_url($page), 'links follow the current locale and translated slug');
+        assert_eq(url('sv/locale-source-sv'), content_url($page, [], 'sv'), 'an explicit locale works too');
+
+        $translated = load_content_by_slug('locale-source-sv');
+        assert_true(is_array($translated), 'the translated slug resolves');
+        assert_eq('Om oss', $translated['title']);
+        assert_eq('sv/locale-source-sv', $translated['path']);
+        assert_eq(false, $translated['locale_fallback']);
+
+        assert_eq(null, load_content_by_slug('locale-source'), 'the default slug is not also live in that locale');
+
+        $fallback = load_content_by_slug('locale-fallback');
+        assert_true(is_array($fallback), 'a page without a translation still resolves');
+        assert_eq(true, $fallback['locale_fallback'], 'and is marked as a fallback');
+        assert_eq('Locale Fallback', $fallback['title']);
+        assert_eq('sv/locale-fallback', $fallback['path']);
+
+        assert_true(content_link_resolves('/sv/locale-source-sv/'), 'locale link resolution uses the translation');
+        assert_false(content_link_resolves('/sv/locale-source/'), 'the default slug does not resolve in the locale');
+        assert_true(content_link_resolves('/sv/'), 'the locale root resolves while the homepage is live');
+    } finally {
+        if ($translationId > 0) {
+            db()->prepare("DELETE FROM content_translations WHERE id = :id")->execute(['id' => $translationId]);
+        }
+
+        foreach ([$pageId, $fallbackId] as $id) {
+            if ($id > 0) {
+                db()->prepare("DELETE FROM content WHERE id = :id")->execute(['id' => $id]);
+            }
+        }
+
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        locale_set_current($oldLocale);
+    }
+});
+
+t('a nested localized path walks translated parent slugs', function () {
+    $oldLocales = get_setting('locales');
+    $oldLocale  = current_locale();
+    $parentId = 0;
+    $childId  = 0;
+    $translationIds = [];
+
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+    locale_set_current('en');
+
+    try {
+        $parentId = seed_content([
+            'slug'         => 'locale-parent',
+            'title'        => 'Locale Parent',
+            'status'       => 'published',
+            'published_at' => time() - 10,
+        ]);
+        $childId = seed_content([
+            'slug'         => 'locale-child',
+            'title'        => 'Locale Child',
+            'parent_id'    => $parentId,
+            'status'       => 'published',
+            'published_at' => time() - 10,
+        ]);
+
+        $translationIds[] = seed_content_translation($parentId, 'sv', [
+            'title' => 'Lokala föräldern',
+            'slug'  => 'locale-parent-sv',
+        ]);
+        $translationIds[] = seed_content_translation($childId, 'sv', [
+            'title' => 'Lokala barnet',
+            'slug'  => 'locale-child-sv',
+        ]);
+
+        locale_set_current('sv');
+
+        $child = load_content_by_slug('locale-parent-sv/locale-child-sv');
+        assert_true(is_array($child), 'the nested translated path resolves');
+        assert_eq('Lokala barnet', $child['title']);
+        assert_eq('sv/locale-parent-sv/locale-child-sv', $child['path']);
+        assert_eq(
+            url('sv/locale-parent-sv/locale-child-sv'),
+            content_url($child),
+            'links build the same nested path'
+        );
+        assert_eq(null, load_content_by_slug('locale-parent/locale-child'), 'the base nested path is not live');
+    } finally {
+        foreach ($translationIds as $translationId) {
+            db()->prepare("DELETE FROM content_translations WHERE id = :id")->execute(['id' => $translationId]);
+        }
+
+        foreach ([$childId, $parentId] as $id) {
+            if ($id > 0) {
+                db()->prepare("DELETE FROM content WHERE id = :id")->execute(['id' => $id]);
+            }
+        }
+
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        locale_set_current($oldLocale);
+    }
+});
+
+t('front listing helpers and theme links follow the current locale', function () {
+    $oldLocales = get_setting('locales');
+    $oldLocale  = current_locale();
+    $postId = 0;
+    $pageId = 0;
+    $translationId = 0;
+
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+    locale_set_current('en');
+
+    try {
+        $postId = seed_content([
+            'type'         => 'blog_post',
+            'slug'         => 'locale-listing-post',
+            'title'        => 'Locale Listing Post',
+            'status'       => 'published',
+            'published_at' => time() - 10,
+            'meta'         => ['excerpt' => 'English excerpt'],
+            'body'         => [],
+        ]);
+        $translationId = seed_content_translation($postId, 'sv', [
+            'title' => 'Lokalt listinlägg',
+            'slug'  => 'locale-listing-post-sv',
+            'meta'  => ['excerpt' => 'Svensk sammanfattning'],
+        ]);
+        $pageId = seed_content([
+            'slug'         => 'locale-listing-page',
+            'title'        => 'Locale Listing Page',
+            'status'       => 'published',
+            'published_at' => time() - 5,
+            'body'         => [[
+                'type'     => 'blog-stories-section',
+                'props'    => ['title' => 'Stories', 'limit' => '50'],
+                'children' => [],
+            ]],
+        ]);
+
+        locale_set_current('sv');
+
+        $post = null;
+        foreach (list_recent_content('blog_post', 50) as $item) {
+            if ((int) $item['id'] === $postId) {
+                $post = $item;
+                break;
+            }
+        }
+
+        assert_true($post !== null, 'the post is in the recent listing');
+        assert_eq('Lokalt listinlägg', $post['title']);
+        assert_eq('Svensk sammanfattning', $post['meta']['excerpt'] ?? null);
+        assert_eq('blog_post', $post['type'] ?? null);
+        assert_eq(url('sv/blog/locale-listing-post-sv'), content_url($post));
+
+        $listedViaList = null;
+        foreach (list_content('blog_post') as $item) {
+            if ((int) $item['id'] === $postId) {
+                $listedViaList = $item;
+                break;
+            }
+        }
+
+        assert_true($listedViaList !== null, 'the post is in list_content()');
+        assert_eq('Lokalt listinlägg', $listedViaList['title']);
+        assert_eq(url('sv/blog/locale-listing-post-sv'), content_url($listedViaList));
+
+        $listed = null;
+        foreach (list_content_page('blog_post', 1, 50)['items'] as $item) {
+            if ((int) $item['id'] === $postId) {
+                $listed = $item;
+                break;
+            }
+        }
+
+        assert_true($listed !== null, 'the post is in the paginated listing');
+        assert_eq('Lokalt listinlägg', $listed['title']);
+        assert_eq(url('sv/blog/locale-listing-post-sv'), content_url($listed));
+
+        $byId = load_content_by_id($postId);
+        assert_eq('Lokalt listinlägg', $byId['title'], 'the by-id loader uses the current locale too');
+
+        $html = render_page(load_content_by_slug('locale-listing-page'))['body'];
+        assert_contains('href="/sv/blog/locale-listing-post-sv/"', $html, 'a listing component links to the localized post');
+        assert_contains('href="/sv/" class="navbar-brand"', $html, 'the header home link stays in the locale');
+    } finally {
+        if ($translationId > 0) {
+            db()->prepare("DELETE FROM content_translations WHERE id = :id")->execute(['id' => $translationId]);
+        }
+
+        foreach ([$pageId, $postId] as $id) {
+            if ($id > 0) {
+                db()->prepare("DELETE FROM content WHERE id = :id")->execute(['id' => $id]);
+            }
+        }
+
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        locale_set_current($oldLocale);
+    }
+});
+
 exit(test_summary());

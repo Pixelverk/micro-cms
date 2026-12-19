@@ -2429,6 +2429,124 @@ t('taxonomy terms are shared across the content types that offer them', function
     $pdo->prepare("DELETE FROM taxonomy WHERE slug = 'shared-marker'")->execute();
 });
 
+t('a locale URL renders its translation, falls back with noindex and leaves the default site alone', function () use ($base) {
+    $oldLocales = get_setting('locales');
+    $oldLocale  = current_locale();
+    $oldHomepage = get_setting('homepage_id');
+    $translationId = 0;
+    $homeTranslationId = 0;
+    $pageId        = 0;
+    $fallbackId    = 0;
+    $homeId        = 0;
+
+    test_clear_cache_files();
+
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+    locale_set_current('en');
+
+    try {
+        $pageId = seed_content([
+            'slug'         => 'locale-source',
+            'title'        => 'Locale Source',
+            'status'       => 'published',
+            'published_at' => time() - 10,
+        ]);
+        $fallbackId = seed_content([
+            'slug'         => 'locale-fallback',
+            'title'        => 'Locale Fallback',
+            'status'       => 'published',
+            'published_at' => time() - 10,
+        ]);
+        $homeId = seed_content([
+            'slug'         => 'locale-home',
+            'title'        => 'Locale Home',
+            'status'       => 'published',
+            'published_at' => time() - 10,
+        ]);
+        set_setting('homepage_id', $homeId);
+
+        $page = load_content_by_slug('locale-source');
+        assert_true(is_array($page), 'the default source page resolves');
+
+        $translationId = seed_content_translation((int) $page['id'], 'sv', [
+            'title' => 'Locale Source SV',
+            'slug'  => 'locale-source-sv',
+            'meta'  => $page['meta'] ?? [],
+            'body'  => $page['components'] ?? [],
+        ]);
+
+        test_clear_cache_files();
+
+        [$status, $body] = http('GET', $base . '/sv/locale-source-sv/', false);
+        assert_eq(200, $status, 'the translated URL serves');
+        assert_contains("<html lang='sv'>", $body);
+        assert_contains('Locale Source SV', $body);
+        assert_not_contains("content='noindex, follow'", $body, 'an existing translation is indexable');
+
+        [$status, $fallback] = http('GET', $base . '/sv/locale-fallback/', false);
+        assert_eq(200, $status, 'a page without a translation still serves');
+        assert_contains("<html lang='sv'>", $fallback);
+        assert_contains('Locale Fallback', $fallback);
+        assert_contains("<meta name='robots' content='noindex, follow'>", $fallback, 'fallback content is noindex');
+
+        [$status, $missing] = http('GET', $base . '/sv/locale-source/', false);
+        assert_eq(404, $status, 'the default slug is not live under the locale when a translation slug exists');
+        assert_contains("<html lang='sv'>", $missing, 'the 404 keeps the locale context');
+
+        [$status, $home] = http('GET', $base . '/sv/', false);
+        assert_eq(200, $status, 'the locale root serves the homepage');
+        assert_contains("<html lang='sv'>", $home);
+        assert_contains("<meta name='robots' content='noindex, follow'>", $home, 'a fallback homepage is noindex');
+
+        $homeTranslationId = seed_content_translation($homeId, 'sv', [
+            'title' => 'Locale Home SV',
+            'slug'  => 'locale-home-sv',
+        ]);
+        test_clear_cache_files();
+
+        [$status, $translatedHome] = http('GET', $base . '/sv/', false);
+        assert_eq(200, $status, 'the translated locale root serves');
+        assert_contains('Locale Home SV', $translatedHome);
+        assert_not_contains("content='noindex, follow'", $translatedHome, 'a translated homepage is indexable');
+
+        [$status, $default] = http('GET', $base . '/locale-source/', false);
+        assert_eq(200, $status, 'the default URL is untouched');
+        assert_contains("<html lang='en'>", $default);
+        assert_contains('Locale Source', $default);
+    } finally {
+        if ($translationId > 0) {
+            db()->prepare("DELETE FROM content_translations WHERE id = :id")->execute(['id' => $translationId]);
+        }
+        if ($homeTranslationId > 0) {
+            db()->prepare("DELETE FROM content_translations WHERE id = :id")->execute(['id' => $homeTranslationId]);
+        }
+
+        foreach ([$pageId, $fallbackId, $homeId] as $id) {
+            if ($id > 0) {
+                db()->prepare("DELETE FROM content WHERE id = :id")->execute(['id' => $id]);
+            }
+        }
+
+        if ($oldHomepage === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'homepage_id'")->execute();
+        } else {
+            set_setting('homepage_id', $oldHomepage);
+        }
+
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        locale_set_current($oldLocale);
+        test_clear_cache_files();
+    }
+});
+
 // ---------------------------------------------------------------------------
 // Shut the server down
 // ---------------------------------------------------------------------------

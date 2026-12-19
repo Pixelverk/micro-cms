@@ -24,7 +24,6 @@ CSS,
     $image = $meta['thumbnail'] ?? $meta['image'] ?? ':placeholder';
     $imageUrl = resolve_image_value((string) $image, 1200);
     $excerpt = $meta['excerpt'] ?? '';
-    $slug = $post['slug'] ?? '';
     ?>
     <section id="<?= e($id) ?>" class="py-5">
         <div class="container px-5">
@@ -37,7 +36,7 @@ CSS,
                                 <div class="badge bg-primary bg-gradient rounded-pill mb-2">News</div>
                                 <div class="h2 fw-bolder"><?= e($post['title']) ?></div>
                                 <?php if ($excerpt): ?><p><?= e($excerpt) ?></p><?php endif; ?>
-                                <a class="stretched-link text-decoration-none" href="<?= e(url('blog/' . $slug)) ?>">Read more <?= theme_icon('arrow-right') ?></a>
+                                <a class="stretched-link text-decoration-none" href="<?= e(content_url($post)) ?>">Read more <?= theme_icon('arrow-right') ?></a>
                             </div>
                         </div>
                         <div class="col-lg-6 col-xl-7">

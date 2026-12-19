@@ -125,6 +125,40 @@ function seed_content(array $overrides = []): int
 }
 
 /**
+ * Insert a translation row for a content item. Arrays are JSON-encoded, like
+ * seed_content().
+ */
+function seed_content_translation(int $contentId, string $locale, array $overrides = []): int
+{
+    $now = time();
+
+    $row = array_merge([
+        'content_id'  => $contentId,
+        'locale'      => $locale,
+        'title'       => 'Translated',
+        'slug'        => 'translated-' . strtolower($locale),
+        'meta'        => '{}',
+        'body'        => '[]',
+        'search_text' => null,
+        'created_at'  => $now,
+        'updated_at'  => $now,
+    ], $overrides);
+
+    foreach (['meta', 'body'] as $jsonColumn) {
+        if (is_array($row[$jsonColumn])) {
+            $row[$jsonColumn] = json_encode($row[$jsonColumn], JSON_THROW_ON_ERROR);
+        }
+    }
+
+    db()->prepare("
+        INSERT INTO content_translations (content_id, locale, title, slug, meta, body, search_text, created_at, updated_at)
+        VALUES (:content_id, :locale, :title, :slug, :meta, :body, :search_text, :created_at, :updated_at)
+    ")->execute($row);
+
+    return (int) db()->lastInsertId();
+}
+
+/**
  * Entry names in a zip, using ZipArchive when present and PharData otherwise.
  *
  * @return list<string>

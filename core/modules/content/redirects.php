@@ -224,22 +224,43 @@ function redirect_record_slug_change(string $type, array $oldRow, array $newRow)
         return null;
     }
 
-    $rows    = function_exists('content_path_rows') ? content_path_rows($type) : [];
-    $oldPath = redirect_content_path($type, $oldRow, $rows);
-    $newPath = redirect_content_path($type, $newRow, $rows);
+    $firstId = null;
 
-    if ($oldPath === '' || $oldPath === $newPath || redirect_is_reserved($oldPath)) {
-        return null;
+    foreach (array_keys(site_locales()) as $locale) {
+        $oldPath = redirect_content_path($type, $oldRow, [], $locale);
+        $newPath = redirect_content_path($type, $newRow, [], $locale);
+
+        if ($oldPath === '' || $oldPath === $newPath || redirect_is_reserved($oldPath)) {
+            continue;
+        }
+
+        try {
+            $id = redirect_save($oldPath, $newPath, 301);
+
+            if ($firstId === null) {
+                $firstId = $id;
+            }
+        } catch (Throwable $exception) {
+            // The move itself has already succeeded; a URL that could not be
+            // kept alive is worth a log line, not a failed save.
+            debug_log('redirect not recorded for /' . $oldPath . '/: ' . $exception->getMessage());
+        }
     }
 
-    try {
-        return redirect_save($oldPath, $newPath, 301);
-    } catch (Throwable $exception) {
-        // The move itself has already succeeded; a URL that could not be kept
-        // alive is worth a log line, not a failed save.
-        debug_log('redirect not recorded for /' . $oldPath . '/: ' . $exception->getMessage());
+    return $firstId;
+}
 
-        return null;
+/**
+ * Drop redirects on every live locale URL of a content item.
+ */
+function redirect_forget_content_paths(string $type, array $row): void
+{
+    foreach (array_keys(site_locales()) as $locale) {
+        $path = redirect_content_path($type, $row, [], $locale);
+
+        if ($path !== '') {
+            redirect_forget_path($path);
+        }
     }
 }
 
@@ -277,24 +298,42 @@ function redirect_record_taxonomy_slug_change(string $kind, string $oldSlug, str
 }
 
 /**
- * Where a content row lives: its type's prefix plus its parents' slugs.
+ * Where a content row lives: its locale, the type's prefix and its parents'
+ * slugs.
  *
  * @param list<array<string, mixed>> $rows Rows of the same type, when the caller has them.
+ * @param string|null $locale Defaults to the default locale.
  */
-function redirect_content_path(string $type, array $row, array $rows = []): string
+function redirect_content_path(string $type, array $row, array $rows = [], ?string $locale = null): string
 {
     if (!function_exists('build_full_slug')) {
         return '';
     }
 
+    $locale = $locale ?? default_locale();
+
     if ($rows === [] && function_exists('content_path_rows')) {
-        $rows = content_path_rows($type);
+        $rows = content_path_rows($type, $locale);
     }
 
-    $settings = load_settings();
-    $prefix   = (string) ($settings['content_prefixes'][$type] ?? '');
+    $localized = $row;
 
-    return trim(($prefix !== '' ? $prefix . '/' : '') . build_full_slug($row, $rows), '/');
+    if ($locale !== default_locale() && !empty($row['id']) && function_exists('content_translation')) {
+        $translation = content_translation((int) $row['id'], $locale);
+
+        if ($translation !== null) {
+            $localized['slug'] = $translation['slug'];
+        }
+    }
+
+    $prefix = trim((string) content_url_prefix($type), '/');
+    $path   = trim(($prefix !== '' ? $prefix . '/' : '') . build_full_slug($localized, $rows), '/');
+
+    if ($locale !== default_locale()) {
+        $path = trim($locale . '/' . $path, '/');
+    }
+
+    return $path;
 }
 
 /**
@@ -396,8 +435,24 @@ function redirect_shadowed_content(string $path): string
         return '';
     }
 
+    ['path' => $lookupPath, 'locale' => $locale] = locale_path_split($path);
+
+    if ($lookupPath === '') {
+        $homepageId = (int) (load_settings()['homepage_id'] ?? 0);
+
+        if ($homepageId > 0) {
+            $home = load_content_by_id($homepageId);
+
+            if ($home !== null) {
+                return (string) ($home['title'] ?? '');
+            }
+        }
+
+        return '';
+    }
+
     // An archive lives at any declared taxonomy's url_prefix.
-    $parts = explode('/', $path);
+    $parts = explode('/', $lookupPath);
 
     if (count($parts) === 2) {
         foreach (theme_taxonomies() as $taxonomyName => $taxonomyConfig) {
@@ -416,9 +471,9 @@ function redirect_shadowed_content(string $path): string
         return '';
     }
 
-    $row = load_content_by_slug($path);
+    $row = load_content_by_slug($lookupPath, null, $locale);
 
-    return $row !== null ? (string) ($row['title'] ?? $path) : '';
+    return $row !== null ? (string) ($row['title'] ?? $lookupPath) : '';
 }
 
 /**

@@ -237,6 +237,7 @@ function bootstrap_core(): void
 
     // content
     require_once CORE_PATH . '/modules/content/content.php';
+    require_once CORE_PATH . '/modules/content/translations.php';
     require_once CORE_PATH . '/modules/content/taxonomy.php';
     require_once CORE_PATH . '/modules/content/trash.php';
     require_once CORE_PATH . '/modules/content/components.php';

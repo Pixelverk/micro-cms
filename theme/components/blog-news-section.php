@@ -26,7 +26,7 @@ return [
                     <?php foreach ($posts as $post): ?>
                         <div class="mb-4">
                             <div class="small text-muted"><?= e(format_date((int) $post['published_at'])) ?></div>
-                            <a class="link-dark" href="<?= e(url('blog/' . $post['slug'])) ?>"><h3><?= e($post['title']) ?></h3></a>
+                            <a class="link-dark" href="<?= e(content_url($post)) ?>"><h3><?= e($post['title']) ?></h3></a>
                         </div>
                     <?php endforeach; ?>
                     <?php if (!$posts): ?><p class="text-muted">No published posts yet.</p><?php endif; ?>
