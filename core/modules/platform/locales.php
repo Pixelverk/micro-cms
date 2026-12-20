@@ -354,9 +354,11 @@ function locale_prefix_collision(string $code, array $settings): string
     }
 
     $theme = theme_config();
+    $entries = locale_setting_entries($settings);
+    $default = (string) ($entries[0]['code'] ?? default_locale());
 
     foreach ($theme['content_types'] ?? [] as $type => $config) {
-        $prefix = trim((string) ($settings['content_prefixes'][$type] ?? ($config['url_prefix'] ?? '')), '/');
+        $prefix = content_url_prefix_for_settings((string) $type, $default, $settings);
 
         if ($prefix !== '' && strcasecmp($prefix, $code) === 0) {
             return "the '{$type}' content type prefix";

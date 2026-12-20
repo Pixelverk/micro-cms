@@ -13,6 +13,8 @@ $pdo = db();
 $settings = load_settings();
 $pages    = list_content('page');
 $theme    = theme_config();
+$defaultLocaleCode = default_locale();
+$defaultLocaleLabel = (string) (site_locales()[$defaultLocaleCode] ?? $defaultLocaleCode);
 
 $availableLayouts = $theme['layouts'] ?? [];
 $availableHeaders = $theme['headers'] ?? [];
@@ -289,6 +291,7 @@ $settingGroups = [
         'icon'    => 'label',
         'columns' => 3,
         'fields'  => [], // filled with the prefix_* fields below
+        'language_tabs' => true,
     ],
 ];
 
@@ -299,9 +302,41 @@ $settingSpanFields = ['locales', 'media_sizes', 'robots_extra', 'maintenance_mes
 // ----------------------------
 // Dynamic prefix fields
 // ----------------------------
+$localizedContentPrefixes = is_array($settings['localized_content_prefixes'] ?? null)
+    ? $settings['localized_content_prefixes']
+    : [];
+$localizedContentPrefixLocales = [];
+
+foreach (array_keys(site_locales()) as $localeCode) {
+    $localeCode = (string) $localeCode;
+
+    if ($localeCode !== $defaultLocaleCode) {
+        $localizedContentPrefixLocales[$localeCode] = true;
+    }
+}
+
+foreach ($localizedContentPrefixes as $typePrefixes) {
+    if (!is_array($typePrefixes)) {
+        continue;
+    }
+
+    foreach (array_keys($typePrefixes) as $localeCode) {
+        $localeCode = (string) $localeCode;
+
+        if ($localeCode !== $defaultLocaleCode) {
+            $localizedContentPrefixLocales[$localeCode] = true;
+        }
+    }
+}
+
+$contentTypeLabels = [];
+$contentTypeSharedPrefixes = [];
+
 foreach ($theme['content_types'] ?? [] as $type => $config) {
     $label = $config['label'] ?? ucfirst($type);
     $key = "prefix_$type";
+    $contentTypeLabels[(string) $type] = (string) $label;
+    $contentTypeSharedPrefixes[(string) $type] = content_prefix_default_for_settings((string) $type, $settings);
     $settingFields[$key] = [
         'type'          => 'text',
         'label'         => 'settings_prefix_label',
@@ -312,6 +347,30 @@ foreach ($theme['content_types'] ?? [] as $type => $config) {
             ?? '',
     ];
     $settingGroups['urls']['fields'][] = $key;
+}
+
+foreach (array_keys($localizedContentPrefixLocales) as $localeCode) {
+    $localeCode = (string) $localeCode;
+
+    foreach ($theme['content_types'] ?? [] as $type => $config) {
+        $type      = (string) $type;
+        $stored    = $localizedContentPrefixes[$type] ?? null;
+        $hasStored = is_array($stored) && array_key_exists($localeCode, $stored);
+        $key       = 'localized_prefix_' . $type . '_' . $localeCode;
+
+        $settingFields[$key] = [
+            'type'          => 'text',
+            'label'         => 'settings_prefix_label',
+            'label_replace' => ['type' => $contentTypeLabels[$type] ?? $type],
+            'help'          => 'settings_prefix_help',
+            'default'       => $hasStored && is_scalar($stored[$localeCode])
+                ? trim((string) $stored[$localeCode], '/')
+                : ($contentTypeSharedPrefixes[$type] ?? ''),
+            'content_type'  => $type,
+            'locale'        => $localeCode,
+        ];
+        $settingGroups['urls']['fields'][] = $key;
+    }
 }
 
 foreach (array_keys(theme_taxonomies()) as $taxonomyName) {
@@ -325,7 +384,6 @@ foreach (array_keys(theme_taxonomies()) as $taxonomyName) {
 
     foreach ($taxonomyLocales as $localeCode) {
         $localeCode  = (string) $localeCode;
-        $localeLabel = (string) (site_locales()[$localeCode] ?? $localeCode);
         $key         = 'taxonomy_prefix_' . $taxonomyName . '_' . $localeCode;
 
         $settingFields[$key] = [
@@ -333,7 +391,6 @@ foreach (array_keys(theme_taxonomies()) as $taxonomyName) {
             'label'         => 'settings_taxonomy_prefix_label',
             'label_replace' => [
                 'taxonomy' => taxonomy_label((string) $taxonomyName, true),
-                'locale'   => $localeLabel,
             ],
             'help'          => 'settings_taxonomy_prefix_help',
             'help_replace'  => [
@@ -396,8 +453,6 @@ foreach ($localizedLocaleCodes as $localeCode) {
 }
 
 $settingLanguageTabs = [];
-$defaultLocaleCode = default_locale();
-$defaultLocaleLabel = (string) (site_locales()[$defaultLocaleCode] ?? $defaultLocaleCode);
 $defaultIdentityFields = [];
 
 foreach (localized_site_setting_keys() as $field) {
@@ -434,6 +489,65 @@ foreach ($localizedLocaleCodes as $localeCode) {
     ];
 }
 
+// URL prefixes put the shared content-type prefixes in the default-language
+// tab and each locale's content-type and taxonomy prefixes in its own tab. A
+// single-language site renders the group flat.
+$urlPrefixLanguageTabs = [];
+$urlPrefixLocaleCodes = [
+    $defaultLocaleCode => $defaultLocaleLabel,
+];
+
+foreach (array_keys(site_locales()) as $localeCode) {
+    $localeCode = (string) $localeCode;
+    $urlPrefixLocaleCodes[$localeCode] = (string) (site_locales()[$localeCode] ?? $localeCode);
+}
+
+foreach ($settingGroups['urls']['fields'] as $fieldKey) {
+    $meta = $settingFields[$fieldKey] ?? null;
+
+    if ($meta === null) {
+        continue;
+    }
+
+    if (!isset($meta['locale'])) {
+        continue;
+    }
+
+    $localeCode = (string) $meta['locale'];
+    $urlPrefixLocaleCodes[$localeCode] = (string) (site_locales()[$localeCode] ?? $localeCode);
+}
+
+foreach ($urlPrefixLocaleCodes as $localeCode => $localeLabel) {
+    $localeCode = (string) $localeCode;
+    $fields = [];
+
+    foreach ($settingGroups['urls']['fields'] as $fieldKey) {
+        $meta = $settingFields[$fieldKey] ?? null;
+
+        if ($meta === null) {
+            continue;
+        }
+
+        if (isset($meta['locale']) && (string) $meta['locale'] === $localeCode) {
+            $fields[] = $fieldKey;
+        } elseif (!isset($meta['locale']) && $localeCode === $defaultLocaleCode) {
+            $fields[] = $fieldKey;
+        }
+    }
+
+    if ($fields) {
+        $urlPrefixLanguageTabs[$localeCode] = [
+            'label'  => $localeLabel,
+            'fields' => $fields,
+        ];
+    }
+}
+
+$settingGroupTabs = [
+    'identity' => $settingLanguageTabs,
+    'urls'     => $urlPrefixLanguageTabs,
+];
+
 // ----------------------------
 // Handle save
 // ----------------------------
@@ -443,6 +557,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $newValues   = [];
     $newPrefixes = [];
     $newTaxonomyPrefixes = [];
+    $newLocalizedContentPrefixes = [];
+    $postedLocalizedContentPrefixes = [];
     $newLocalizedSiteSettings = [];
     $newLocalizedOgImages = [];
     $postedLocalizedSiteSettings = [];
@@ -469,6 +585,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         $localeSettings['taxonomy_prefixes'][(string) $meta['taxonomy']][(string) $meta['locale']] = trim($_POST[$key]);
+    }
+
+    foreach ($settingFields as $key => $meta) {
+        if (!isset($meta['content_type'], $meta['locale']) || !isset($_POST[$key]) || !is_string($_POST[$key])) {
+            continue;
+        }
+
+        $type   = (string) $meta['content_type'];
+        $locale = (string) $meta['locale'];
+        $value  = trim($_POST[$key]);
+
+        if ($locale !== $defaultLocaleCode
+            && $value !== content_prefix_default_for_settings($type, $localeSettings)
+        ) {
+            $postedLocalizedContentPrefixes[$type][$locale] = $value;
+        }
     }
 
     foreach ($settingFields as $key => $meta) {
@@ -557,6 +689,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             continue;
         }
 
+        if (isset($meta['content_type'], $meta['locale'])) {
+            if (!is_string($value) || !validate_url_prefix((string) $value)) {
+                $errors[$key] = admin_trans('settings_error_prefix', ['label' => $label]);
+                continue;
+            }
+
+            $type   = (string) $meta['content_type'];
+            $locale = (string) $meta['locale'];
+
+            if ($locale !== $defaultLocaleCode) {
+                $fallback = content_prefix_default_for_settings($type, $localeSettings);
+
+                if ((string) $value !== $fallback) {
+                    $newLocalizedContentPrefixes[$type][$locale] = (string) $value;
+                }
+            }
+
+            continue;
+        }
+
         if ($key === 'locales') {
             $localeEntries = is_array($value) ? $value : [];
             $localeCheckSettings = $localeSettings;
@@ -571,8 +723,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     || menus_have_label_translations()
                     || !empty($settings['localized_site_settings'])
                     || !empty($settings['localized_default_og_images'])
+                    || !empty($settings['localized_content_prefixes'])
                     || $postedLocalizedSiteSettings !== []
-                    || $postedLocalizedOgImages !== [];
+                    || $postedLocalizedOgImages !== []
+                    || $postedLocalizedContentPrefixes !== [];
 
                 if ($hasTranslations) {
                     $problems[] = ['problem' => 'default_changed', 'code' => $defaultLocale];
@@ -702,6 +856,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     $taxonomyCheckSettings = $localeSettings;
     $taxonomyCheckSettings['taxonomy_prefixes'] = $newTaxonomyPrefixes;
+    $taxonomyCheckSettings['localized_content_prefixes'] = $newLocalizedContentPrefixes;
 
     if (array_key_exists('locales', $newValues)) {
         $taxonomyCheckSettings['locales'] = $newValues['locales'];
@@ -711,6 +866,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($taxonomyProblems !== []) {
         $errors['taxonomy_prefixes'] = implode(' ', $taxonomyProblems);
+    }
+
+    $contentPrefixProblems = content_prefix_problems($taxonomyCheckSettings);
+
+    if ($contentPrefixProblems !== []) {
+        $errors['content_prefixes'] = implode(' ', $contentPrefixProblems);
     }
 
     if ($errors) {
@@ -755,6 +916,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $changedLabels[] = admin_trans('settings_taxonomy_prefixes_changed');
     }
 
+    $localizedContentPrefixesChanged = setting_value_changed(
+        $oldValues['localized_content_prefixes'] ?? [],
+        $newLocalizedContentPrefixes
+    );
+
+    if ($localizedContentPrefixesChanged) {
+        $changedLabels[] = admin_trans('settings_localized_content_prefixes_changed');
+    }
+
+    $contentPrefixesChanged = setting_value_changed(
+        $oldValues['content_prefixes'] ?? [],
+        $newPrefixes
+    ) || $localizedContentPrefixesChanged;
+
     $localizedSiteChanged = setting_value_changed(
         $oldValues['localized_site_settings'] ?? [],
         $newLocalizedSiteSettings
@@ -785,6 +960,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     $newValues['taxonomy_prefixes'] = $newTaxonomyPrefixes;
 
+    if ($newLocalizedContentPrefixes !== [] || array_key_exists('localized_content_prefixes', $oldValues)) {
+        $newValues['localized_content_prefixes'] = $newLocalizedContentPrefixes;
+    }
+
     if ($newLocalizedSiteSettings !== [] || array_key_exists('localized_site_settings', $oldValues)) {
         $newValues['localized_site_settings'] = $newLocalizedSiteSettings;
     }
@@ -805,7 +984,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             site_origin(true);
         }
 
-        if ($siteUrlChanged || $localesChanged || $taxonomyPrefixesChanged) {
+        if ($siteUrlChanged || $localesChanged || $taxonomyPrefixesChanged || $contentPrefixesChanged) {
             save_sitemap();
         }
 
@@ -844,6 +1023,9 @@ $renderSettingField = static function (string $key, array $meta) use ($settings,
     } elseif (str_starts_with($key, 'prefix_')) {
         $type  = substr($key, strlen('prefix_'));
         $value = $settings['content_prefixes'][$type] ?? $meta['default'] ?? '';
+    } elseif (isset($meta['content_type'], $meta['locale'])) {
+        $stored = $settings['localized_content_prefixes'][$meta['content_type']][$meta['locale']] ?? null;
+        $value  = is_scalar($stored) ? (string) $stored : ($meta['default'] ?? '');
     } else {
         $value = $settings[$key] ?? $meta['default'] ?? '';
     }
@@ -858,6 +1040,9 @@ $renderSettingField = static function (string $key, array $meta) use ($settings,
     if (in_array($key, $settingSpanFields, true)) {
         $classes[] = 'field-span';
     }
+    $isPrefixField = str_starts_with($key, 'prefix_')
+        || isset($meta['taxonomy'], $meta['locale'])
+        || isset($meta['content_type'], $meta['locale']);
     ?>
 
     <?php if ($meta['type'] === 'checkbox'): ?>
@@ -897,7 +1082,7 @@ $renderSettingField = static function (string $key, array $meta) use ($settings,
         <div class="<?= e(implode(' ', $classes)) ?>">
             <label class="field-label" for="<?= e($fieldId) ?>"><?= e($label) ?></label>
             <input
-                class="field-input<?= str_starts_with($key, 'prefix_') ? ' content-prefix' : '' ?>"
+                class="field-input<?= $isPrefixField ? ' content-prefix' : '' ?>"
                 type="<?= $meta['type'] === 'number' ? 'number' : 'text' ?>"
                 id="<?= e($fieldId) ?>"
                 name="<?= e($key) ?>"
@@ -921,7 +1106,8 @@ $renderSettingField = static function (string $key, array $meta) use ($settings,
         $groupFields = array_filter(
             array_map(fn($name) => isset($settingFields[$name]) ? [$name, $settingFields[$name]] : null, $group['fields'])
         );
-        $useLanguageTabs = !empty($group['language_tabs']) && count($settingLanguageTabs) > 1;
+        $groupTabs = $settingGroupTabs[$groupKey] ?? [];
+        $useLanguageTabs = !empty($group['language_tabs']) && count($groupTabs) > 1;
 
         if (!$groupFields && !$useLanguageTabs) {
             continue;
@@ -940,28 +1126,29 @@ $renderSettingField = static function (string $key, array $meta) use ($settings,
 
             <?php if ($useLanguageTabs): ?>
                 <?php
-                $identityTabLocales = [];
-                foreach ($settingLanguageTabs as $localeCode => $languageTab) {
-                    $identityTabLocales[(string) $localeCode] = (string) $languageTab['label'];
+                $tabLocales = [];
+                foreach ($groupTabs as $localeCode => $languageTab) {
+                    $tabLocales[(string) $localeCode] = (string) $languageTab['label'];
                 }
 
+                $tabId = 'settings-' . $groupKey;
                 $languageTabs = [
-                    'locales' => $identityTabLocales,
+                    'locales' => $tabLocales,
                     'default' => $defaultLocaleCode,
                     'active'  => $defaultLocaleCode,
-                    'id'      => 'settings-identity',
+                    'id'      => $tabId,
                     'label'   => admin_trans($group['label']),
                 ];
                 ?>
-                <div data-language-tabs data-language-storage-key="settings-identity-language">
+                <div data-language-tabs data-language-storage-key="settings-<?= e($groupKey) ?>-language">
                     <?php include CMS_PATH . '/admin/partials/language-tabs.php'; ?>
 
-                    <?php foreach ($settingLanguageTabs as $localeCode => $languageTab): ?>
+                    <?php foreach ($groupTabs as $localeCode => $languageTab): ?>
                         <div class="language-panel"
-                             id="settings-identity-panel-<?= e($localeCode) ?>"
+                             id="<?= e($tabId) ?>-panel-<?= e($localeCode) ?>"
                              data-language-panel="<?= e($localeCode) ?>"
                              role="tabpanel"
-                             aria-labelledby="settings-identity-tab-<?= e($localeCode) ?>"<?= $localeCode === $defaultLocaleCode ? '' : ' hidden' ?>>
+                             aria-labelledby="<?= e($tabId) ?>-tab-<?= e($localeCode) ?>"<?= $localeCode === $defaultLocaleCode ? '' : ' hidden' ?>>
                             <div class="<?= e($gridClass) ?> card">
                                 <?php foreach ($languageTab['fields'] as $fieldKey): ?>
                                     <?php if (isset($settingFields[$fieldKey])): ?>

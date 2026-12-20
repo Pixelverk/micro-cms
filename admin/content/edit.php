@@ -18,9 +18,6 @@ $homepageId = (int) ($settings['homepage_id'] ?? 0);
 $contentTypes = $theme['content_types'] ?? [];
 $ctConfig     = $contentTypes[$type] ?? [];
 
-$prefix = $settings['content_prefixes'][$type] ?? $ctConfig['url_prefix'] ?? '';
-$url = '/' . ($prefix ? $prefix . '/' : '') . $slug;
-
 $typeLabel = $ctConfig['label'] ?? ucfirst($type);
 
 // ----------------------------
@@ -77,6 +74,11 @@ if ($isTranslationEditor) {
 
     $slug = (string) $contentData['slug'];
 }
+
+$prefix = content_url_prefix($type, $editorLocale);
+$url = '/' . ($editorLocale === $defaultLocale ? '' : $editorLocale . '/')
+    . ($prefix !== '' ? $prefix . '/' : '')
+    . $slug;
 
 // ----------------------------
 // Discard a pending autosave

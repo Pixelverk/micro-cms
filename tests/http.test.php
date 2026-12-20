@@ -1166,6 +1166,51 @@ function http_csrf_token(string $base, string $path = '/admin/content?type=page'
     return $matches[1];
 }
 
+/**
+ * Every field in the settings form, as it would be posted unchanged.
+ *
+ * @return array<string, string>
+ */
+function http_settings_form_fields(string $html): array
+{
+    $dom = new DOMDocument();
+    @$dom->loadHTML($html);
+    $xpath = new DOMXPath($dom);
+    $form = $xpath->query('//form[@id="settings"]')->item(0);
+
+    if (!$form) {
+        throw new RuntimeException('settings form missing');
+    }
+
+    $fields = [];
+
+    foreach ($xpath->query('.//input[@name]', $form) as $input) {
+        $type = strtolower($input->getAttribute('type'));
+
+        if (in_array($type, ['submit', 'button', 'reset', 'file'], true)) {
+            continue;
+        }
+
+        if ($type === 'checkbox' && !$input->hasAttribute('checked')) {
+            continue;
+        }
+
+        $fields[$input->getAttribute('name')] = $input->getAttribute('value');
+    }
+
+    foreach ($xpath->query('.//select[@name]', $form) as $select) {
+        $selected = $xpath->query('.//option[@selected]', $select)->item(0)
+            ?? $xpath->query('.//option', $select)->item(0);
+        $fields[$select->getAttribute('name')] = $selected ? $selected->getAttribute('value') : '';
+    }
+
+    foreach ($xpath->query('.//textarea[@name]', $form) as $textarea) {
+        $fields[$textarea->getAttribute('name')] = $textarea->textContent;
+    }
+
+    return $fields;
+}
+
 t('bulk actions require a valid session', function () use ($base) {
     $id = http_seed_content('bulk-anon', 'draft');
 
@@ -3056,6 +3101,201 @@ t('locale taxonomy archives use localized prefixes, slugs and fallbacks', functi
     }
 });
 
+// Localized content-type prefixes, not just taxonomy prefixes.
+t('content URLs use localized content-type prefixes', function () use ($base) {
+    $oldLocales = get_setting('locales');
+    $oldLocalizedPrefixes = get_setting('localized_content_prefixes');
+    $oldSiteUrl = get_setting('site_url');
+    $oldLocale  = current_locale();
+    $postId = 0;
+    $translationId = 0;
+
+    test_clear_cache_files();
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+    set_setting('localized_content_prefixes', ['blog_post' => ['sv' => 'blogg']]);
+    set_setting('site_url', 'https://example.com');
+    site_origin(true);
+    locale_set_current('en');
+
+    try {
+        $postId = seed_content([
+            'type'         => 'blog_post',
+            'slug'         => 'localized-prefix-post',
+            'title'        => 'Localized Prefix Post',
+            'status'       => 'published',
+            'published_at' => time() - 50,
+            'meta'         => ['excerpt' => 'Localized prefix excerpt'],
+            'body'         => [],
+        ]);
+        $translationId = seed_content_translation($postId, 'sv', [
+            'title' => 'Lokalt prefixinlägg',
+            'slug'  => 'lokalt-prefix-inlagg',
+            'meta'  => ['excerpt' => 'Svensk sammanfattning'],
+            'body'  => [],
+        ]);
+
+        $baseRow = [
+            'id'        => $postId,
+            'type'      => 'blog_post',
+            'slug'      => 'localized-prefix-post',
+            'parent_id' => null,
+        ];
+        $translatedRow = [
+            'id'        => $postId,
+            'type'      => 'blog_post',
+            'slug'      => 'lokalt-prefix-inlagg',
+            'parent_id' => null,
+        ];
+
+        assert_eq(
+            url('blog/localized-prefix-post'),
+            content_url($baseRow, [], 'en'),
+            'the default locale keeps the shared prefix'
+        );
+        assert_eq(
+            url('sv/blogg/lokalt-prefix-inlagg'),
+            content_url($translatedRow, [], 'sv'),
+            'the Swedish URL uses the localized content-type prefix'
+        );
+
+        [$status, $body] = http('GET', $base . '/sv/blogg/lokalt-prefix-inlagg/', false);
+        assert_eq(200, $status, 'the localized prefix resolves');
+        assert_contains('Lokalt prefixinlägg', $body, 'the translation is served');
+
+        [$oldPrefixStatus] = http('GET', $base . '/sv/blog/lokalt-prefix-inlagg/', false);
+        assert_eq(404, $oldPrefixStatus, 'the shared prefix no longer reaches the item in Swedish');
+
+        $sitemap = generate_sitemap();
+        assert_contains('https://example.com/sv/blogg/lokalt-prefix-inlagg/', $sitemap, 'the sitemap uses the localized prefix');
+        assert_contains('https://example.com/blog/localized-prefix-post/', $sitemap, 'the default URL is unchanged');
+
+        assert_eq(
+            url('sv/blogg/lokalt-prefix-inlagg'),
+            search_item_url([
+                'id'   => $postId,
+                'type' => 'blog_post',
+                'slug' => 'lokalt-prefix-inlagg',
+            ], 'sv'),
+            'search results use the localized content-type prefix'
+        );
+    } finally {
+        if ($translationId > 0) {
+            db()->prepare("DELETE FROM content_translations WHERE id = :id")->execute(['id' => $translationId]);
+        }
+
+        if ($postId > 0) {
+            db()->prepare("DELETE FROM content WHERE id = :id")->execute(['id' => $postId]);
+        }
+
+        if ($oldLocalizedPrefixes === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'localized_content_prefixes'")->execute();
+        } else {
+            set_setting('localized_content_prefixes', $oldLocalizedPrefixes);
+        }
+
+        if ($oldSiteUrl === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'site_url'")->execute();
+        } else {
+            set_setting('site_url', $oldSiteUrl);
+        }
+
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        locale_set_current($oldLocale);
+        load_settings(true);
+        test_clear_cache_files();
+    }
+});
+
+t('the settings form saves a localized content-type prefix', function () use ($base) {
+    $oldLocales = get_setting('locales');
+    $oldLocalized = get_setting('localized_content_prefixes');
+    $oldHomepage = get_setting('homepage_id');
+    $oldLocale = current_locale();
+    $pageId = 0;
+
+    test_clear_cache_files();
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+    $pageId = seed_content([
+        'type'         => 'page',
+        'slug'         => 'settings-prefix-home',
+        'title'        => 'Settings Prefix Home',
+        'status'       => 'published',
+        'published_at' => time() - 10,
+    ]);
+    set_setting('homepage_id', $pageId);
+    locale_set_current('en');
+
+    try {
+        http_login($base);
+
+        [$status, $page] = http('GET', $base . '/admin/settings', true);
+        assert_eq(200, $status);
+
+        $fields = http_settings_form_fields($page);
+        assert_true(isset($fields['localized_prefix_blog_post_sv']), 'the localized content-type field is in the form');
+        $fields['localized_prefix_blog_post_sv'] = 'blogg';
+
+        [$status, , $headers] = http('POST', $base . '/admin/settings', true, $fields);
+        assert_eq(302, $status, 'saving the settings redirects');
+        assert_contains('Location:', $headers, 'the saved settings redirect back');
+
+        load_settings(true);
+
+        assert_eq(
+            ['blog_post' => ['sv' => 'blogg']],
+            get_setting('localized_content_prefixes'),
+            'the localized content-type prefix is stored'
+        );
+        assert_eq(
+            'sv/blogg/settings-post',
+            content_path_for_locale([
+                'id'        => 0,
+                'type'      => 'blog_post',
+                'slug'      => 'settings-post',
+                'parent_id' => null,
+            ], 'sv'),
+            'the saved prefix is used in a Swedish content URL'
+        );
+    } finally {
+        if ($oldLocalized === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'localized_content_prefixes'")->execute();
+        } else {
+            set_setting('localized_content_prefixes', $oldLocalized);
+        }
+
+        if ($oldHomepage === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'homepage_id'")->execute();
+        } else {
+            set_setting('homepage_id', $oldHomepage);
+        }
+
+        if ($pageId > 0) {
+            db()->prepare("DELETE FROM content WHERE id = :id")->execute(['id' => $pageId]);
+        }
+
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        locale_set_current($oldLocale);
+        load_settings(true);
+        test_clear_cache_files();
+    }
+});
+
 // D8: the taxonomy editor exposes and saves per-locale term fields.
 t('the taxonomy editor saves a translation', function () use ($base) {
     $oldLocales = get_setting('locales');
@@ -3172,6 +3412,19 @@ t('the settings page renders per-locale taxonomy prefix fields', function () use
         assert_contains('data-language-tab="en"', $page, 'the default language is a tab');
         assert_contains('data-language-tab="sv"', $page, 'the translated language is a tab');
         assert_contains('data-language-panel="sv"', $page, 'the Swedish panel is present');
+        assert_contains('data-language-storage-key="settings-urls-language"', $page, 'the URL prefixes have their own language tabs');
+        assert_contains('id="settings-urls-panel-en"', $page, 'the URL prefixes have a default-language panel');
+        assert_contains('id="settings-urls-panel-sv"', $page, 'the URL prefixes have a Swedish panel');
+        assert_eq(1, substr_count($page, 'name="prefix_page"'), 'shared content-type prefixes are rendered once');
+        $urlPanelStart = strpos($page, 'id="settings-urls-panel-sv"');
+        $urlPanelEnd = $urlPanelStart !== false ? strpos($page, '</fieldset>', $urlPanelStart) : false;
+        assert_true($urlPanelStart !== false && $urlPanelEnd !== false, 'the Swedish URL prefix panel closes');
+        $urlPanelHtml = substr($page, (int) $urlPanelStart, (int) $urlPanelEnd - (int) $urlPanelStart);
+        assert_contains('name="localized_prefix_blog_post_sv"', $urlPanelHtml, 'the Swedish content-type prefix is in the Swedish panel');
+        assert_contains('name="taxonomy_prefix_category_sv"', $urlPanelHtml, 'the Swedish taxonomy prefix is in the same panel');
+        assert_not_contains('name="prefix_page"', $urlPanelHtml, 'the shared content-type prefix stays in the default panel');
+        assert_contains('name="taxonomy_prefix_category_en"', $page, 'the default-locale taxonomy prefix is rendered');
+        assert_contains('name="taxonomy_prefix_category_sv"', $page, 'the translated taxonomy prefix is rendered');
     } finally {
         if ($oldLocalizedImages === null) {
             db()->prepare("DELETE FROM settings WHERE `key` = 'localized_default_og_images'")->execute();

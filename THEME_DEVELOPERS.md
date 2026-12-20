@@ -134,7 +134,9 @@ return [
   `'components'`.
 * `taxonomies` lists the taxonomies this type's editor offers. Terms are
   shared, so a type can pick any term of a taxonomy it lists.
-* `url_prefix` is the first path segment for the type's content.
+* `url_prefix` is the first path segment for the type's content. It is the
+  shared default; Settings → URL prefixes can override it for each enabled
+  language.
 
 ---
 
@@ -510,8 +512,8 @@ Items may also carry a `labels` map keyed by locale; the resolver replaces
 * `hidden` prunes the whole branch before the component sees it.
 * `active` marks the current page and its ancestors; `current` marks the exact
   page (put `aria-current` on that one).
-* `content_url($row)` builds a content URL from its type prefix and parents —
-  use it rather than assembling one by hand.
+* `content_url($row)` builds a content URL from its locale's type prefix and
+  parents — use it rather than assembling one by hand.
 * A slot nobody assigned renders nothing. Assign menus under **Menus** in the
   admin.
 

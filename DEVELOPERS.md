@@ -415,7 +415,9 @@ A content type declares `label`, `default_layout`/`default_header`/
 `default_footer`, `available_components`, `url_prefix`, `taxonomies` (the
 classifications its editor offers), `images` (editor image slots), `fields`
 (editor meta fields), and `editor` (`'components'` — the default — or
-`'rich-text'`).
+`'rich-text'`). `url_prefix` is the shared fallback for the type's path
+segment; the `localized_content_prefixes` setting overrides it per non-default
+locale.
 
 ### Taxonomies
 

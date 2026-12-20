@@ -1052,6 +1052,61 @@ t('the package planner validates taxonomy translations, labels and prefixes', fu
     }
 });
 
+t('the package carries localized content-type prefixes and validates them', function () {
+    load_settings(true);
+
+    $oldLocales = get_setting('locales');
+    $oldLocalized = get_setting('localized_content_prefixes');
+    $oldLocale = current_locale();
+
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+    set_setting('localized_content_prefixes', ['blog_post' => ['sv' => 'blogg']]);
+    locale_set_current('en');
+
+    try {
+        $content = content_package_export_content();
+        $settings = content_package_export_settings();
+
+        assert_eq(
+            ['blog_post' => ['sv' => 'blogg']],
+            $settings['settings']['localized_content_prefixes'] ?? null,
+            'the localized content-type prefixes travel'
+        );
+
+        $plan = content_package_plan(content_package_merge([$content, $settings])['package']);
+        assert_count(0, $plan['problems'], implode('; ', $plan['problems']));
+
+        $badSettings = $settings;
+        $badSettings['settings']['localized_content_prefixes'] = ['blog_post' => ['en' => 'blogg']];
+        $report = implode('; ', content_package_plan(content_package_merge([$content, $badSettings])['package'])['problems']);
+        assert_contains("cannot store the default locale 'en'", $report);
+
+        $badSettings = $settings;
+        $badSettings['settings']['taxonomy_prefixes'] = ['category' => ['sv' => 'blogg']];
+        $report = implode('; ', content_package_plan(content_package_merge([$content, $badSettings])['package'])['problems']);
+        assert_contains("collides with the 'blog_post' content type in locale 'sv'", $report);
+    } finally {
+        if ($oldLocalized === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'localized_content_prefixes'")->execute();
+        } else {
+            set_setting('localized_content_prefixes', $oldLocalized);
+        }
+
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        locale_set_current($oldLocale);
+        settings_cache_clear();
+        test_clear_cache_files();
+    }
+});
+
 t('localized site settings travel as text and images stay local', function () {
     load_settings(true);
 

@@ -527,9 +527,10 @@ return [
     'settings_prefix_label' => ':type URL-prefix',
     'settings_prefix_help' => 'Valfritt URL-prefix (t.ex. /blog/slug). Lämna tomt för root.',
     'settings_localized_help' => 'Lämna tomt för att använda den gemensamma inställningen.',
-    'settings_taxonomy_prefix_label' => ':taxonomy URL-prefix (:locale)',
+    'settings_taxonomy_prefix_label' => ':taxonomy URL-prefix',
     'settings_taxonomy_prefix_help' => 'Lämna tomt för att använda temats standard (:default).',
     'settings_taxonomy_prefixes_changed' => 'Taxonomiernas URL-prefix',
+    'settings_localized_content_prefixes_changed' => 'Lokaliserade URL-prefix för innehållstyper',
     // Section headings on the settings page
     'settings_group_general' => 'Webbplats',
     'settings_group_languages' => 'Språk',

@@ -86,7 +86,6 @@ function load_content_by_slug(string $slug, ?string $type = null, ?string $local
     $theme    = theme_config();
     $settings = load_settings();
     $types    = array_keys($theme['content_types'] ?? []);
-    $prefixes = $settings['content_prefixes'] ?? [];
     $visible  = content_visibility_sql();
 
     $defaultLocale = default_locale();
@@ -100,7 +99,7 @@ function load_content_by_slug(string $slug, ?string $type = null, ?string $local
             continue;
         }
 
-        $prefix = $prefixes[$ct] ?? '';
+        $prefix = content_url_prefix($ct, $locale);
 
         // Handle content prefixes (only at root level)
         if ($prefix) {
@@ -898,9 +897,11 @@ function content_locale_root_collision(string $code, ?array $settings = null): ?
 {
     $settings ??= load_settings();
     $theme      = theme_config();
+    $entries    = locale_setting_entries($settings);
+    $default    = (string) ($entries[0]['code'] ?? default_locale());
 
     foreach ($theme['content_types'] ?? [] as $type => $config) {
-        $prefix = trim((string) ($settings['content_prefixes'][$type] ?? ($config['url_prefix'] ?? '')), '/');
+        $prefix = content_url_prefix_for_settings((string) $type, $default, $settings);
 
         if ($prefix !== '') {
             continue;

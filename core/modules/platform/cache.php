@@ -48,10 +48,10 @@ function invalidate_cache(string $path = '', string $type = ''): void
         return;
     }
 
-    // check for prefix
-    $settings = load_settings();
-    $prefixes = $settings['content_prefixes'] ?? [];
-    $prefix = $prefixes[$type] ?? '';
+    // Check for the type's prefix in the default locale. With more than one
+    // locale the whole cache is cleared above, so this only matters for the
+    // single-locale case.
+    $prefix = $type !== '' ? content_url_prefix($type, default_locale()) : '';
     $cachePath = $prefix ? "{$prefix}/{$path}" : $path;
 
     $cacheFile = cache_file_for($cachePath);

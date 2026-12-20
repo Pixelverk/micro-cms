@@ -268,19 +268,25 @@ function taxonomy_prefix_problems(array $settings): array
     $default     = $localeCodes[0] ?? default_locale();
     $theme       = theme_config();
     $reserved    = ['admin', 'media', 'search', 'sitemap.xml', 'robots.txt', 'site.webmanifest', 'form-submit', 'form-token'];
-    $contentPrefixes = [];
-    $contentOverrides = is_array($settings['content_prefixes'] ?? null) ? $settings['content_prefixes'] : [];
+    $contentPrefixesByLocale = [];
 
-    foreach ($theme['content_types'] ?? [] as $type => $config) {
-        $prefix = trim((string) ($contentOverrides[$type] ?? ($config['url_prefix'] ?? '')), '/');
+    foreach ($localeCodes as $locale) {
+        $contentPrefixes = [];
 
-        if ($prefix !== '') {
-            $contentPrefixes[$prefix] = (string) $type;
+        foreach ($theme['content_types'] ?? [] as $type => $config) {
+            $prefix = content_url_prefix_for_settings((string) $type, (string) $locale, $settings);
+
+            if ($prefix !== '') {
+                $contentPrefixes[$prefix] = (string) $type;
+            }
         }
+
+        $contentPrefixesByLocale[(string) $locale] = $contentPrefixes;
     }
 
     foreach ($localeCodes as $locale) {
         $seen = [];
+        $contentPrefixes = $contentPrefixesByLocale[(string) $locale] ?? [];
 
         foreach (array_keys(theme_taxonomies()) as $name) {
             $prefix = taxonomy_prefix_for_settings((string) $name, $locale, $settings);

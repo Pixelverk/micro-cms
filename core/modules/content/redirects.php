@@ -328,7 +328,7 @@ function redirect_content_path(string $type, array $row, array $rows = [], ?stri
         }
     }
 
-    $prefix = trim((string) content_url_prefix($type), '/');
+    $prefix = trim((string) content_url_prefix($type, $locale), '/');
     $path   = trim(($prefix !== '' ? $prefix . '/' : '') . build_full_slug($localized, $rows), '/');
 
     if ($locale !== default_locale()) {

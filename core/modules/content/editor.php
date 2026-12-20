@@ -684,7 +684,7 @@ function content_editor_preview_page(
         'parent_id' => $parentId,
     ], $allRows);
 
-    $prefix = content_url_prefix($contentType);
+    $prefix = content_url_prefix($contentType, $locale);
     $path   = trim(
         ($locale === default_locale() ? '' : trim($locale, '/') . '/')
         . ($prefix !== '' ? $prefix . '/' : '')

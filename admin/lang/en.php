@@ -527,9 +527,10 @@ return [
     'settings_prefix_label' => ':type URL prefix',
     'settings_prefix_help' => 'Optional URL prefix (e.g. /blog/slug). Leave blank for root.',
     'settings_localized_help' => 'Leave blank to use the shared setting.',
-    'settings_taxonomy_prefix_label' => ':taxonomy URL prefix (:locale)',
+    'settings_taxonomy_prefix_label' => ':taxonomy URL prefix',
     'settings_taxonomy_prefix_help' => 'Leave blank to use the theme default (:default).',
     'settings_taxonomy_prefixes_changed' => 'Taxonomy URL prefixes',
+    'settings_localized_content_prefixes_changed' => 'Localized content-type URL prefixes',
     // Section headings on the settings page
     'settings_group_general' => 'Site',
     'settings_group_languages' => 'Languages',

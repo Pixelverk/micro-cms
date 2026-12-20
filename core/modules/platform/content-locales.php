@@ -34,17 +34,124 @@ function build_full_slug(array $item, array $allItems): string
 }
 
 /**
- * The URL prefix a content type is served under.
+ * The shared URL prefix for a content type from Settings, then the manifest.
  *
- * The Settings value wins, then the type's manifest entry, which is the same
- * order the router, the sitemap and the search index resolve it in.
+ * @param array<string, mixed> $settings
  */
-function content_url_prefix(string $type): string
+function content_prefix_default_for_settings(string $type, array $settings): string
 {
-    $settings = load_settings();
-    $theme    = theme_config();
+    $prefix = $settings['content_prefixes'][$type] ?? null;
 
-    return (string) ($settings['content_prefixes'][$type] ?? $theme['content_types'][$type]['url_prefix'] ?? '');
+    if (is_scalar($prefix)) {
+        return trim((string) $prefix, '/');
+    }
+
+    $theme = theme_config();
+
+    return trim((string) ($theme['content_types'][$type]['url_prefix'] ?? ''), '/');
+}
+
+/**
+ * The URL prefix for a content type in one locale.
+ *
+ * A non-default locale can override the shared prefix. An empty override means
+ * the type is served at the locale root; a locale with no override follows the
+ * shared setting. The default locale always uses the shared setting.
+ *
+ * @param array<string, mixed> $settings
+ */
+function content_url_prefix_for_settings(string $type, string $locale, array $settings): string
+{
+    $entries = locale_setting_entries($settings);
+    $default = (string) ($entries[0]['code'] ?? default_locale());
+
+    if ($locale !== $default) {
+        $localized = $settings['localized_content_prefixes'][$type] ?? null;
+        $prefix    = is_array($localized) && array_key_exists($locale, $localized)
+            ? $localized[$locale]
+            : null;
+
+        if (is_scalar($prefix)) {
+            return trim((string) $prefix, '/');
+        }
+    }
+
+    return content_prefix_default_for_settings($type, $settings);
+}
+
+/**
+ * The URL prefix a content type is served under in the current locale.
+ *
+ * The Settings values win over the manifest, which is the same order the
+ * router, the sitemap and the search index resolve it in.
+ */
+function content_url_prefix(string $type, ?string $locale = null): string
+{
+    $locale = $locale ?? current_locale();
+
+    return content_url_prefix_for_settings($type, $locale, load_settings());
+}
+
+/**
+ * Problems with the effective content-type prefixes of every enabled locale.
+ *
+ * The checks are per locale because one locale can use a different prefix from
+ * another. At the root (the default locale) a content-type prefix must also
+ * stay clear of every non-default locale code.
+ *
+ * @param array<string, mixed> $settings
+ * @return list<string>
+ */
+function content_prefix_problems(array $settings): array
+{
+    $problems = [];
+    $locales  = locale_setting_entries($settings);
+
+    if ($locales === []) {
+        return [];
+    }
+
+    $localeCodes = array_map(static fn(array $entry): string => (string) $entry['code'], $locales);
+    $default     = $localeCodes[0] ?? default_locale();
+    $theme       = theme_config();
+    $reserved    = ['admin', 'media', 'search', 'sitemap.xml', 'robots.txt', 'site.webmanifest', 'form-submit', 'form-token'];
+
+    foreach ($localeCodes as $locale) {
+        $seen = [];
+
+        foreach ($theme['content_types'] ?? [] as $type => $config) {
+            $prefix = content_url_prefix_for_settings((string) $type, (string) $locale, $settings);
+
+            if ($prefix === '') {
+                continue;
+            }
+
+            if (!validate_url_prefix($prefix)) {
+                $problems[] = "content type '{$type}' has an invalid URL prefix '{$prefix}' in locale '{$locale}' (lowercase a-z, 0-9 and - only)";
+                continue;
+            }
+
+            if (isset($seen[$prefix])) {
+                $problems[] = "content types '{$type}' and '{$seen[$prefix]}' share the URL prefix '{$prefix}' in locale '{$locale}'";
+            } else {
+                $seen[$prefix] = (string) $type;
+            }
+
+            if (in_array($prefix, $reserved, true)) {
+                $problems[] = "content type '{$type}' uses the reserved URL prefix '{$prefix}' in locale '{$locale}'";
+            }
+
+            if ($locale === $default) {
+                foreach ($localeCodes as $index => $code) {
+                    if ($index > 0 && strcasecmp($code, $prefix) === 0) {
+                        $problems[] = "content type '{$type}' URL prefix '{$prefix}' collides with the locale '{$code}'";
+                    }
+                }
+            }
+        }
+    }
+
+    return array_values(array_unique($problems));
 }
 
 /**
@@ -152,7 +259,7 @@ function content_path_for_locale(array $row, ?string $locale = null, array $allR
 {
     $locale = $locale ?? current_locale();
     $type   = (string) ($row['type'] ?? '');
-    $prefix = content_url_prefix($type);
+    $prefix = content_url_prefix($type, $locale);
     $rows   = $allRows !== [] ? $allRows : content_path_rows($type, $locale);
     $localized = $row;
 

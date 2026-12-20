@@ -143,6 +143,7 @@ function content_package_setting_keys(): array
         'default_header',
         'default_footer',
         'content_prefixes',
+        'localized_content_prefixes',
         'taxonomy_prefixes',
         'localized_site_settings',
         'menu_locations',
@@ -799,6 +800,13 @@ function content_package_locale_problems(array $package, array $contentTypes, ar
                 $problems[] = 'The default locale cannot change while localized site settings exist; remove them first.';
             }
 
+            if ($newDefault !== '' && $newDefault !== default_locale() && (
+                !empty($current['localized_content_prefixes'])
+                || !empty($packageSettings['localized_content_prefixes'])
+            )) {
+                $problems[] = 'The default locale cannot change while localized content-type URL prefixes exist; remove them first.';
+            }
+
             if ($newDefault !== '' && $newDefault !== default_locale()
                 && (int) db()->query('SELECT COUNT(*) FROM media_translations')->fetchColumn() > 0
             ) {
@@ -811,10 +819,6 @@ function content_package_locale_problems(array $package, array $contentTypes, ar
         ? $packageLocales
         : locale_setting_entries($effectiveSettings);
     $effectiveDefault = (string) ($effectiveLocales[0]['code'] ?? default_locale());
-    $effectivePrefixes = is_array($effectiveSettings['content_prefixes'] ?? null)
-        ? $effectiveSettings['content_prefixes']
-        : [];
-
     // A non-default locale is a first URL segment. A root-level content slug
     // that matches it would make one of the two URLs unreachable.
     if ($package['has_content']) {
@@ -834,7 +838,7 @@ function content_package_locale_problems(array $package, array $contentTypes, ar
                 continue;
             }
 
-            $prefix = trim((string) ($effectivePrefixes[$type] ?? ($contentTypes[$type]['url_prefix'] ?? '')), '/');
+            $prefix = content_prefix_default_for_settings($type, $effectiveSettings);
 
             if ($prefix !== '') {
                 continue;
@@ -902,6 +906,17 @@ function content_package_locale_problems(array $package, array $contentTypes, ar
                 $effectiveSettings
             )
         );
+        $problems = array_merge(
+            $problems,
+            content_package_localized_content_prefix_problems(
+                $packageSettings['localized_content_prefixes'] ?? null,
+                array_key_exists('localized_content_prefixes', $packageSettings),
+                $effectiveDefault
+            )
+        );
+        foreach (content_prefix_problems($effectiveSettings) as $problem) {
+            $problems[] = ucfirst($problem) . '.';
+        }
         $problems = array_merge(
             $problems,
             content_package_localized_site_setting_problems(
@@ -1256,6 +1271,60 @@ function content_package_taxonomy_prefix_problems(mixed $prefixes, bool $present
     }
 
     return array_values(array_unique($problems));
+}
+
+/**
+ * Validate the per-locale content-type prefix settings a package would write.
+ *
+ * @return list<string>
+ */
+function content_package_localized_content_prefix_problems(mixed $prefixes, bool $present, string $defaultLocale): array
+{
+    $problems = [];
+
+    if (!$present) {
+        return [];
+    }
+
+    if (!is_array($prefixes)) {
+        return ["Setting 'localized_content_prefixes' must be an object keyed by content type."];
+    }
+
+    $contentTypes = theme_config()['content_types'] ?? [];
+
+    foreach ($prefixes as $type => $localePrefixes) {
+        $type = (string) $type;
+
+        if (!isset($contentTypes[$type])) {
+            $problems[] = "Setting 'localized_content_prefixes' names unknown content type '{$type}'.";
+            continue;
+        }
+
+        if (!is_array($localePrefixes)) {
+            $problems[] = "Setting 'localized_content_prefixes' for '{$type}' must be keyed by locale.";
+            continue;
+        }
+
+        foreach ($localePrefixes as $localeCode => $prefix) {
+            $localeCode = (string) $localeCode;
+
+            if (!validate_language_code($localeCode)) {
+                $problems[] = "Setting 'localized_content_prefixes' for '{$type}' has an invalid locale '{$localeCode}'.";
+                continue;
+            }
+
+            if ($localeCode === $defaultLocale) {
+                $problems[] = "Setting 'localized_content_prefixes' for '{$type}' cannot store the default locale '{$localeCode}'.";
+                continue;
+            }
+
+            if (!is_string($prefix) || !validate_url_prefix($prefix)) {
+                $problems[] = "Setting 'localized_content_prefixes' for '{$type}' has an invalid '{$localeCode}' prefix.";
+            }
+        }
+    }
+
+    return $problems;
 }
 
 /**

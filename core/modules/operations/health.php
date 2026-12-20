@@ -400,6 +400,10 @@ function theme_manifest_problems(array $theme, string $themePath, array $setting
         $add('taxonomies', 'fail', $problem);
     }
 
+    foreach (content_prefix_problems($settings) as $problem) {
+        $add('prefixes', 'fail', $problem);
+    }
+
     $primaryCount = 0;
 
     foreach ($taxonomies as $name => $config) {
@@ -659,6 +663,7 @@ function health_checks(): array
         'partials'    => ['Theme partials', 'Every partial a layout or component includes exists.'],
         'forms'       => ['Theme form fields', 'Every declared form field is well formed.'],
         'taxonomies'  => ['Theme taxonomies', 'Every taxonomy has a usable prefix and layout, and each content type names taxonomies that exist.'],
+        'prefixes'    => ['URL prefixes', 'Every content-type URL prefix is valid, unique per locale and clear of reserved paths.', 'Fix the URL prefixes in Settings → URL prefixes.'],
         'languages'   => ['Languages', 'Every enabled site language has a valid, unique code and no URL prefix collisions.', 'Fix the language list in Settings → Languages.'],
     ];
 

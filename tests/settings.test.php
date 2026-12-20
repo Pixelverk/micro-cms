@@ -276,6 +276,41 @@ t('locale validation rejects invalid, duplicate and colliding codes', function (
     assert_eq([['problem' => 'empty']], locale_problems([], $settings), 'an empty list is refused');
 });
 
+t('content type prefixes can be localized per locale', function () {
+    $settings = [
+        'locales'         => [
+            ['code' => 'en', 'label' => 'English'],
+            ['code' => 'sv', 'label' => 'Svenska'],
+        ],
+        'content_prefixes' => ['blog_post' => 'blog'],
+        'localized_content_prefixes' => ['blog_post' => ['sv' => 'blogg']],
+    ];
+
+    assert_eq('blog', content_url_prefix_for_settings('blog_post', 'en', $settings), 'the default locale uses the shared prefix');
+    assert_eq('blogg', content_url_prefix_for_settings('blog_post', 'sv', $settings), 'another locale uses its override');
+    assert_eq('blog', content_url_prefix_for_settings('blog_post', 'de', $settings), 'a missing locale falls back to shared');
+
+    $settings['localized_content_prefixes']['blog_post']['sv'] = '';
+    assert_eq('', content_url_prefix_for_settings('blog_post', 'sv', $settings), 'an empty override serves the type at the locale root');
+    $settings['localized_content_prefixes']['blog_post']['sv'] = 'blogg';
+
+    $bad = $settings;
+    $bad['content_prefixes']['page'] = 'blog';
+    assert_contains(
+        "share the URL prefix 'blog'",
+        implode('; ', content_prefix_problems($bad)),
+        'two content types cannot share a prefix in one locale'
+    );
+
+    $bad = $settings;
+    $bad['taxonomy_prefixes'] = ['category' => ['sv' => 'blogg']];
+    assert_contains(
+        "collides with the 'blog_post' content type in locale 'sv'",
+        implode('; ', taxonomy_prefix_problems($bad)),
+        'a taxonomy prefix cannot collide with a localized content-type prefix'
+    );
+});
+
 t('an additional locale code cannot shadow a root content slug', function () {
     $id = seed_content(['type' => 'page', 'slug' => 'se', 'title' => 'Colliding page']);
 

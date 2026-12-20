@@ -344,16 +344,20 @@ signs out any session opened with the old password.
 
 **Settings** is grouped by what you are changing: Site, Languages, Site title
 and SEO, Editor account, Layout, SEO and social, Media uploads, Custom code,
-Maintenance, and URL prefixes (one per content type, plus one per taxonomy and
-site language). Related fields sit side by side, with the Save button at the
-top right. Saving settings clears the page cache.
+Maintenance, and URL prefixes (content types and taxonomies, with per-language
+overrides). Related fields sit side by side, with the Save button at the top
+right. Saving settings clears the page cache.
 
 * **Site URL** matters most: set it to the site's real address so canonical
   URLs, the sitemap and social sharing are correct. Leave it blank and the CMS
   works it out from the request.
 * **URL prefixes** — change one only on a site that is not yet public, or with
-  redirects ready: links to the old paths will otherwise break. Taxonomy
-  prefixes are per language; leaving a field blank uses the theme default.
+  redirects ready: links to the old paths will otherwise break. With more than
+  one language the group has language tabs: the default-language tab holds the
+  shared content-type prefixes, and each language tab can override a content-type
+  prefix and set that language's taxonomy prefixes. A blank content-type field
+  serves that type at the language root; a blank taxonomy field uses the theme
+  default.
 * **Site title and SEO** — the site title, description, title suffix and default
   social image. With more than one language, tabs switch between the default
   (shared) values and each language's overrides. A blank translation field
@@ -449,8 +453,8 @@ theme) and this file.
 * **Renaming a slug** keeps the old URL working with a redirect, once the page
   has been public.
 * **Changing a URL prefix** in Settings breaks existing links unless redirects
-  are ready. Changing a term's translated slug records redirects for that
-  language's archive URL.
+  are ready. Content-type and taxonomy prefixes can differ by language. Changing
+  a term's translated slug records redirects for that language's archive URL.
 * **Deleting a content translation** returns that language to the default page
   and redirects its old locale URL; **deleting a taxonomy translation** does
   the same for the archive.

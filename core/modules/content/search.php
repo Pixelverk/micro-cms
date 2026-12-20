@@ -670,11 +670,7 @@ function search_item_url(array $row, ?string $locale = null): string
         return content_url($row, [], $locale);
     }
 
-    $theme = theme_config();
-    $prefix = $settings['content_prefixes'][$row['type']]
-        ?? ($theme['content_types'][$row['type']]['url_prefix'] ?? '');
-
-    $prefix = trim((string) $prefix, '/');
+    $prefix = content_url_prefix((string) $row['type'], $locale);
 
     return url(($prefix !== '' ? $prefix . '/' : '') . $row['slug']);
 }
