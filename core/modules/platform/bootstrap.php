@@ -265,6 +265,7 @@ function bootstrap_core(): void
     require_once CORE_PATH . '/modules/seo/robots.php';
 
     // forms
+    require_once CORE_PATH . '/modules/forms/definitions.php';
     require_once CORE_PATH . '/modules/forms/submissions.php';
 
     // operations

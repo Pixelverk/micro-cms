@@ -360,39 +360,6 @@ function theme_manifest_problems(array $theme, string $themePath, array $setting
         }
     }
 
-    // --------------------------------------------------------------- forms
-    $knownFieldTypes = form_submission_field_types();
-
-    foreach ((array) ($theme['form_types'] ?? []) as $formType => $config) {
-        if (!is_array($config)) {
-            $add('forms', 'fail', "form type '{$formType}' is not a definition");
-            continue;
-        }
-
-        $fields = is_array($config['fields'] ?? null) ? $config['fields'] : [];
-
-        if ($fields === []) {
-            $add('forms', 'warn', "form type '{$formType}' declares no fields");
-        }
-
-        foreach ($fields as $field => $rules) {
-            if (!is_array($rules)) {
-                $add('forms', 'fail', "{$formType}.{$field} is not a field definition");
-                continue;
-            }
-
-            $type = (string) ($rules['type'] ?? (!empty($rules['email']) ? 'email' : 'text'));
-
-            if (!in_array($type, $knownFieldTypes, true)) {
-                $add('forms', 'warn', "{$formType}.{$field} uses an unknown field type '{$type}'");
-            }
-
-            if (in_array($type, ['select', 'radio'], true) && empty($rules['options'])) {
-                $add('forms', 'warn', "{$formType}.{$field} is a {$type} with no options");
-            }
-        }
-    }
-
     // ---------------------------------------------------------- taxonomies
     $taxonomies = theme_taxonomies(is_array($theme['taxonomies'] ?? null) ? $theme['taxonomies'] : []);
 
@@ -680,7 +647,6 @@ function health_checks(): array
         'meta fields' => ['Theme meta fields', 'Every field a content type declares is a type the editor can render.'],
         'assets'      => ['Theme assets', 'Every declared stylesheet, script and icon exists.'],
         'partials'    => ['Theme partials', 'Every partial a layout or component includes exists.'],
-        'forms'       => ['Theme form fields', 'Every declared form field is well formed.'],
         'taxonomies'  => ['Theme taxonomies', 'Every taxonomy has a usable prefix and layout, and each content type names taxonomies that exist.'],
         'prefixes'    => ['URL prefixes', 'Every content-type URL prefix is valid, unique per locale and clear of reserved paths.', 'Fix the URL prefixes in Settings → URL prefixes.'],
         'languages'   => ['Languages', 'Every enabled site language has a valid, unique code and no URL prefix collisions.', 'Fix the language list in Settings → Languages.'],
@@ -726,6 +692,28 @@ function health_checks(): array
             $detail,
             $fix
         );
+    }
+
+    // ------------------------------------------------------ form definitions
+    $formProblems = [];
+
+    foreach (form_definition_map() as $slug => $definition) {
+        foreach (form_definition_problems($slug, $definition) as $problem) {
+            $formProblems[] = $problem;
+        }
+    }
+
+    if ($formProblems === []) {
+        $checks[] = health_result('Form definitions', 'ok', 'Every saved form has valid fields.');
+    } else {
+        $shown = array_slice($formProblems, 0, 4);
+        $detail = implode('; ', $shown);
+
+        if (count($formProblems) > count($shown)) {
+            $detail .= '; and ' . (count($formProblems) - count($shown)) . ' more';
+        }
+
+        $checks[] = health_result('Form definitions', 'warn', $detail, 'Edit the saved form definitions.');
     }
 
     // -------------------------------------------------------------- config

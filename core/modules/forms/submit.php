@@ -19,14 +19,12 @@ if (!empty($_POST['company'])) {
 }
 
 // --------------------------------------------------
-// Load config
+// Load the form definition
 // --------------------------------------------------
-$theme     = theme_config();
-$formTypes = $theme['form_types'] ?? [];
+$formType   = isset($_POST['form_type']) && is_string($_POST['form_type']) ? (string) $_POST['form_type'] : '';
+$formConfig = form_definition($formType);
 
-$formType = $_POST['form_type'] ?? null;
-
-if (!$formType || !isset($formTypes[$formType])) {
+if ($formConfig === null) {
     http_response_code(400);
     echo json_encode(['error' => theme_trans('form_error_invalid_type')]);
     exit;
@@ -55,8 +53,7 @@ if (!form_rate_limit_ok((string) $formType)) {
     exit;
 }
 
-$formConfig = $formTypes[$formType];
-$fields     = $formConfig['fields'] ?? [];
+$fields = $formConfig['fields'] ?? [];
 
 if (!$fields) {
     http_response_code(500);
@@ -67,8 +64,8 @@ if (!$fields) {
 // --------------------------------------------------
 // Validate fields
 // --------------------------------------------------
-// The rules come from the theme's field definitions: required, the declared
-// type, any length bound, and the options a select or radio offers.
+// The rules come from the form definition: required, the declared type, any
+// length bound, and the options a select or radio offers.
 $validation = form_submission_validate($fields, $_POST, (string) $formType);
 $data       = $validation['data'];
 $errors     = $validation['errors'];
@@ -136,8 +133,12 @@ $settings = load_settings();
 
 $sent = true;
 
-$settingKey = $formConfig['notification_email_setting'] ?? null;
-$recipients = $settingKey ? form_notification_recipients((string) ($settings[$settingKey] ?? '')) : [];
+// A form's own recipients override the site's contact address.
+$recipients = form_notification_recipients((string) ($formConfig['notification_emails'] ?? ''));
+
+if (!$recipients) {
+    $recipients = form_notification_recipients((string) ($settings['contact_email'] ?? ''));
+}
 
 if ($recipients) {
 
@@ -153,9 +154,19 @@ if ($recipients) {
         'Content-Type: text/plain; charset=UTF-8',
     ];
 
-    // Prefer reply-to if email field exists
-    if (!empty($data['email']) && filter_var($data['email'], FILTER_VALIDATE_EMAIL)) {
-        $headers[] = 'Reply-To: ' . $data['email'];
+    // Prefer reply-to from the first email field, whatever the admin called it.
+    foreach ($fields as $fieldName => $fieldRules) {
+        if (!is_array($fieldRules)) {
+            continue;
+        }
+
+        $fieldType = (string) ($fieldRules['type'] ?? (!empty($fieldRules['email']) ? 'email' : 'text'));
+        $fieldValue = (string) ($data[(string) $fieldName] ?? '');
+
+        if ($fieldType === 'email' && validate_email($fieldValue)) {
+            $headers[] = 'Reply-To: ' . $fieldValue;
+            break;
+        }
     }
 
     // One message per address, so no recipient sees the others.

@@ -6,12 +6,12 @@ declare(strict_types=1);
 | Public form partial
 |--------------------------------------------------------------------------
 |
-| Renders a form declared under form_types in the manifest, so every component
-| that shows one gets the same fields, honeypot, token and submit handling.
-| Included with a $form array:
+| Renders a form from the saved form definitions, so every component that shows
+| one gets the same fields, honeypot, token and submit handling. Included with
+| a $form array:
 |
 |   $form = [
-|       'type'     => 'contact',   // form_types key
+|       'type'     => 'contact',   // form_definitions slug
 |       'variant'  => 'stacked',   // 'stacked' for a card, 'inline' for a signup bar
 |       'submit'   => 'Send',
 |       'success'  => 'Thanks!',
@@ -34,9 +34,9 @@ declare(strict_types=1);
 */
 
 $formType   = (string) ($form['type'] ?? '');
-$formConfig = theme_config()['form_types'][$formType] ?? [];
+$formConfig = form_definition($formType);
 
-if ($formType === '' || !$formConfig) {
+if ($formConfig === null) {
     return;
 }
 
@@ -61,10 +61,12 @@ if (trim($formError) === '') {
 
 collect_css($collectedCss, 'theme-form', <<<'CSS'
 .theme-form .special-field { position: absolute; left: -9999px; top: -9999px; height: 0; overflow: hidden; }
+.theme-form .form-help { display: block; margin: -0.35rem 0 1rem; color: #6c757d; font-size: 0.875em; line-height: 1.4; }
 .theme-form .message { margin-top: 1rem; display: none; }
 .theme-form .message.success { color: #2e7d32; }
 .theme-form .message.error { color: #c62828; }
 /* An inline form sits on a coloured panel, so its feedback needs light text. */
+.theme-form--inline .form-help { margin: 0 0 0.5rem; color: rgba(255, 255, 255, 0.75); }
 .theme-form--inline .message.success { color: #d1e7dd; }
 .theme-form--inline .message.error { color: #ffd7d7; }
 CSS);
@@ -168,6 +170,7 @@ $formField = static function (array $cfg, string $name, string $formId, string $
         'id'       => $formId . '-' . $name,
         'label'    => $label,
         'required' => !empty($cfg['required']) ? 'required' : '',
+        'help'     => trim((string) ($cfg['help'] ?? '')),
         'options'  => $options,
     ];
 };
@@ -216,6 +219,13 @@ $formField = static function (array $cfg, string $name, string $formId, string $
 
             <button class="btn btn-outline-light" type="submit"><?= e($formSubmit) ?></button>
         </div>
+
+        <?php foreach ($formFields as $name => $cfg): ?>
+            <?php $field = $formField($cfg, (string) $name, $formId, $formType); ?>
+            <?php if ($field['help'] !== ''): ?>
+                <small class="form-help"><?= e($field['help']) ?></small>
+            <?php endif; ?>
+        <?php endforeach; ?>
     <?php endif; ?>
 
     <?php foreach ($formFields as $name => $cfg): ?>
@@ -226,6 +236,9 @@ $formField = static function (array $cfg, string $name, string $formId, string $
                 <input class="form-check-input" id="<?= e($field['id']) ?>" type="checkbox" name="<?= e($field['name']) ?>" <?= $field['required'] ?> />
                 <label class="form-check-label" for="<?= e($field['id']) ?>"><?= e($field['label']) ?></label>
             </div>
+            <?php if (!$formInline && $field['help'] !== ''): ?>
+                <small class="form-help"><?= e($field['help']) ?></small>
+            <?php endif; ?>
         <?php elseif ($field['type'] === 'radio'): ?>
             <fieldset class="mb-3">
                 <legend class="form-check-label"><?= e($field['label']) ?></legend>
@@ -237,8 +250,11 @@ $formField = static function (array $cfg, string $name, string $formId, string $
                     </div>
                 <?php endforeach; ?>
             </fieldset>
+            <?php if (!$formInline && $field['help'] !== ''): ?>
+                <small class="form-help"><?= e($field['help']) ?></small>
+            <?php endif; ?>
         <?php elseif ($formInline): ?>
-            <?php /* Already in the input group above. */ ?>
+            <?php /* Already in the input group above; its help text sits under it. */ ?>
         <?php elseif ($field['type'] === 'select'): ?>
             <div class="form-floating mb-3">
                 <select class="form-control" id="<?= e($field['id']) ?>" name="<?= e($field['name']) ?>" <?= $field['required'] ?>>
@@ -249,6 +265,9 @@ $formField = static function (array $cfg, string $name, string $formId, string $
                 </select>
                 <label for="<?= e($field['id']) ?>"><?= e($field['label']) ?></label>
             </div>
+            <?php if ($field['help'] !== ''): ?>
+                <small class="form-help"><?= e($field['help']) ?></small>
+            <?php endif; ?>
         <?php else: ?>
             <div class="form-floating mb-3">
                 <?php if ($field['type'] === 'textarea'): ?>
@@ -259,6 +278,9 @@ $formField = static function (array $cfg, string $name, string $formId, string $
                 <?php endif; ?>
                 <label for="<?= e($field['id']) ?>"><?= e($field['label']) ?></label>
             </div>
+            <?php if ($field['help'] !== ''): ?>
+                <small class="form-help"><?= e($field['help']) ?></small>
+            <?php endif; ?>
         <?php endif; ?>
     <?php endforeach; ?>
 

@@ -65,6 +65,7 @@ function admin_page_capabilities(): array
         'taxonomy'    => 'taxonomy.manage',
         'media'       => 'media.manage',
         'messages'    => 'forms.view',
+        'forms'       => 'forms.manage',
     ];
 }
 
@@ -99,6 +100,7 @@ function admin_capabilities(?string $role = null): array
         'menu.manage'      => false,
         'redirects.manage' => false,
         'forms.view'       => false,
+        'forms.manage'     => false,
         'settings.manage'  => false,
         'users.manage'     => false,
         'profile.own'      => true,
@@ -122,6 +124,7 @@ function admin_capabilities(?string $role = null): array
             'menu.manage'      => true,
             'redirects.manage' => true,
             'forms.view'       => true,
+            'forms.manage'     => true,
         ]),
 
         // Author: own content only, drafts but never publishing. They may pick

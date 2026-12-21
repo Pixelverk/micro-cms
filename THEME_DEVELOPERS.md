@@ -92,7 +92,7 @@ return [
 | `menu_locations` | Named menu slots; the Menus admin page lists them and a component references one. |
 | `content_types` | The content model: what the editor offers and which URLs it produces. |
 | `taxonomies` | The taxonomies the site has. Core ships `category` and `tag`. |
-| `form_types` | Public forms and their fields. |
+| `form_types` | Starting form definitions copied into the admin on a fresh install. Runtime forms live in the database. |
 | `meta` | `<head>` charset/viewport and the app/browser colours. |
 | `icons` | Fallback favicon, app icons and logo. Settings values win. |
 | `styles`, `scripts` | Global assets, loaded in the order given. |
@@ -395,41 +395,45 @@ content type, a reserved route or a locale code at the root; Health reports it.
 
 ## 8. Forms
 
-Public forms are declared under `form_types`; the CMS validates, stores and
-emails, and the theme renders the fields.
+Forms are site data: the admin's **Forms → Manage forms** page creates and edits
+them, and the runtime fields live in the `form_definitions` table. The theme
+still owns the form section — where it appears, its markup, variant and
+success/error wording — and supplies the starting definitions. The installer
+copies `form_types` into the table and validates each definition; after that,
+editing the manifest does not change an installed form.
 
 ```php
+// theme/theme.php: starting definitions for a fresh install
 'form_types' => [
     'contact' => [
         'label' => 'Contact',
         'fields' => [
             'name'    => ['type' => 'text', 'label' => 'Your name', 'required' => true],
-            'email'   => ['type' => 'email', 'required' => true],
-            'subject' => ['type' => 'select', 'required' => false,
-                          'options' => ['general' => 'General', 'sales' => 'Sales']],
-            'message' => ['type' => 'textarea', 'required' => true],
+            'email'   => ['type' => 'email', 'label' => 'Email address', 'required' => true],
+            'message' => ['type' => 'textarea', 'label' => 'Message', 'required' => true],
         ],
-        'notification_email_setting' => 'contact_email',
-        'store_submission'           => true,
+        'store_submission' => true,
     ],
 ],
 ```
 
 * Field types: `text`, `textarea`, `email`, `tel`, `url`, `number`, `select`,
   `radio`, `checkbox`.
-* `label` is optional; without it the field name is turned into a label.
+* A field label is required when a definition is seeded, saved or imported.
 * `select` and `radio` require `options` as `value => label`.
 * `max` bounds a text or textarea value (500 and 5000 by default).
-* `notification_email_setting` names a Settings value, which may hold several
-  comma-separated addresses.
+* Notification recipients are set per form in the admin; a blank list falls
+  back to the contact email in Settings.
 * `store_submission => false` validates and emails without keeping the row.
 
-The default theme renders every type through one partial,
-`theme/partials/form.php`, included by `contact-section` and
-`blog-preview-section` alike. It ships its own CSS and JS with the first form
-on the page and comes in two variants — stacked (a card, floating labels) and
-inline (a signup row). A new form needs only a `form_types` entry and somewhere
-to put it.
+`theme/partials/form.php` resolves a slug with `form_definition($slug)` and
+renders the saved fields, help text, honeypot, token and submission handling.
+It ships its own CSS and JS with the first form on the page and comes in two
+variants — stacked (a card, floating labels) and inline (a signup row). The
+contact section offers every saved form through `form_type_options()` in its
+`form_type` schema field; a theme section can offer that picker or hard-code a
+slug. A new form is created in the admin and placed by a section. Adding a
+`form_types` entry only seeds a fresh install.
 
 Public forms post to the locale endpoint (`locale_form_submit_url()`), so
 validation and endpoint errors use the page's language. The phrases come from
@@ -439,8 +443,9 @@ and `form_error_too_long`; the endpoint uses `form_error_method`,
 `form_error_invalid_type`, `form_error_expired`, `form_error_rate_limit`,
 `form_error_no_fields`, `form_error_validation` and
 `form_error_notification`. Field names in those messages use the
-`form_<formType>_<field>_label` keys. Notification emails and the admin inbox
-deliberately keep the manifest labels.
+`form_<formType>_<field>_label` keys when the theme provides them, otherwise
+the saved admin label. Notification emails, the inbox and the CSV use the saved
+admin labels.
 
 ---
 
@@ -582,12 +587,13 @@ they are all `ok`:
 * **Meta fields** — every content-type field is a type the editor can render.
 * **Assets** — every stylesheet, script and icon exists.
 * **Partials** — every partial a layout or component includes exists.
-* **Form fields** — every declared form field is well formed.
 * **Taxonomies** — prefixes are valid and unique, layouts resolve, and each
   content type names taxonomies that exist.
 
 Run it after any manifest change; a name that does not resolve is otherwise a
 blank 500 or a "component not found" placeholder only a visitor would see.
+The report also checks the saved **Form definitions**; the installer validates
+the `form_types` seed data before saving it.
 
 ---
 
@@ -612,10 +618,11 @@ key to each language file to localize a theme-declared taxonomy's type label.
 Manifest labels use the same convention. A content type's public label reads
 `content_type_<type>_label`; a form field reads
 `form_<formType>_<field>_label`; and a form option reads
-`form_<formType>_<field>_<option>_label`. Each falls back to the label in
-`theme.php`. The helpers `theme_content_type_label()`,
-`theme_form_field_label()` and `theme_form_option_label()` apply the rules; the
-search results layout and the shared form partial use them.
+`form_<formType>_<field>_<option>_label`. A content type falls back to its
+manifest label, and a form field or option falls back to its saved admin
+label. The helpers `theme_content_type_label()`, `theme_form_field_label()`
+and `theme_form_option_label()` apply the rules; the search results layout and
+the shared form partial use them.
 
 The shipped header renders a language switcher from
 `page_locale_alternates($page)` whenever more than one locale is enabled.

@@ -201,6 +201,10 @@ function load_content_by_slug(string $slug, ?string $type = null, ?string $local
             . ($prefix ? $prefix . '/' : '')
             . $relativeSlug;
 
+        $layout = trim((string) ($row['layout'] ?? ''));
+        $header = trim((string) ($row['header'] ?? ''));
+        $footer = trim((string) ($row['footer'] ?? ''));
+
         $page = [
             'id'           => (int) $row['id'],
             'parent_id'    => $row['parent_id'] !== null ? (int) $row['parent_id'] : null,
@@ -209,9 +213,9 @@ function load_content_by_slug(string $slug, ?string $type = null, ?string $local
             'path'         => $path,
             'title'        => $row['title'],
             'status'       => $row['status'],
-            'layout'       => $row['layout'] ?? $ctConfig['default_layout'] ?? $settings['default_layout'] ?? $theme['defaults']['layout'],
-            'header'       => $row['header'] ?? $ctConfig['default_header'] ?? $settings['default_header'] ?? $theme['defaults']['header'],
-            'footer'       => $row['footer'] ?? $ctConfig['default_footer'] ?? $settings['default_footer'] ?? $theme['defaults']['footer'],
+            'layout'       => $layout !== '' ? $layout : ($ctConfig['default_layout'] ?? $settings['default_layout'] ?? $theme['defaults']['layout']),
+            'header'       => $header !== '' ? $header : ($ctConfig['default_header'] ?? $settings['default_header'] ?? $theme['defaults']['header']),
+            'footer'       => $footer !== '' ? $footer : ($ctConfig['default_footer'] ?? $settings['default_footer'] ?? $theme['defaults']['footer']),
             'meta'         => $meta ?? [],
             'components'   => $body ?? [],
             'created_at'   => (int) $row['created_at'],
@@ -484,6 +488,12 @@ function content_from_row(array $row): array
     $body = $row['body'] ? json_decode($row['body'], true) : [];
 
     $tax = load_taxonomies_for_content($row['type'], (int) $row['id']);
+    $theme = theme_config();
+    $settings = load_settings();
+    $ctConfig = $theme['content_types'][$row['type']] ?? [];
+    $layout = trim((string) ($row['layout'] ?? ''));
+    $header = trim((string) ($row['header'] ?? ''));
+    $footer = trim((string) ($row['footer'] ?? ''));
 
     return [
         'id'           => (int) $row['id'],
@@ -492,9 +502,9 @@ function content_from_row(array $row): array
         'slug'         => $row['slug'],
         'title'        => $row['title'],
         'status'       => $row['status'],
-        'layout'       => $row['layout'],
-        'header'       => $row['header'],
-        'footer'       => $row['footer'],
+        'layout'       => $layout !== '' ? $layout : ($ctConfig['default_layout'] ?? $settings['default_layout'] ?? $theme['defaults']['layout']),
+        'header'       => $header !== '' ? $header : ($ctConfig['default_header'] ?? $settings['default_header'] ?? $theme['defaults']['header']),
+        'footer'       => $footer !== '' ? $footer : ($ctConfig['default_footer'] ?? $settings['default_footer'] ?? $theme['defaults']['footer']),
         'meta'         => $meta,
         'body'         => $body,
         'components'   => $body,

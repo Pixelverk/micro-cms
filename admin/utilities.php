@@ -95,6 +95,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'content'    => $summary['content'],
                     'taxonomies' => $summary['taxonomies'],
                     'menus'      => $summary['menus'],
+                    'forms'      => $summary['forms'],
                     'settings'   => $summary['settings'],
                 ]);
 
@@ -586,10 +587,11 @@ $importReady   = $importPreview && !$importRefused;
                     </p>
                     <p>
                         <?= e(admin_trans('utilities_import_replaces', [
-                            'delete'     => $previewPlan['delete']['content'] + $previewPlan['delete']['taxonomies'] + $previewPlan['delete']['menus'],
+                            'delete'     => $previewPlan['delete']['content'] + $previewPlan['delete']['taxonomies'] + $previewPlan['delete']['menus'] + $previewPlan['delete']['forms'],
                             'content'    => $previewPlan['create']['content'],
                             'taxonomies' => $previewPlan['create']['taxonomies'],
                             'menus'      => $previewPlan['create']['menus'],
+                            'forms'      => $previewPlan['create']['forms'],
                         ])) ?>
                     </p>
                     <p>

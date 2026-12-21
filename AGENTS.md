@@ -73,7 +73,7 @@ Never use those demo passwords on a public site.
 | `core/modules/seo/` | Head metadata, manifest, sitemap, robots |
 | `core/modules/content/` | The data model: content, taxonomy, trash, versions, search, redirects, menus, checklist |
 | `core/modules/render/` | Layout + component rendering, `<head>` assembly, images, icons |
-| `core/modules/forms/` | Public submissions and the `/form-submit` / `/form-token` endpoints |
+| `core/modules/forms/` | Form definition registry and validation, public submissions, and the `/form-submit` / `/form-token` endpoints |
 | `core/modules/admin/` | The admin shell: asset stamping, the 403 page, nav state, media-usage scan |
 | `core/modules/operations/` | Static export, backup, content package, Health |
 | `core/modules/platform/bootstrap.php` | `bootstrap_core()` — the one loader for every module file |
@@ -81,7 +81,7 @@ Never use those demo passwords on a public site.
 | `core/bootstrap/` | Per-entry-point bootstraps (`front`, `admin`, `media`) and the installer (`setup.php`) |
 | `core/components/` | Fallback components; `sample-component.php` documents the contract |
 | `admin/` | One file per page, or `<dir>/index.php`; wrapped by `admin/partials/layout.php` |
-| `theme/theme.php` | Manifest: layouts, headers/footers, content types, form types, styles, scripts |
+| `theme/theme.php` | Manifest: layouts, headers/footers, content types, form seed defaults, styles, scripts |
 | `theme/components/`, `theme/layouts/` | The active theme |
 | `tests/` | Dependency-free harness; `tests/README.md` explains isolation |
 | `storage/` | SQLite DB, cache, logs, sessions, media, sitemap (gitignored) |
@@ -280,6 +280,12 @@ block before including the layout.
   `smtp` is used as configured even outside production so a test message can
   verify it. The SMTP password lives in the settings table and therefore in a
   full backup. Never echo it in the admin or logs.
+* **Form definitions are database rows.** `form_definitions` is the runtime
+  source; `theme/theme.php` `form_types` only seeds a fresh install. The
+  registry and validation live in `core/modules/forms/definitions.php`, the
+  admin manages forms under `admin/forms/`, and theme sections offer forms via
+  `form_type_options()`. Saving or deleting a form must call
+  `invalidate_cache()`.
 
 ## Fleet notes
 

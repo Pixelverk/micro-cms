@@ -195,8 +195,12 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Available Form Types
+    | Default Form Definitions
     |--------------------------------------------------------------------------
+    |
+    | A fresh install copies these into the form_definitions table. After that
+    | the admin owns forms, and runtime code reads only the database.
+    |
     */
     'form_types' => [
         'contact' => [
@@ -226,7 +230,6 @@ return [
                 ],
                 'message' => ['type' => 'textarea', 'label' => 'Message', 'required' => true],
             ],
-            'notification_email_setting' => 'contact_email',
             'store_submission' => true,
         ],
         'newsletter' => [

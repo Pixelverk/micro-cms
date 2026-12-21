@@ -10,8 +10,17 @@ function render_page(array $page): array
 {
     $theme = theme_config();
 
-    // Use page layout string, or fallback to site default
-    $layoutName = $page['layout'] ?? get_setting('default_layout', null) ?? $theme['defaults']['layout'];
+    // Use page layout string, or fallback to site default. An empty string is
+    // treated like null: imported or legacy rows should still render.
+    $layoutName = trim((string) ($page['layout'] ?? ''));
+
+    if ($layoutName === '') {
+        $layoutName = get_setting('default_layout', null);
+    }
+
+    if (!is_string($layoutName) || trim($layoutName) === '') {
+        $layoutName = (string) ($theme['defaults']['layout'] ?? 'default');
+    }
 
     $collectedCss = [];
     $collectedJs  = [];

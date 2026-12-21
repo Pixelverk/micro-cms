@@ -97,6 +97,7 @@ function test_fresh_database(): void
     $sourceTime = max(
         filemtime(CORE_PATH . '/bootstrap/setup.php'),
         filemtime(CORE_PATH . '/modules/content/search.php'),
+        filemtime(CMS_PATH . '/theme/theme.php'),
         filemtime(CMS_PATH . '/theme/demo/content.json'),
         filemtime(CMS_PATH . '/theme/demo/settings.json')
     );

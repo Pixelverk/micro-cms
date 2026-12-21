@@ -1,0 +1,191 @@
+<?php
+declare(strict_types=1);
+
+require_capability('forms.manage');
+
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    http_response_code(405);
+    exit(admin_trans('error_method'));
+}
+
+$originalSlug = trim((string) ($_POST['original_slug'] ?? ''));
+$isEdit       = $originalSlug !== '';
+$existing     = $isEdit ? form_definition($originalSlug) : null;
+
+if ($isEdit && $existing === null) {
+    redirect_with_toast('forms', 'error', admin_trans('forms_manage_error_not_found'));
+}
+
+$fail = static function (string $key) use ($originalSlug): void {
+    redirect_with_toast(
+        'forms/edit',
+        'error',
+        admin_trans($key),
+        $originalSlug !== '' ? ['slug' => $originalSlug] : []
+    );
+};
+
+$label = trim((string) ($_POST['label'] ?? ''));
+
+if ($label === '') {
+    $fail('forms_manage_error_label');
+}
+
+if ($isEdit) {
+    $slug = $originalSlug;
+} else {
+    $slugInput = trim((string) ($_POST['slug'] ?? ''));
+    $slug      = form_slug_from_label($slugInput !== '' ? $slugInput : $label);
+
+    if ($slug === '' || !validate_slug($slug)) {
+        $fail('forms_manage_error_slug_required');
+    }
+
+    if (form_definition($slug) !== null) {
+        $fail('forms_manage_error_slug_taken');
+    }
+}
+
+$notifications = trim((string) ($_POST['notification_emails'] ?? ''));
+
+if ($notifications !== '' && !validate_email_list($notifications)) {
+    $fail('forms_manage_error_notifications');
+}
+
+$postedFields = $_POST['fields'] ?? [];
+
+if (!is_array($postedFields)) {
+    $postedFields = [];
+}
+
+$fields = [];
+$taken  = [];
+
+foreach ($postedFields as $row) {
+    if (!is_array($row)) {
+        continue;
+    }
+
+    $name        = trim((string) ($row['name'] ?? ''));
+    $fieldLabel  = trim((string) ($row['label'] ?? ''));
+    $type        = (string) ($row['type'] ?? 'text');
+    $help        = trim((string) ($row['help'] ?? ''));
+    $optionsText = (string) ($row['options'] ?? '');
+
+    // An untouched row added in the editor is not a field yet.
+    if ($name === '' && $fieldLabel === '' && $help === '' && trim($optionsText) === '') {
+        continue;
+    }
+
+    if ($fieldLabel === '') {
+        $fail('forms_manage_error_field_label');
+    }
+
+    if (!in_array($type, form_submission_field_types(), true)) {
+        $fail('forms_manage_error_field_type');
+    }
+
+    if ($name === '') {
+        $name = form_unique_identifier($fieldLabel, $taken, 'field', form_reserved_field_names());
+    }
+
+    if (isset($taken[$name])) {
+        $fail('forms_manage_error_invalid');
+    }
+
+    $rules = [
+        'type'     => $type,
+        'label'    => $fieldLabel,
+        'required' => !empty($row['required']),
+    ];
+
+    if ($help !== '') {
+        $rules['help'] = $help;
+    }
+
+    if (in_array($type, ['select', 'radio'], true)) {
+        $options = form_field_options_from_text($optionsText);
+
+        if ($options === []) {
+            $fail('forms_manage_error_field_options');
+        }
+
+        $rules['options'] = $options;
+    }
+
+    // The editor does not expose max today, but keeps a value that came with
+    // an imported or older definition.
+    if (isset($row['max'])) {
+        $max = trim((string) $row['max']);
+
+        if ($max !== '' && ctype_digit($max) && (int) $max > 0) {
+            $rules['max'] = (int) $max;
+        }
+    }
+
+    $fields[$name] = $rules;
+    $taken[$name]   = true;
+}
+
+if ($fields === []) {
+    $fail('forms_manage_error_no_fields');
+}
+
+$storeSubmission = !empty($_POST['store_submission']);
+$definition = [
+    'label'               => $label,
+    'fields'              => $fields,
+    'notification_emails' => $notifications,
+    'store_submission'    => $storeSubmission,
+];
+
+if (form_definition_problems($slug, $definition) !== []) {
+    $fail('forms_manage_error_invalid');
+}
+
+$now = time();
+$pdo = db();
+
+if ($isEdit) {
+    $pdo->prepare("
+        UPDATE form_definitions
+        SET label = :label,
+            fields = :fields,
+            notification_emails = :notification_emails,
+            store_submission = :store_submission,
+            updated_at = :updated_at
+        WHERE slug = :slug
+    ")->execute([
+        'label'               => $label,
+        'fields'              => json_encode($fields, JSON_THROW_ON_ERROR),
+        'notification_emails' => $notifications !== '' ? $notifications : null,
+        'store_submission'    => $storeSubmission ? 1 : 0,
+        'updated_at'          => $now,
+        'slug'                => $slug,
+    ]);
+} else {
+    $pdo->prepare("
+        INSERT INTO form_definitions
+            (slug, label, fields, notification_emails, store_submission, created_at, updated_at)
+        VALUES
+            (:slug, :label, :fields, :notification_emails, :store_submission, :created_at, :updated_at)
+    ")->execute([
+        'slug'                => $slug,
+        'label'               => $label,
+        'fields'              => json_encode($fields, JSON_THROW_ON_ERROR),
+        'notification_emails' => $notifications !== '' ? $notifications : null,
+        'store_submission'    => $storeSubmission ? 1 : 0,
+        'created_at'          => $now,
+        'updated_at'          => $now,
+    ]);
+}
+
+log_activity($isEdit ? 'form.updated' : 'form.created', 'form', null, $label, ['slug' => $slug]);
+invalidate_cache();
+
+redirect_with_toast(
+    'forms/edit',
+    'success',
+    admin_trans('forms_manage_saved', ['name' => $label]),
+    ['slug' => $slug]
+);

@@ -86,7 +86,7 @@ function inbox_http(string $method, string $url, bool $useCookies = true, array 
     return [$status, substr($response, $headerSize), substr($response, 0, $headerSize)];
 }
 
-function inbox_login(string $base): void
+function inbox_login(string $base, string $username = 'admin', string $password = 'admin'): void
 {
     global $cookieJar;
 
@@ -99,8 +99,8 @@ function inbox_login(string $base): void
     }
 
     [$status] = inbox_http('POST', $base . '/admin/login', true, [
-        'username' => 'admin',
-        'password' => 'admin',
+        'username' => $username,
+        'password' => $password,
         '_token'   => $matches[1],
     ]);
 
@@ -319,13 +319,13 @@ t('the CSV export downloads the filtered submissions', function () use ($base) {
     $header = str_getcsv($lines[0]);
     assert_contains('Submitted At', $lines[0]);
     assert_contains('Status', $lines[0]);
-    assert_true(in_array('Name', $header, true), 'field names become columns');
-    assert_true(in_array('Email', $header, true));
+    assert_true(in_array('Your name', $header, true), 'field labels become columns');
+    assert_true(in_array('Email address', $header, true));
     assert_true(in_array('Message', $header, true));
 
     // Oldest first, and the newsletter submission is excluded by the filter.
     $rows = array_map('str_getcsv', array_slice($lines, 1));
-    $nameColumn = array_search('Name', $header, true);
+    $nameColumn = array_search('Your name', $header, true);
 
     assert_eq('Ada Lovelace', $rows[0][$nameColumn]);
     assert_eq('Grace Hopper', $rows[1][$nameColumn]);
@@ -538,6 +538,37 @@ t('a notification goes to every configured address', function () use ($base) {
     save_settings(['contact_email' => 'test-admin@domain.com']);
 });
 
+t('a form can override the site notification address', function () use ($base) {
+    $original = db()->query("SELECT notification_emails FROM form_definitions WHERE slug = 'newsletter'")->fetchColumn();
+    $before   = (int) db()->query('SELECT COALESCE(MAX(id), 0) FROM form_submissions')->fetchColumn();
+
+    db()->prepare("UPDATE form_definitions SET notification_emails = :emails WHERE slug = 'newsletter'")
+        ->execute(['emails' => 'signup@example.com']);
+    @unlink(STORAGE_PATH . '/logs/forms.log');
+
+    try {
+        [$status, $body] = inbox_http('POST', $base . '/form-submit', false, [
+            'form_type'   => 'newsletter',
+            '_form_token' => inbox_form_token($base, 'newsletter'),
+            'email'       => 'override@example.com',
+            'company'     => '',
+        ]);
+
+        assert_eq(200, $status, $body);
+
+        $log    = (string) @file_get_contents(STORAGE_PATH . '/logs/forms.log');
+        $blocks = array_values(array_filter(explode("\n\n", trim($log))));
+        $entry  = json_decode($blocks[0] ?? '', true);
+
+        assert_eq('signup@example.com', is_array($entry) ? ($entry['to'] ?? null) : null, 'the form override wins');
+    } finally {
+        db()->prepare("UPDATE form_definitions SET notification_emails = :emails WHERE slug = 'newsletter'")
+            ->execute(['emails' => $original === false ? null : $original]);
+        db()->prepare('DELETE FROM form_submissions WHERE id > :id')->execute(['id' => $before]);
+        @unlink(STORAGE_PATH . '/logs/forms.log');
+    }
+});
+
 t('the theme newsletter signup posts to the newsletter form type', function () use ($base) {
     // The blog preview section used to ship a dead form with no action and no
     // token; it now renders the same partial as the contact section, so the
@@ -566,6 +597,54 @@ t('the theme newsletter signup posts to the newsletter form type', function () u
 
     $after = (int) db()->query("SELECT COUNT(*) FROM form_submissions WHERE form_type = 'newsletter'")->fetchColumn();
     assert_eq($before + 1, $after, 'and the submission is stored');
+});
+
+t('a saved custom form gets a token and submits through the public endpoint', function () use ($base) {
+    $slug = 'event-signup';
+    $now  = time();
+
+    db()->prepare("
+        INSERT INTO form_definitions
+            (slug, label, fields, notification_emails, store_submission, created_at, updated_at)
+        VALUES
+            (:slug, :label, :fields, :notification_emails, :store_submission, :created_at, :updated_at)
+    ")->execute([
+        'slug'                => $slug,
+        'label'               => 'Event signup',
+        'fields'              => json_encode([
+            'email' => ['type' => 'email', 'label' => 'Work email', 'required' => true],
+            'note'  => ['type' => 'textarea', 'label' => 'Anything else', 'required' => false],
+        ], JSON_THROW_ON_ERROR),
+        'notification_emails' => '',
+        'store_submission'    => 1,
+        'created_at'          => $now,
+        'updated_at'          => $now,
+    ]);
+
+    try {
+        $token = inbox_form_token($base, $slug);
+        assert_true($token !== '', 'the token endpoint accepts the saved definition');
+
+        [$status, $body] = inbox_http('POST', $base . '/form-submit', false, [
+            'form_type'   => $slug,
+            '_form_token' => $token,
+            'email'       => 'member@example.com',
+            'note'        => 'Please save me a seat.',
+            'company'     => '',
+        ]);
+
+        assert_eq(200, $status, $body);
+        assert_contains('"success":true', $body, 'the saved form is submitted');
+
+        $count = (int) db()->query(
+            "SELECT COUNT(*) FROM form_submissions WHERE form_type = 'event-signup'"
+        )->fetchColumn();
+
+        assert_eq(1, $count, 'the submission is stored against the saved form');
+    } finally {
+        db()->prepare("DELETE FROM form_submissions WHERE form_type = :slug")->execute(['slug' => $slug]);
+        db()->prepare('DELETE FROM form_definitions WHERE slug = :slug')->execute(['slug' => $slug]);
+    }
 });
 
 t('public form messages follow the locale-prefixed endpoint', function () use ($base) {
@@ -621,6 +700,242 @@ t('public form messages follow the locale-prefixed endpoint', function () use ($
         locale_set_current($oldLocale);
         test_clear_cache_files();
     }
+});
+
+t('an admin can create, edit and delete a form', function () use ($base) {
+    $slug = 'event-signup';
+
+    inbox_login($base);
+
+    try {
+        $token = inbox_csrf_token($base, '/admin/forms/edit');
+
+        [$status, , $headers] = inbox_http('POST', $base . '/admin/forms/save', true, [
+            '_token'              => $token,
+            'label'               => 'Event signup',
+            'slug'                => $slug,
+            'notification_emails' => 'events@example.com',
+            'store_submission'    => '1',
+            'fields'              => [
+                ['name' => '', 'label' => 'Work email', 'type' => 'email', 'required' => '1', 'help' => 'We will send details.', 'options' => '', 'max' => ''],
+                ['name' => '', 'label' => 'Topic', 'type' => 'select', 'required' => '', 'help' => '', 'options' => "general: General question\ntravel: Travel plans", 'max' => ''],
+                ['name' => '', 'label' => 'Updates', 'type' => 'checkbox', 'required' => '', 'help' => '', 'options' => '', 'max' => ''],
+            ],
+        ]);
+
+        assert_eq(302, $status, 'saving a new form redirects');
+        assert_contains('/admin/forms/edit/?slug=event-signup', $headers, 'the redirect returns to the new form');
+
+        $definition = form_definition($slug);
+
+        assert_true($definition !== null, 'the new form is saved');
+        assert_eq('Event signup', $definition['label'] ?? null);
+        assert_eq('events@example.com', $definition['notification_emails'] ?? null);
+        assert_eq(
+            ['work_email', 'topic', 'updates'],
+            array_keys($definition['fields'] ?? []),
+            'field keys are generated from labels and keep the posted order'
+        );
+        assert_eq('We will send details.', $definition['fields']['work_email']['help'] ?? null);
+        assert_eq(
+            ['general' => 'General question', 'travel' => 'Travel plans'],
+            $definition['fields']['topic']['options'] ?? null,
+            'the options text becomes the option map'
+        );
+        assert_true(($definition['store_submission'] ?? false) === true, 'the store flag is saved');
+
+        [$status, $list] = inbox_http('GET', $base . '/admin/forms', true);
+        assert_eq(200, $status);
+        assert_contains('Event signup', $list, 'the saved form is listed');
+        assert_contains($slug, $list);
+
+        [$status, $edit] = inbox_http('GET', $base . '/admin/forms/edit?slug=' . $slug, true);
+        assert_eq(200, $status);
+        assert_contains('Event signup', $edit);
+        assert_contains('Work email', $edit);
+        assert_contains('general: General question', $edit);
+
+        [$status] = inbox_http('POST', $base . '/admin/forms/save', true, [
+            '_token'        => $token,
+            'original_slug' => $slug,
+            'slug'          => 'changed-slug',
+            'label'         => 'Event signup form',
+            'fields'        => [
+                ['name' => 'work_email', 'label' => 'Email address', 'type' => 'email', 'required' => '1', 'help' => '', 'options' => '', 'max' => ''],
+                ['name' => '', 'label' => 'How did you hear?', 'type' => 'text', 'required' => '', 'help' => '', 'options' => '', 'max' => ''],
+            ],
+        ]);
+
+        assert_eq(302, $status, 'saving an existing form redirects');
+
+        $definition = form_definition($slug);
+
+        assert_eq('Event signup form', $definition['label'] ?? null);
+        assert_eq(
+            ['work_email', 'how_did_you_hear'],
+            array_keys($definition['fields'] ?? []),
+            'existing keys survive and a new key is generated'
+        );
+        assert_eq('Email address', $definition['fields']['work_email']['label'] ?? null, 'the existing label can change');
+        assert_eq(null, form_definition('changed-slug'), 'an existing form key is fixed');
+        assert_true(($definition['store_submission'] ?? true) === false, 'unchecking the store flag turns it off');
+        assert_eq('', $definition['notification_emails'] ?? null, 'clearing recipients removes them');
+
+        [$status] = inbox_http('POST', $base . '/admin/forms/save', true, [
+            '_token' => $token,
+            'label'  => 'Broken form',
+            'slug'   => 'broken-form',
+            'fields' => [
+                ['name' => '', 'label' => 'Choice', 'type' => 'select', 'required' => '', 'help' => '', 'options' => '', 'max' => ''],
+            ],
+        ]);
+
+        assert_eq(302, $status);
+        assert_eq(null, form_definition('broken-form'), 'a select with no options is not saved');
+
+        $now = time();
+        db()->prepare("
+            INSERT INTO form_submissions (form_type, data, status, created_at, updated_at)
+            VALUES ('event-signup', :data, 'new', :now, :now)
+        ")->execute([
+            'data' => json_encode(['work_email' => 'person@example.com'], JSON_THROW_ON_ERROR),
+            'now'  => $now,
+        ]);
+
+        [$status, $inbox] = inbox_http('GET', $base . '/admin/messages?form=event-signup', true);
+        assert_eq(200, $status);
+        assert_contains('Email address:', $inbox, 'the inbox uses the edited field label');
+
+        $before = (int) db()->query(
+            "SELECT COUNT(*) FROM form_submissions WHERE form_type = 'event-signup'"
+        )->fetchColumn();
+
+        [$status] = inbox_http('POST', $base . '/admin/forms/remove', true, [
+            '_token' => $token,
+            'slug'   => $slug,
+        ]);
+
+        assert_eq(302, $status, 'deleting a form redirects');
+        assert_eq(null, form_definition($slug), 'the form is gone');
+
+        $after = (int) db()->query(
+            "SELECT COUNT(*) FROM form_submissions WHERE form_type = 'event-signup'"
+        )->fetchColumn();
+
+        assert_eq($before, $after, 'deleting a form keeps its submissions');
+    } finally {
+        db()->prepare("DELETE FROM form_submissions WHERE form_type = :slug")->execute(['slug' => $slug]);
+
+        foreach ([$slug, 'changed-slug', 'broken-form'] as $cleanup) {
+            db()->prepare('DELETE FROM form_definitions WHERE slug = :slug')->execute(['slug' => $cleanup]);
+        }
+    }
+});
+
+t('a form edit clears cached pages and the public form submits', function () use ($base) {
+    $slug     = 'cache-form';
+    $pageId   = 0;
+    $pageSlug = 'form-cache-page';
+
+    inbox_login($base);
+
+    try {
+        $token = inbox_csrf_token($base, '/admin/forms/edit');
+
+        [$status] = inbox_http('POST', $base . '/admin/forms/save', true, [
+            '_token'           => $token,
+            'label'            => 'Cache form',
+            'slug'             => $slug,
+            'store_submission' => '1',
+            'fields'           => [
+                ['name' => '', 'label' => 'Old email label', 'type' => 'email', 'required' => '1', 'help' => '', 'options' => '', 'max' => ''],
+            ],
+        ]);
+
+        assert_eq(302, $status, 'the public test form is created');
+
+        $definition = form_definition($slug);
+        $fieldName  = (string) array_key_first($definition['fields'] ?? []);
+
+        assert_true($fieldName !== '', 'the field has a generated key');
+
+        test_clear_cache_files();
+
+        $pageId = seed_content([
+            'type'         => 'page',
+            'slug'         => $pageSlug,
+            'title'        => 'Form cache page',
+            'status'       => 'published',
+            'published_at' => time() - 10,
+            'body'         => [
+                ['type' => 'contact-section', 'props' => ['form_type' => $slug, 'title' => 'Contact us'], 'children' => []],
+            ],
+        ]);
+
+        [$status, $first] = inbox_http('GET', $base . '/' . $pageSlug, false);
+
+        assert_eq(200, $status);
+        assert_contains('Old email label', $first, 'the public page renders the saved field');
+        assert_true(glob(STORAGE_PATH . '/cache/*.html') !== [], 'the public page was cached');
+
+        [$status] = inbox_http('POST', $base . '/admin/forms/save', true, [
+            '_token'           => $token,
+            'original_slug'    => $slug,
+            'label'            => 'Cache form',
+            'store_submission' => '1',
+            'fields'           => [
+                ['name' => $fieldName, 'label' => 'New email label', 'type' => 'email', 'required' => '1', 'help' => '', 'options' => '', 'max' => ''],
+            ],
+        ]);
+
+        assert_eq(302, $status, 'the form edit is saved');
+
+        [$status, $second] = inbox_http('GET', $base . '/' . $pageSlug, false);
+
+        assert_eq(200, $status);
+        assert_contains('New email label', $second, 'the public page renders the edited field');
+        assert_not_contains('Old email label', $second, 'the form save cleared the cached page');
+
+        $formToken = inbox_form_token($base, $slug);
+        [$status, $body] = inbox_http('POST', $base . '/form-submit', false, [
+            'form_type'   => $slug,
+            '_form_token' => $formToken,
+            $fieldName    => 'reader@example.com',
+            'company'     => '',
+        ]);
+
+        assert_eq(200, $status, $body);
+        assert_contains('"success":true', $body);
+
+        $count = (int) db()->query(
+            "SELECT COUNT(*) FROM form_submissions WHERE form_type = 'cache-form'"
+        )->fetchColumn();
+
+        assert_eq(1, $count, 'the public submission is stored');
+    } finally {
+        if ($pageId > 0) {
+            db()->prepare('DELETE FROM content WHERE id = :id')->execute(['id' => $pageId]);
+        }
+
+        db()->prepare("DELETE FROM form_submissions WHERE form_type = :slug")->execute(['slug' => $slug]);
+        db()->prepare('DELETE FROM form_definitions WHERE slug = :slug')->execute(['slug' => $slug]);
+        test_clear_cache_files();
+    }
+});
+
+t('form management is limited to editors and administrators', function () use ($base) {
+    inbox_login($base, 'editor', 'editor');
+    [$status] = inbox_http('GET', $base . '/admin/forms', true);
+    assert_eq(200, $status, 'an editor can manage forms');
+
+    inbox_login($base, 'author', 'author');
+    [$status] = inbox_http('GET', $base . '/admin/forms', true);
+    assert_eq(403, $status, 'an author cannot open form management');
+
+    [$status] = inbox_http('GET', $base . '/admin/forms/edit', true);
+    assert_eq(403, $status, 'an author cannot open the form editor');
+
+    inbox_login($base);
 });
 
 proc_terminate($server);

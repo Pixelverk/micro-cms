@@ -5,7 +5,7 @@ $username  = current_username();
 
 $theme        = theme_config();
 $contentTypes = $theme['content_types'] ?? [];
-$formTypes    = $theme['form_types'] ?? [];
+$formTypes    = form_definition_map();
 
 // A per-type, per-status tally, computed in one pass over the content table.
 $counts = [];

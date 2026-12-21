@@ -28,8 +28,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 
 const MESSAGES_BULK_LIMIT = 500;
 
-$theme     = theme_config();
-$formTypes = $theme['form_types'] ?? [];
+$formTypes = form_definition_map();
 
 // Return the user to the view they were working in.
 $returnForm   = (string) ($_POST['return_form'] ?? '');

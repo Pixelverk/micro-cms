@@ -89,6 +89,7 @@ t('the capability matrix separates the three roles', function () {
     assert_true($editor['content.edit.any']);
     assert_true($editor['content.delete']);
     assert_true($editor['media.manage']);
+    assert_true($editor['forms.manage']);
     assert_false($editor['settings.manage']);
     assert_false($editor['users.manage']);
     assert_false($editor['activity.view']);
@@ -123,6 +124,7 @@ t('the page-to-capability map resolves the longest prefix', function () {
     assert_eq('settings.manage', $map['settings']);
     assert_eq('profile.own', $map['profile']);
     assert_eq('activity.view', $map['activity']);
+    assert_eq('forms.manage', $map['forms']);
     assert_false(isset($map['dashboard']), 'unguarded pages stay open to any signed-in user');
 });
 
@@ -136,13 +138,14 @@ t('admin_can_open() answers with the same map the guard uses', function () {
     assert_true(admin_can_open('docs', $author));
 
     // Guarded pages follow the capability matrix.
-    foreach (['messages', 'settings', 'user', 'utilities', 'health', 'menu/edit', 'redirects', 'taxonomy', 'media', 'activity'] as $page) {
+    foreach (['messages', 'forms', 'forms/edit', 'settings', 'user', 'utilities', 'health', 'menu/edit', 'redirects', 'taxonomy', 'media', 'activity'] as $page) {
         assert_false(admin_can_open($page, $author), "an author must not open {$page}");
         assert_true(admin_can_open($page, $admin), "an admin opens {$page}");
     }
 
     // An editor manages content, media and taxonomies but not settings.
     assert_true(admin_can_open('messages', ['role' => 'editor']));
+    assert_true(admin_can_open('forms/edit', ['role' => 'editor']));
     assert_true(admin_can_open('media', ['role' => 'editor']));
     assert_false(admin_can_open('settings', ['role' => 'editor']));
 
@@ -352,7 +355,7 @@ t('the capability map covers every guarded admin page', function () {
 t('authors cannot satisfy any editorial capability', function () {
     $author = admin_capabilities('author');
 
-    foreach (['content.publish', 'content.delete', 'content.edit.any', 'settings.manage', 'users.manage', 'taxonomy.manage', 'menu.manage', 'forms.view', 'activity.view'] as $capability) {
+    foreach (['content.publish', 'content.delete', 'content.edit.any', 'settings.manage', 'users.manage', 'taxonomy.manage', 'menu.manage', 'forms.view', 'forms.manage', 'activity.view'] as $capability) {
         assert_false($author[$capability], "author must not hold {$capability}");
     }
 });

@@ -86,7 +86,7 @@ t('the filter ignores unknown form types and statuses', function () {
     assert_eq('', $filter['sql'], 'an unknown filter is not applied');
     assert_count(0, $filter['params']);
 
-    // A declared form type the theme knows about does filter.
+    // A saved form definition does filter.
     $filter = form_submission_filter(['form' => 'contact', 'status' => 'waiting']);
     assert_contains('form_type = :form_type', $filter['sql']);
     assert_contains('status = :status', $filter['sql']);
@@ -316,7 +316,7 @@ t('public form errors follow the theme language', function () {
     locale_set_current('sv');
 
     try {
-        $fields = theme_config()['form_types']['contact']['fields'];
+        $fields = form_definition('contact')['fields'] ?? [];
         $result = form_submission_validate($fields, ['email' => 'not-an-email'], 'contact');
 
         assert_contains('Ditt namn är obligatoriskt.', $result['errors']['name'] ?? '');

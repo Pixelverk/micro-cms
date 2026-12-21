@@ -102,6 +102,17 @@ function docs_content(): array
                     ['p' => 'A link to content is stored as a reference, so renaming a page moves its menu link with it. Hiding an item takes its children off the site too, while both stay in this editor. An item whose page was deleted, trashed or unpublished is marked as broken, and renders as plain text on the site rather than a dead link.'],
                     ['p' => 'Deleting a menu leaves its locations empty until another menu is assigned to them.'],
                 ],
+                'Forms' => [
+                    ['p' => 'Forms are created and edited under Forms → Manage forms. The theme controls where a form appears and how it looks; you control its fields. A fresh install starts with the theme\'s seed forms, and they can be edited like any other form.'],
+                    ['ul' => [
+                        'Create a form, give it a name and a fixed key, then add, remove and order its fields.',
+                        'Each field has a label, type, required switch, optional help text and, for dropdowns and radio buttons, options. Options are one per line as value: Label.',
+                        'Field keys are generated from labels and stay fixed, so earlier submissions keep their data.',
+                        'Send notifications to sets this form\'s recipients; leave it blank to use the contact email in Settings.',
+                        'Store submissions keeps messages in the Forms inbox. Deleting a form keeps its submissions.',
+                        'The theme owns the form section and its layout. In the shipped theme the contact section lists every saved form; the newsletter signup uses the newsletter form.',
+                    ]],
+                ],
                 'Settings' => [
                     ['p' => 'Settings is grouped by what you are changing: Site, Email, Languages, Site title and SEO, Editor account, Layout, SEO and social, Media uploads, Custom code, Maintenance, and URL prefixes for content types and taxonomies. With more than one language, the URL prefix fields use language tabs and can differ by language. Related fields sit side by side, and a Save button for the whole page is at the top right.'],
                     ['p' => 'Site URL matters most: set it to the site\'s real address so canonical URLs, the sitemap and social sharing are correct. Leave it blank and the CMS works it out from the request.'],
@@ -138,7 +149,7 @@ function docs_content(): array
                     ['code' => "return [
     'name' => 'My Theme',
     'schema' => true,
-    'layouts' => ['default' => 'Default', 'blog' => 'Blog Post'],\n    'headers' => ['site-header' => 'Default Header'],\n    'footers' => ['site-footer' => 'Default Footer'],\n    'defaults' => ['layout' => 'default', 'header' => 'site-header', 'footer' => 'site-footer'],\n    'menu_locations' => ['main' => 'Main Menu', 'footer' => 'Footer Menu'],\n    'content_types' => [\n        'page' => [\n            'label' => 'Page',\n            'default_layout' => 'default',\n            'available_components' => ['hero-section', 'cta-section'],\n            'url_prefix' => '',\n        ],\n        'blog_post' => [\n            'label' => 'Blog Post',\n            'available_components' => ['quill-editor'],\n            'editor' => 'rich-text',\n            'url_prefix' => 'blog',\n        ],\n    ],\n    'form_types' => [ /* contact, newsletter … */ ],\n    'styles' => ['utilities.css', 'style.css'],\n    'scripts' => [['src' => 'main.js', 'defer' => true]],\n    'icons' => ['favicon' => 'favicon.ico', 'app' => ['icon-192.png', 'icon-512.png']],\n];"],
+    'layouts' => ['default' => 'Default', 'blog' => 'Blog Post'],\n    'headers' => ['site-header' => 'Default Header'],\n    'footers' => ['site-footer' => 'Default Footer'],\n    'defaults' => ['layout' => 'default', 'header' => 'site-header', 'footer' => 'site-footer'],\n    'menu_locations' => ['main' => 'Main Menu', 'footer' => 'Footer Menu'],\n    'content_types' => [\n        'page' => [\n            'label' => 'Page',\n            'default_layout' => 'default',\n            'available_components' => ['hero-section', 'cta-section'],\n            'url_prefix' => '',\n        ],\n        'blog_post' => [\n            'label' => 'Blog Post',\n            'available_components' => ['quill-editor'],\n            'editor' => 'rich-text',\n            'url_prefix' => 'blog',\n        ],\n    ],\n    'form_types' => [ /* seed defaults for the admin */ ],\n    'styles' => ['utilities.css', 'style.css'],\n    'scripts' => [['src' => 'main.js', 'defer' => true]],\n    'icons' => ['favicon' => 'favicon.ico', 'app' => ['icon-192.png', 'icon-512.png']],\n];"],
                     ['p' => 'Content types drive the admin: the sidebar, the component library and URL prefixes all come from here. The type\'s url_prefix is the shared fallback; Settings → URL prefixes can override it for each enabled language.'],
                     ['p' => "A content type that is written rather than assembled adds 'editor' => 'rich-text'. The editor then shows the type's one rich-text component (the first in available_components whose schema has a quill field) as a single field, with no component list and nothing to add; the stored body is the same one-component list. The default when the key is absent is 'components', the component editor."],
                     ['p' => "schema => true emits JSON-LD structured data in the head; the homepage also gets an Organization entry. icons.favicon and icons.logo are the fallbacks for the matching Settings fields."],
@@ -208,36 +219,23 @@ function docs_content(): array
                     ]],
                 ],
                 'Forms' => [
-                    ['p' => 'Public forms are declared under form_types in the manifest. The CMS validates the declared field types server-side, stores the submission and emails the notification address; the theme renders the fields. In the default theme one partial does that for every type: theme/partials/form.php, included by contact-section and blog-preview-section alike, so a new form needs only a form_types entry and somewhere to put it. It ships its own CSS and JS with the first form on the page and comes in two variants — stacked (a card of fields, with floating labels) and inline (one row for a signup).'],
-                    ['p' => 'The shared form partial posts to the locale-prefixed endpoint, so public validation and endpoint errors follow the page language through theme language keys; field labels use the form_<formType>_<field>_label keys. Notification emails and the admin inbox keep the manifest labels.'],
-                    ['code' => "// theme/theme.php
-'form_types' => [
-    'contact' => [
-        'label' => 'Contact',
-        'fields' => [
-            'name'    => ['type' => 'text', 'label' => 'Your name', 'required' => true],
-            'email'   => ['type' => 'email', 'required' => true],
-            'subject' => ['type' => 'select', 'required' => false, 'options' => ['general' => 'General', 'sales' => 'Sales']],
-            'reply_by'=> ['type' => 'radio', 'required' => false, 'options' => ['email' => 'Email', 'phone' => 'Phone']],
-            'message' => ['type' => 'textarea', 'required' => true],
-        ],
-        'notification_email_setting' => 'contact_email',
-        'store_submission' => true,
-    ],
-];"],
+                    ['p' => 'Forms are site data: Forms → Manage forms creates and edits them, and the runtime fields live in form_definitions. The installer copies the manifest\'s form_types into that table and validates each definition; after that, editing the manifest does not change an installed form. A theme still owns the form section and its layout.'],
+                    ['p' => 'theme/partials/form.php resolves the slug with form_definition() and renders the saved fields, help text, honeypot, token and submit handling, in stacked (a card with floating labels) or inline (a signup row) variants. The contact section offers every saved form through form_type_options() in its form_type schema field; a theme section can offer that picker or hard-code a slug.'],
+                    ['p' => 'Public forms post to the locale-prefixed endpoint, so validation and endpoint errors follow the page language through theme language keys. Field labels use form_<formType>_<field>_label and option labels use form_<formType>_<field>_<option>_label when the theme provides them; otherwise the saved admin label is used. Notification emails, the inbox and the CSV use the saved labels.'],
+                    ['code' => "// theme/theme.php: starting definitions for a fresh install\n'form_types' => [\n    'contact' => [\n        'label' => 'Contact',\n        'fields' => [\n            'name'    => ['type' => 'text', 'label' => 'Your name', 'required' => true],\n            'email'   => ['type' => 'email', 'label' => 'Email address', 'required' => true],\n            'message' => ['type' => 'textarea', 'label' => 'Message', 'required' => true],\n        ],\n        'store_submission' => true,\n    ],\n],\n\n// theme/components/contact-section.php\n'form_type' => [\n    'type' => 'select',\n    'label' => 'Form Type',\n    'options' => form_type_options(),\n],"],
                     ['ul' => [
                         'field types: text, textarea, email, tel, url, number, select, radio, checkbox',
-                        'label is optional; without it the field name is turned into a label',
+                        'a field label is required when a form is saved, seeded or imported',
                         'select and radio require options as value => label',
                         'max bounds a text or textarea value (500 and 5000 by default)',
-                        'notification_email_setting names a Settings value, which may hold several comma-separated addresses',
+                        'notification recipients are set per form in the admin; a blank list falls back to the contact email in Settings',
                         'store_submission => false validates and emails without keeping the submission',
                     ]],
                 ],
                 'Theme interface strings' => [
                     ['p' => 'theme/lang/<locale>.php returns an array of key => text. theme_trans($key, $replace = []) uses the current locale file, falls back to the default locale file and then the key, and replaces :name placeholders longest-name first. Keep component labels, schema labels and default prop values in the component.'],
                     ['code' => "<?php\n// theme/lang/en.php\nreturn [\n    'pager_next' => 'Next',\n    'pager_page_of' => 'Page :page of :pages',\n];"],
-                    ['p' => 'Manifest labels can be localized with content_type_<type>_label, form_<formType>_<field>_label and form_<formType>_<field>_<option>_label; each falls back to the label in theme.php. The search results layout and shared form partial use these keys.'],
+                    ['p' => 'Manifest labels can be localized with content_type_<type>_label, form_<formType>_<field>_label and form_<formType>_<field>_<option>_label; a content type falls back to its manifest label, and a form field or option falls back to its saved admin label. The search results layout and shared form partial use these keys.'],
                     ['p' => 'The shipped header renders a language switcher with page_locale_alternates($page) when more than one locale is enabled. Labels come from Settings; a locale without a translation still links to its fallback URL. Content pages, the locale home, taxonomy archives, search results and 404 pages all get the switcher; search links keep the query and filters.'],
                 ],
                 'Layouts' => [
@@ -336,7 +334,7 @@ function docs_content(): array
                     ['p' => 'A fresh install ships one account per role, so the difference between them can be seen side by side; README.md lists the demo logins.'],
                 ],
                 'Form submissions' => [
-                    ['p' => 'Contact and newsletter forms are configured under form_types in theme/theme.php and their submissions appear in the Forms section of the admin. Notifications go to the addresses set in Settings.'],
+                    ['p' => 'Forms are managed under Forms → Manage forms and their submissions appear under each form in the Forms section of the admin. Notifications go to the form\'s recipients, falling back to the contact email in Settings. The inbox and CSV use the saved field labels.'],
                 ],
                 'Configuration' => [
                     ['table' => [

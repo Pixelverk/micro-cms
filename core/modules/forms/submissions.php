@@ -57,14 +57,11 @@ function form_submission_status_valid(?string $status): ?string
  */
 function form_submission_filter(array $filters): array
 {
-    $theme     = theme_config();
-    $formTypes = $theme['form_types'] ?? [];
-
     $where  = [];
     $params = [];
 
     $form = (string) ($filters['form'] ?? '');
-    if ($form !== '' && isset($formTypes[$form])) {
+    if ($form !== '' && form_definition($form) !== null) {
         $where[] = 'form_type = :form_type';
         $params['form_type'] = $form;
     }
@@ -296,8 +293,18 @@ function form_submission_by_ids(array $ids): array
  */
 function form_submission_export_csv(array $submissions, string $filename): void
 {
-    $theme     = theme_config();
-    $formTypes = $theme['form_types'] ?? [];
+    $formTypes = form_definition_map();
+    $fieldLabels = [];
+
+    foreach ($formTypes as $definition) {
+        foreach (($definition['fields'] ?? []) as $fieldName => $rules) {
+            if (!isset($fieldLabels[$fieldName]) && is_array($rules)
+                && is_string($rules['label'] ?? null) && trim($rules['label']) !== ''
+            ) {
+                $fieldLabels[$fieldName] = (string) $rules['label'];
+            }
+        }
+    }
 
     $fields = form_submission_field_names($submissions);
 
@@ -308,7 +315,7 @@ function form_submission_export_csv(array $submissions, string $filename): void
 
     fputcsv($out, array_merge(
         [admin_trans('forms_submitted_at'), admin_trans('forms_form'), admin_trans('common_status')],
-        array_map('form_submission_field_label', $fields)
+        array_map(static fn(string $field): string => $fieldLabels[$field] ?? form_submission_field_label($field), $fields)
     ));
 
     foreach ($submissions as $submission) {
@@ -342,12 +349,12 @@ function form_submission_export_csv(array $submissions, string $filename): void
 */
 
 /**
- * Validate a posted submission against the fields the theme declares.
+ * Validate a posted submission against the fields the form declares.
  *
  * Optional fields left blank are kept as empty strings, so the inbox still
  * shows the field rather than silently dropping it.
  *
- * @param array<string, array<string, mixed>> $fields theme.php form_types[...]['fields']
+ * @param array<string, array<string, mixed>> $fields form_definitions[...]['fields']
  * @param array<string, mixed> $input Typically $_POST
  * @param string $formType Form type key, used for theme field labels.
  * @return array{data: array<string, string>, errors: array<string, string>}

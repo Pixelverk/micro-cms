@@ -212,6 +212,18 @@ function setup_schema(PDO $pdo): void
     ");
 
     $pdo->exec("
+    CREATE TABLE form_definitions (
+        slug TEXT PRIMARY KEY,
+        label TEXT NOT NULL,
+        fields JSON NOT NULL,
+        notification_emails TEXT NULL,
+        store_submission INTEGER NOT NULL DEFAULT 1,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+    );
+    ");
+
+    $pdo->exec("
     CREATE TABLE media (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
 
@@ -413,6 +425,49 @@ function setup_settings(PDO $pdo, array $profile): void
             'key'        => $key,
             'value'      => is_array($value) ? json_encode($value, JSON_THROW_ON_ERROR) : $value,
             'updated_at' => $now,
+        ]);
+    }
+}
+
+/**
+ * Seed the form definitions from the theme defaults. After installation the
+ * table is the runtime source; the manifest's form_types is only this seed.
+ */
+function setup_forms(PDO $pdo): void
+{
+    $now  = time();
+    $stmt = $pdo->prepare("
+        INSERT INTO form_definitions
+            (slug, label, fields, notification_emails, store_submission, created_at, updated_at)
+        VALUES
+            (:slug, :label, :fields, NULL, :store_submission, :created_at, :updated_at)
+        ON CONFLICT(slug) DO NOTHING
+    ");
+
+    foreach ((array) (theme_config()['form_types'] ?? []) as $slug => $definition) {
+        $slug = (string) $slug;
+
+        if (!is_array($definition)) {
+            throw new RuntimeException("Theme form defaults refused: form '{$slug}' is not a definition.", 6);
+        }
+
+        $problems = form_definition_problems($slug, $definition);
+
+        if ($problems !== []) {
+            throw new RuntimeException('Theme form defaults refused: ' . implode('; ', $problems), 6);
+        }
+
+        $storeSubmission = array_key_exists('store_submission', $definition)
+            ? (bool) $definition['store_submission']
+            : true;
+
+        $stmt->execute([
+            'slug'             => $slug,
+            'label'            => (string) $definition['label'],
+            'fields'           => json_encode($definition['fields'], JSON_THROW_ON_ERROR),
+            'store_submission' => $storeSubmission ? 1 : 0,
+            'created_at'       => $now,
+            'updated_at'       => $now,
         ]);
     }
 }
@@ -631,6 +686,7 @@ function setup_install(array $profile): array
         bootstrap_core();
 
         setup_settings($pdo, $profile);
+        setup_forms($pdo);
         $users = setup_users($pdo, $profile);
 
         $import   = null;

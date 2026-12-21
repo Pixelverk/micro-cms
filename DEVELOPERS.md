@@ -83,7 +83,8 @@ core/
                           versions.php, publishing.php, search.php,
                           redirects.php, menus.php
     render/               render.php, images.php, theme.php (logo/favicon), icons.php
-    forms/                submissions.php, submit.php, token.php (endpoints)
+    forms/                definitions.php (registry/validation), submissions.php,
+                          submit.php, token.php (endpoints)
     admin/                admin.php (asset stamping, 403), nav.php, media-usage.php
     operations/           export.php, backup.php, content-package.php, health.php
 
@@ -91,8 +92,8 @@ admin/                    server-rendered admin area (see §8)
   partials/               layout.php, header.php, sidebar.php, pickers, templates
   lang/{en,sv}.php        every admin string
   assets/                 style.css, main.js, content-editor.js, menu-editor.js,
-                          icons/*.svg, vendor/{quill,sortable}
-  auth/, content/, taxonomy/, media/, menu/, user/         one dir per area
+                          form-editor.js, icons/*.svg, vendor/{quill,sortable}
+  auth/, content/, taxonomy/, media/, menu/, forms/, user/ one dir per area
 
 theme/                    the active theme (see §7)
   theme.php               the manifest
@@ -309,6 +310,7 @@ current, so a normal request does no migration work.
 | `users` | `username`, name, `email`, `password_hash`, `role`, `ui_language`. |
 | `settings` | Key/value; arrays are JSON-encoded. `localized_site_settings` holds per-locale site text overrides; `localized_default_og_images` holds per-locale default social images and stays site-local. |
 | `menus` | `slug`, `label`, `items` JSON. Item labels can carry a per-locale `labels` map. |
+| `form_definitions` | Site-managed forms: `slug`, `label`, `fields` JSON, optional notification addresses, store-submission flag and timestamps. Theme `form_types` seeds it on install. |
 | `form_submissions` | Public form entries plus workflow `status`. |
 | `media` | One row per upload: `base_path` (`YYYY/MM/random`), mime, dimensions, `formats_json` (variant paths), `sizes_json`, `lqip_base64`, shared alt text and description. |
 | `media_translations` | Optional per-locale alt text and description overrides; a blank field falls back to the shared media value. |
@@ -405,7 +407,7 @@ editing a stylesheet or script needs no version bump. Admin assets use
 | `defaults` | Last-resort layout/header/footer (page → type → settings → here) |
 | `menu_locations` | Named menu positions |
 | `content_types` | The content model (below) |
-| `form_types` | Public forms (below) |
+| `form_types` | Starting form definitions copied into the admin on install (below) |
 | `meta` | viewport, charset, `theme_color`/`background_color` (+ dark) |
 | `icons` | `favicon`, and `app` square PNGs for the manifest |
 | `styles`, `scripts` | Global assets, in order |
@@ -480,20 +482,26 @@ unknown falls back to full width.
 component to a type's `available_components` and, optionally, a preview image
 at `theme/assets/previews/<name>.<ext>`.
 
-### Form types
+### Form seed defaults
 
 ```php
+// theme/theme.php: starting definitions for a fresh install
 'contact' => [
     'label' => 'Contact',
     'fields' => ['name' => ['type' => 'text', 'label' => 'Name', 'required' => true], …],
-    'notification_email_setting' => 'contact_email',
     'store_submission' => true,
 ],
 ```
 
-`theme/partials/form.php` renders it; `core/modules/forms/submit.php` validates,
+The runtime source is the `form_definitions` table, managed under
+`admin/forms/` and read with `form_definition_map()`, `form_definition()` and
+`form_type_options()` from `core/modules/forms/definitions.php`. The installer
+seeds that table from the theme's `form_types`; theme edits do not change an
+installed form. `theme/partials/form.php` resolves the slug against the table
+and renders the fields and help text; `core/modules/forms/submit.php` validates,
 stores and notifies. Field validation types live in
-`form_submission_field_types()`.
+`form_submission_field_types()`, and `form_definition_problems()` validates a
+definition before it is saved or imported.
 
 ---
 
@@ -616,9 +624,15 @@ mode and returns `no-store`, `noindex` HTML.
   with resized variants and an LQIP; `render_image()` turns a media id or an
   absolute URL into a responsive `<picture>`, and anything else into the core
   placeholder box. Serving is `core/bootstrap/media.php`.
-* **Forms** (`forms/`) — `submit.php` validates, stores and emails (in dev it
-  logs instead); `token.php` refreshes the signed token that cached pages
-  embed; there is a honeypot and a per-IP rate limit. The inbox is `admin/messages`.
+* **Forms** (`forms/`) — `definitions.php` is the registry for the
+  `form_definitions` table (read, lookup, option list and validation);
+  `submit.php` validates, stores and emails (in dev it logs instead);
+  `token.php` refreshes the signed token that cached pages embed; there is a
+  honeypot and a per-IP rate limit. Management is `admin/forms/`, the inbox is
+  `admin/messages/`, and the theme renders fields through
+  `theme/partials/form.php`. The installer seeds the table from
+  `theme/theme.php` `form_types`. Content packages carry forms with content,
+  and replacing forms keeps their submissions.
 * **Analytics** (`platform/analytics.php`) — views are buffered to a file and
   batched; a per-day visitor hash stands in for an IP.
 * **Activity log** (`platform/activity.php`) — audit entries with retention.

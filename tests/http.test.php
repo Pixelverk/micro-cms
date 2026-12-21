@@ -2121,6 +2121,8 @@ t('a content package exports through Utilities', function () use ($base) {
     // Earlier tests add content of their own, so the demo is a floor, not the
     // exact total.
     assert_true(count($document['content'] ?? []) >= demo_content_count(), 'every content item travels');
+    assert_true(is_array($document['forms'] ?? null), 'form definitions travel with the content');
+    assert_contains('"slug": "contact"', $body, 'including the seeded forms');
     assert_contains('"path": "home"', $body, 'the demo pages are in there');
     assert_not_contains('"settings"', $body, 'and settings stay out of a content-only export');
 
@@ -2213,6 +2215,7 @@ t('an uploaded package is stashed, previewed and applied', function () use ($bas
             'path'   => 'from-the-upload',
             'title'  => 'From The Upload',
             'status' => 'published',
+            'published_at' => time() - 10,
             'meta'   => ['description' => 'Uploaded through the Utilities page.'],
             'body'   => [],
         ]],
@@ -2250,6 +2253,30 @@ t('an uploaded package is stashed, previewed and applied', function () use ($bas
 
     $slugs = db()->query("SELECT slug FROM content ORDER BY id")->fetchAll(PDO::FETCH_COLUMN);
     assert_eq(['from-the-upload'], $slugs, 'the package replaced the content');
+
+    $uploaded = db()->query("SELECT id, layout, header, footer FROM content WHERE slug = 'from-the-upload'")->fetch();
+
+    assert_true(is_array($uploaded), 'the uploaded page exists');
+    assert_true($uploaded['layout'] === null, 'an omitted layout is stored as null');
+    assert_true($uploaded['header'] === null, 'an omitted header is stored as null');
+    assert_true($uploaded['footer'] === null, 'an omitted footer is stored as null');
+
+    $theme    = theme_config();
+    $settings = load_settings();
+    $type     = $theme['content_types']['page'] ?? [];
+    $page     = load_content_by_id((int) $uploaded['id']);
+
+    assert_eq(
+        $type['default_layout'] ?? $settings['default_layout'] ?? $theme['defaults']['layout'],
+        $page['layout'] ?? null,
+        'the imported page resolves the default layout'
+    );
+
+    [$status, $uploadedPage] = http('GET', $base . '/from-the-upload', false);
+    assert_eq(200, $status, 'a package page without a layout still renders');
+    assert_contains('From The Upload', $uploadedPage);
+
+    assert_true(form_definition('contact') !== null, 'a package without forms leaves the saved forms alone');
     assert_false(is_dir(STORAGE_PATH . '/imports/' . $matches[1]), 'and the stash was cleared');
 
     @unlink($upload);

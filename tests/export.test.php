@@ -15,6 +15,54 @@ declare(strict_types=1);
 require __DIR__ . '/bootstrap.php';
 test_fresh_database();
 
+/**
+ * @param array<string, mixed> $fields
+ */
+function export_package_form_insert(
+    string $slug,
+    string $label,
+    array $fields,
+    ?string $notificationEmails,
+    bool $storeSubmission,
+    int $createdAt,
+    int $updatedAt
+): void {
+    db()->prepare("
+        INSERT INTO form_definitions
+            (slug, label, fields, notification_emails, store_submission, created_at, updated_at)
+        VALUES
+            (:slug, :label, :fields, :notification_emails, :store_submission, :created_at, :updated_at)
+    ")->execute([
+        'slug'                => $slug,
+        'label'               => $label,
+        'fields'              => json_encode($fields, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR),
+        'notification_emails' => $notificationEmails,
+        'store_submission'    => $storeSubmission ? 1 : 0,
+        'created_at'          => $createdAt,
+        'updated_at'          => $updatedAt,
+    ]);
+}
+
+/**
+ * @param list<array<string, mixed>> $forms
+ */
+function export_package_restore_forms(array $forms): void
+{
+    db()->exec('DELETE FROM form_definitions');
+
+    foreach ($forms as $form) {
+        export_package_form_insert(
+            (string) ($form['slug'] ?? ''),
+            (string) ($form['label'] ?? ''),
+            is_array($form['fields'] ?? null) ? $form['fields'] : [],
+            is_string($form['notification_emails'] ?? null) ? $form['notification_emails'] : null,
+            !empty($form['store_submission']),
+            (int) ($form['created_at'] ?? time()),
+            (int) ($form['updated_at'] ?? time())
+        );
+    }
+}
+
 t('warm_cache() renders published pages and the front page', function () {
     test_clear_cache_files();
 
@@ -332,6 +380,7 @@ t('the theme demo package loads and matches the installed demo', function () {
     // the ones a fresh install has.
     assert_eq(demo_content_count(), $plan['create']['content'], 'the demo ships every item');
     assert_eq(2, $plan['create']['menus'], 'and two menus');
+    assert_eq(0, $plan['create']['forms'], 'the demo leaves the installer-seeded forms alone');
     assert_eq('page:home', $plan['homepage']['ref']);
     assert_true($plan['homepage']['resolves'], 'the homepage resolves inside the package');
 });
@@ -1306,6 +1355,151 @@ t('a content-only import keeps the homepage pointing at the same page', function
 
     assert_eq('', (string) (load_settings()['homepage_id'] ?? ''), 'the homepage is unset');
     assert_true($summary['warnings'] !== [], 'and the import says so');
+});
+
+t('the package planner validates form definitions', function () {
+    $document = content_package_export_content();
+    $forms    = [];
+
+    foreach ($document['forms'] as $form) {
+        $forms[$form['slug']] = $form;
+    }
+
+    assert_true(isset($forms['contact']), 'the content export carries forms');
+    assert_true(isset($forms['contact']['fields']['name']), 'with their fields');
+
+    $currentPlan = content_package_plan(content_package_merge([$document])['package']);
+    assert_eq(count($document['forms']), $currentPlan['create']['forms'], 'the plan counts the forms it writes');
+    assert_eq(count($document['forms']), $currentPlan['delete']['forms'], 'and the forms it replaces');
+
+    $bad = $document;
+    $bad['forms'][] = [
+        'slug'                => 'bad form',
+        'label'               => '',
+        'fields'              => [
+            'company'  => ['type' => 'wibble', 'label' => ''],
+            'choice'   => ['type' => 'select', 'label' => 'Choice', 'options' => []],
+            'Bad-Name' => ['type' => 'text', 'label' => 'Bad name'],
+        ],
+        'notification_emails' => 'not-an-email',
+    ];
+    $bad['forms'][] = $forms['contact'];
+
+    $report = implode('; ', content_package_plan(content_package_merge([$bad])['package'])['problems']);
+
+    assert_contains("Form definition: the form slug 'bad form' is invalid", $report);
+    assert_contains("Form definition: form 'bad form' has no label", $report);
+    assert_contains("field 'company' is reserved", $report);
+    assert_contains("unknown type 'wibble'", $report);
+    assert_contains("field 'choice' has no options", $report);
+    assert_contains("invalid field name 'Bad-Name'", $report);
+    assert_contains('invalid notification address list', $report);
+    assert_contains("Form 'contact' appears twice", $report);
+
+    $notList = $document;
+    $notList['forms'] = 'not a list';
+
+    assert_contains(
+        'The package forms must be a list',
+        implode('; ', content_package_merge([$notList])['problems'])
+    );
+});
+
+t('a content package carries forms and removing one keeps its submissions', function () {
+    $slug     = 'package-form';
+    $oldForms = content_package_export_content()['forms'];
+
+    try {
+        export_package_form_insert(
+            $slug,
+            'Package form',
+            [
+                'email' => ['type' => 'email', 'label' => 'Email', 'required' => true, 'help' => 'We will reply.'],
+                'topic' => ['type' => 'select', 'label' => 'Topic', 'required' => false, 'options' => ['a' => 'A', 'b' => 'B']],
+            ],
+            'forms@example.com',
+            false,
+            1700000101,
+            1700000102
+        );
+
+        $before = content_package_export_content();
+        $exported = null;
+
+        foreach ($before['forms'] as $form) {
+            if (($form['slug'] ?? '') === $slug) {
+                $exported = $form;
+                break;
+            }
+        }
+
+        assert_true(is_array($exported), 'the custom form is exported');
+        assert_eq('forms@example.com', $exported['notification_emails'] ?? null);
+        assert_eq(false, $exported['store_submission'] ?? null);
+        assert_eq(1700000101, $exported['created_at'] ?? null);
+        assert_eq(1700000102, $exported['updated_at'] ?? null);
+        assert_eq('We will reply.', $exported['fields']['email']['help'] ?? null);
+
+        db()->exec('DELETE FROM form_definitions');
+        $summary = content_package_import(content_package_merge([$before])['package']);
+
+        assert_eq(count($before['forms']), $summary['forms'], 'the import reports the forms it wrote');
+
+        $imported = form_definition($slug);
+
+        assert_true($imported !== null, 'the form is imported');
+        assert_eq('Package form', $imported['label'] ?? null);
+        assert_eq('forms@example.com', $imported['notification_emails'] ?? null);
+        assert_true(($imported['store_submission'] ?? true) === false, 'the store flag survives');
+        assert_eq('We will reply.', $imported['fields']['email']['help'] ?? null);
+        assert_eq(['a' => 'A', 'b' => 'B'], $imported['fields']['topic']['options'] ?? null);
+        assert_eq(
+            $before['forms'],
+            content_package_export_content()['forms'],
+            'the form definitions survive the round trip exactly'
+        );
+
+        db()->prepare("
+            INSERT INTO form_submissions (form_type, data, status, created_at, updated_at)
+            VALUES (:type, '{}', 'new', :now, :now)
+        ")->execute(['type' => $slug, 'now' => time()]);
+
+        $without = content_package_export_content();
+        $without['forms'] = array_values(array_filter(
+            $without['forms'],
+            static fn(array $form): bool => ($form['slug'] ?? '') !== $slug
+        ));
+
+        $summary = content_package_import(content_package_merge([$without])['package']);
+
+        assert_eq(count($without['forms']), $summary['forms'], 'the form count follows the package');
+        assert_eq(null, form_definition($slug), 'the form omitted from the package is removed');
+        assert_eq(
+            1,
+            (int) db()->query("SELECT COUNT(*) FROM form_submissions WHERE form_type = 'package-form'")->fetchColumn(),
+            'its submissions are kept'
+        );
+    } finally {
+        db()->prepare("DELETE FROM form_submissions WHERE form_type = :type")->execute(['type' => $slug]);
+        export_package_restore_forms($oldForms);
+    }
+});
+
+t('a content package without forms leaves the saved forms alone', function () {
+    $before   = form_definition_map();
+    $document = content_package_export_content();
+    unset($document['forms']);
+
+    $merged = content_package_merge([$document]);
+    assert_false($merged['package']['has_forms'], 'an older content package has no forms section');
+
+    $plan = content_package_plan($merged['package']);
+    assert_eq(0, $plan['create']['forms']);
+    assert_eq(0, $plan['delete']['forms']);
+
+    content_package_import($merged['package']);
+
+    assert_eq($before, form_definition_map(), 'the forms already on the site stay');
 });
 
 exit(test_summary());

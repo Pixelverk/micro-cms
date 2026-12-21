@@ -16,12 +16,9 @@ declare(strict_types=1);
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 
-$theme     = theme_config();
-$formTypes = $theme['form_types'] ?? [];
+$formType = isset($_GET['form_type']) && is_string($_GET['form_type']) ? (string) $_GET['form_type'] : '';
 
-$formType = isset($_GET['form_type']) ? (string) $_GET['form_type'] : '';
-
-if ($formType === '' || !isset($formTypes[$formType])) {
+if ($formType === '' || form_definition($formType) === null) {
     http_response_code(400);
     echo json_encode(['error' => theme_trans('form_error_invalid_type')]);
     exit;

@@ -15,8 +15,7 @@ declare(strict_types=1);
 
 $pageTitle = admin_trans('forms_title');
 
-$theme     = theme_config();
-$formTypes = $theme['form_types'] ?? [];
+$formTypes = form_definition_map();
 
 // ----------------------------
 // Filters
@@ -291,7 +290,10 @@ ob_start();
     <?php /* One modal per submission, opened by that row's view button.
                Kept outside the table so the rows keep their column count. */ ?>
     <?php foreach ($result['items'] as $row): ?>
-        <?php $rowId = (int) $row['id']; ?>
+        <?php
+        $rowId     = (int) $row['id'];
+        $rowFields = $formTypes[$row['form_type']]['fields'] ?? [];
+        ?>
         <div id="submission-view-<?= $rowId ?>" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="submission-view-<?= $rowId ?>-title" hidden>
             <div class="modal" tabindex="-1">
                 <div class="modal-header">
@@ -306,8 +308,15 @@ ob_start();
                 <div class="modal-body">
                     <ul class="messages-data">
                         <?php foreach ($row['data'] as $key => $value): ?>
+                            <?php
+                            $fieldLabel = $rowFields[$key]['label'] ?? '';
+
+                            if (!is_string($fieldLabel) || trim($fieldLabel) === '') {
+                                $fieldLabel = form_submission_field_label((string) $key);
+                            }
+                            ?>
                             <li>
-                                <strong><?= e(form_submission_field_label((string) $key)) ?>:</strong>
+                                <strong><?= e($fieldLabel) ?>:</strong>
                                 <?php if (is_array($value)): ?>
                                     <?= e(implode(', ', array_map('strval', $value))) ?>
                                 <?php else: ?>

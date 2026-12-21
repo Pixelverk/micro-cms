@@ -58,6 +58,7 @@ function simulate_legacy_database(): void
     $pdo->exec("DROP TABLE IF EXISTS migrations");
     $pdo->exec("DROP TABLE IF EXISTS login_attempts");
     $pdo->exec("DROP TABLE IF EXISTS form_rate_limits");
+    $pdo->exec("DROP TABLE IF EXISTS form_definitions");
     $pdo->exec("DROP TABLE IF EXISTS sso_nonces");
     $pdo->exec("DROP TABLE IF EXISTS content_translations");
 
@@ -81,6 +82,7 @@ t('a fresh install already has every migrated schema feature', function () {
     assert_true(in_array('login_attempts', $tables, true), 'throttle table exists');
     assert_true(in_array('sso_nonces', $tables, true), 'SSO nonce table exists');
     assert_true(in_array('content_translations', $tables, true), 'translation table exists');
+    assert_true(in_array('form_definitions', $tables, true), 'form definitions table exists');
 });
 
 t('the runner records every registry entry and skips work via its marker', function () {
@@ -124,6 +126,7 @@ t('migrate_run() upgrades a legacy database', function () {
     assert_true(in_array('form_rate_limits', $tables, true), 'rate limit table created');
     assert_true(in_array('sso_nonces', $tables, true), 'SSO nonce table created');
     assert_true(in_array('content_translations', $tables, true), 'translation table created');
+    assert_true(in_array('form_definitions', $tables, true), 'form definitions table created');
 
     assert_true(is_file(migrate_marker_path()), 'marker written');
 });

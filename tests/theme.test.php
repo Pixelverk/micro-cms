@@ -562,12 +562,6 @@ t('a consistent theme manifest reports no problems', function () {
                 'available_components' => ['hero-section', 'pager-user'],
             ],
         ],
-        'form_types' => [
-            'contact' => ['fields' => [
-                'name'    => ['type' => 'text'],
-                'subject' => ['type' => 'select', 'options' => ['general' => 'General']],
-            ]],
-        ],
         'icons'   => ['favicon' => 'favicon.ico'],
         'styles'  => ['style.css', 'style.css?v=4'],
         'scripts' => [['src' => 'app.js?v=2']],
@@ -623,13 +617,6 @@ t('a broken theme manifest names everything that does not resolve', function () 
                 'available_components' => ['broken-section'],
             ],
         ],
-        'form_types' => [
-            'contact' => ['fields' => [
-                'name'    => ['type' => 'text'],
-                'colour'  => ['type' => 'wibble'],
-                'subject' => ['type' => 'select'],
-            ]],
-        ],
         'icons'   => ['favicon' => 'favicon.ico'],
         'styles'  => ['style.css', 'missing.css?v=3'],
         'scripts' => [['src' => 'app.js?v=1']],
@@ -674,10 +661,6 @@ t('a broken theme manifest names everything that does not resolve', function () 
     assert_contains('broken-section.gif', $previews, 'an unreadable image type is reported');
     assert_eq('warn', theme_problem_status($problems, 'previews', 'old-section.svg'), 'a leftover preview only warns');
 
-    $forms = theme_problem_messages($problems, 'forms');
-    assert_contains("'wibble'", $forms, 'an unknown field type is reported');
-    assert_contains('no options', $forms, 'a select with no options is reported');
-    assert_eq('warn', theme_problem_status($problems, 'forms', 'wibble'), 'form field problems only warn');
 });
 
 t('the shipped theme has no manifest problems', function () {

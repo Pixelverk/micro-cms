@@ -17,10 +17,7 @@ return [
         'type' => 'select',
         'label' => 'Form Type',
         'required' => true,
-        'options' => [
-            'contact'    => 'Contact',
-            'newsletter' => 'Newsletter',
-        ],
+        'options' => form_type_options(),
     ],
     'title' => [
         'type' => 'text',

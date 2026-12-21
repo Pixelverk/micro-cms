@@ -1380,6 +1380,10 @@ html.dark .menu-item .remove {
     margin-bottom: 1.25rem;
 }
 
+.field[hidden] {
+    display: none;
+}
+
 .field-label {
     display: block;
     margin-bottom: 0.4rem;
@@ -1522,6 +1526,38 @@ html.dark .menu-item .remove {
 /* In a field grid the row gap already separates the note from the fields. */
 .field-grid > .field-note {
     margin: 0;
+}
+
+/* A field row in the form editor: the shared field grid sits on a lightly
+   sunken surface, while the row actions stay aligned to the right. */
+.form-field {
+    margin: 0 0 1rem;
+    padding: 0.85rem 1rem 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--surface-muted);
+}
+
+.form-field > legend {
+    padding: 0 0.35rem;
+    color: var(--text-muted);
+    font-size: 0.85rem;
+    font-weight: var(--font-weight-semibold);
+}
+
+.form-field .field-grid {
+    gap: 0.85rem 1rem;
+}
+
+/* The required checkbox belongs on the input line, not centred in its row. */
+.form-field .field-check {
+    align-self: end;
+    padding-bottom: 0.4rem;
+}
+
+.form-field .actions-right {
+    justify-content: flex-end;
+    margin-top: 0.4rem;
 }
 
 /* Key/value facts about a record. */

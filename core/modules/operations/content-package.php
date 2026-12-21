@@ -95,7 +95,7 @@ function utilities_import_read(array $sections, string $stashedToken = ''): arra
 
     foreach ($documents as $document) {
         if (!$sections['content']) {
-            unset($document['content'], $document['taxonomies'], $document['menus']);
+            unset($document['content'], $document['taxonomies'], $document['menus'], $document['forms']);
         }
 
         if (!$sections['settings']) {
@@ -353,11 +353,36 @@ function content_package_export_content(): array
         ];
     }
 
+    $forms = [];
+
+    $formRows = db()->query("
+        SELECT slug, label, fields, notification_emails, store_submission, created_at, updated_at
+        FROM form_definitions
+        ORDER BY created_at ASC, slug ASC
+    ")->fetchAll();
+
+    foreach ($formRows as $form) {
+        $fields = json_decode((string) $form['fields'], true);
+
+        $forms[] = [
+            'slug'                => (string) $form['slug'],
+            'label'               => (string) $form['label'],
+            'fields'              => is_array($fields) ? $fields : [],
+            'notification_emails' => $form['notification_emails'] !== null
+                ? (string) $form['notification_emails']
+                : null,
+            'store_submission'    => (bool) $form['store_submission'],
+            'created_at'          => (int) $form['created_at'],
+            'updated_at'          => (int) $form['updated_at'],
+        ];
+    }
+
     return [
         'format'     => CONTENT_PACKAGE_FORMAT,
         'content'    => $content,
         'taxonomies' => $taxonomies,
         'menus'      => $menus,
+        'forms'      => $forms,
     ];
 }
 
@@ -489,8 +514,10 @@ function content_package_merge(array $documents): array
         'content'    => [],
         'taxonomies' => [],
         'menus'      => [],
+        'forms'      => [],
         'settings'   => [],
         'has_content'  => false,
+        'has_forms'    => false,
         'has_settings' => false,
     ];
 
@@ -506,6 +533,14 @@ function content_package_merge(array $documents): array
             $package['content']      = is_array($document['content']) ? $document['content'] : [];
             $package['taxonomies']   = is_array($document['taxonomies'] ?? null) ? $document['taxonomies'] : [];
             $package['menus']        = is_array($document['menus'] ?? null) ? $document['menus'] : [];
+            $package['has_forms']    = array_key_exists('forms', $document);
+
+            if ($package['has_forms'] && !is_array($document['forms'])) {
+                $problems[] = 'The package forms must be a list.';
+                $package['forms'] = [];
+            } else {
+                $package['forms'] = $package['has_forms'] ? $document['forms'] : [];
+            }
         }
 
         if (isset($document['settings'])) {
@@ -624,6 +659,42 @@ function content_package_plan(array $package): array
                 }
             }
         }
+
+        if (!empty($package['has_forms'])) {
+            $formSlugs = [];
+
+            foreach ((array) ($package['forms'] ?? []) as $index => $form) {
+                if (!is_array($form)) {
+                    $problems[] = "Form item {$index} is not an object.";
+                    continue;
+                }
+
+                $formSlug = is_string($form['slug'] ?? null) ? trim($form['slug']) : '';
+
+                if ($formSlug === '') {
+                    $problems[] = "Form item {$index} has no slug.";
+                    continue;
+                }
+
+                if (isset($formSlugs[$formSlug])) {
+                    $problems[] = "Form '{$formSlug}' appears twice.";
+                    continue;
+                }
+
+                $formSlugs[$formSlug] = true;
+
+                $definition = [
+                    'label'               => $form['label'] ?? '',
+                    'fields'              => $form['fields'] ?? [],
+                    'notification_emails' => $form['notification_emails'] ?? '',
+                    'store_submission'    => $form['store_submission'] ?? true,
+                ];
+
+                foreach (form_definition_problems($formSlug, $definition) as $problem) {
+                    $problems[] = 'Form definition: ' . $problem . '.';
+                }
+            }
+        }
     }
 
     // ------------------------------------------------------------ settings
@@ -707,12 +778,18 @@ function content_package_plan(array $package): array
             'content'    => $package['has_content'] ? count($package['content']) : 0,
             'taxonomies' => $package['has_content'] ? count($package['taxonomies']) : 0,
             'menus'      => $package['has_content'] ? count($package['menus']) : 0,
+            'forms'      => $package['has_content'] && !empty($package['has_forms'])
+                ? count((array) ($package['forms'] ?? []))
+                : 0,
             'settings'   => count($settingsChanges),
         ],
         'delete'       => [
             'content'    => $package['has_content'] ? content_package_count('content', 'deleted_at IS NULL') : 0,
             'taxonomies' => $package['has_content'] ? content_package_count('taxonomy') : 0,
             'menus'      => $package['has_content'] ? content_package_count('menus') : 0,
+            'forms'      => $package['has_content'] && !empty($package['has_forms'])
+                ? content_package_count('form_definitions')
+                : 0,
         ],
         'settings'     => $settingsChanges,
         'homepage'     => $homepage,
@@ -1481,19 +1558,19 @@ function content_package_count(string $table, string $where = ''): int
 /**
  * Apply a validated package.
  *
- * Content, taxonomies and menus move as one unit: a menu whose pages are gone
- * is worse than no menu. Settings move separately, so a content-only import
- * leaves the site's configuration alone.
+ * Content, taxonomies, menus and forms move as one unit: a menu whose pages are
+ * gone is worse than no menu. Settings move separately, so a content-only
+ * import leaves the site's configuration alone.
  *
  * @param array<string, mixed> $package
  * @param array<string, mixed> $options 'sitemap' => false to skip writing it (a fresh install has no origin yet)
- * @return array{content: int, taxonomies: int, links: int, menus: int, translations: int, settings: int, homepage: string, warnings: list<string>}
+ * @return array{content: int, taxonomies: int, links: int, menus: int, forms: int, translations: int, settings: int, homepage: string, warnings: list<string>}
  */
 function content_package_import(array $package, array $options = []): array
 {
     $pdo     = db();
     $now     = time();
-    $summary = ['content' => 0, 'taxonomies' => 0, 'links' => 0, 'menus' => 0, 'translations' => 0, 'settings' => 0, 'homepage' => '', 'warnings' => []];
+    $summary = ['content' => 0, 'taxonomies' => 0, 'links' => 0, 'menus' => 0, 'forms' => 0, 'translations' => 0, 'settings' => 0, 'homepage' => '', 'warnings' => []];
 
     // Replacing content replaces every id, so where the homepage points is
     // remembered as a reference before the rows go.
@@ -1518,6 +1595,12 @@ function content_package_import(array $package, array $options = []): array
             $pdo->exec("DELETE FROM taxonomy");
             $pdo->exec("DELETE FROM menus");
 
+            if (!empty($package['has_forms'])) {
+                // Submissions are kept: a removed form's messages are still a
+                // record of what visitors sent.
+                $pdo->exec("DELETE FROM form_definitions");
+            }
+
             $ids = [];
 
             $insert = $pdo->prepare("
@@ -1537,15 +1620,18 @@ function content_package_import(array $package, array $options = []): array
                 $path  = trim((string) $item['path'], '/');
                 $parts = explode('/', $path);
                 $slug  = (string) end($parts);
+                $layout = trim((string) ($item['layout'] ?? ''));
+                $header = trim((string) ($item['header'] ?? ''));
+                $footer = trim((string) ($item['footer'] ?? ''));
 
                 $insert->execute([
                     'type'         => (string) $item['type'],
                     'slug'         => $slug,
                     'title'        => (string) ($item['title'] ?? $slug),
                     'status'       => (string) ($item['status'] ?? 'draft'),
-                    'layout'       => (string) ($item['layout'] ?? ''),
-                    'header'       => (string) ($item['header'] ?? ''),
-                    'footer'       => (string) ($item['footer'] ?? ''),
+                    'layout'       => $layout !== '' ? $layout : null,
+                    'header'       => $header !== '' ? $header : null,
+                    'footer'       => $footer !== '' ? $footer : null,
                     'meta'         => json_encode($item['meta'] ?? [], JSON_UNESCAPED_SLASHES),
                     'body'         => json_encode($item['body'] ?? [], JSON_UNESCAPED_SLASHES),
                     'published_at' => isset($item['published_at']) ? (int) $item['published_at'] : null,
@@ -1693,6 +1779,31 @@ function content_package_import(array $package, array $options = []): array
                     'now'   => $now,
                 ]);
                 $summary['menus']++;
+            }
+
+            if (!empty($package['has_forms'])) {
+                $insertForm = $pdo->prepare("
+                    INSERT INTO form_definitions
+                        (slug, label, fields, notification_emails, store_submission, created_at, updated_at)
+                    VALUES
+                        (:slug, :label, :fields, :notification_emails, :store_submission, :created_at, :updated_at)
+                ");
+
+                foreach ((array) ($package['forms'] ?? []) as $form) {
+                    $fields = is_array($form['fields'] ?? null) ? $form['fields'] : [];
+                    $notification = $form['notification_emails'] ?? null;
+
+                    $insertForm->execute([
+                        'slug'                => (string) $form['slug'],
+                        'label'               => (string) $form['label'],
+                        'fields'              => json_encode($fields, JSON_UNESCAPED_SLASHES),
+                        'notification_emails' => is_string($notification) ? $notification : null,
+                        'store_submission'    => !empty($form['store_submission']) ? 1 : 0,
+                        'created_at'          => isset($form['created_at']) ? (int) $form['created_at'] : $now,
+                        'updated_at'          => isset($form['updated_at']) ? (int) $form['updated_at'] : $now,
+                    ]);
+                    $summary['forms']++;
+                }
             }
         }
 

@@ -38,7 +38,7 @@ never creates a session; use the normal login or ask the operator.
 | Role | Can do |
 | --- | --- |
 | **Administrator** | Everything: content, media, taxonomies, menus, forms, users, settings, activity. The fleet's `staff` account. |
-| **Editor** | All content including publishing and deletion, plus media, taxonomies, menus and the forms inbox. The fleet's `client` account. |
+| **Editor** | All content including publishing and deletion, plus media, taxonomies, menus, form management and the forms inbox. The fleet's `client` account. |
 | **Author** | Their own content: write, save drafts and preview. Cannot publish, delete, or manage media. |
 
 The last remaining administrator cannot be demoted or deleted. An SSO login
@@ -267,10 +267,37 @@ that the theme prints in a location such as the main navigation or the footer.
 
 ---
 
-## 12. Form submissions
+## 12. Forms and submissions
 
-Contact and newsletter forms are configured in the theme; their submissions
-appear under **Forms** in the sidebar (one entry per form type).
+Forms are managed under **Forms → Manage forms**. The theme controls where a
+form appears and how it looks; you control the fields. A fresh install starts
+with the theme's seed forms, and they can be edited like any other form.
+
+* **New form** asks for a name and a form key. The key is lowercase letters,
+  numbers and hyphens, and is fixed once saved. A new form's key is generated
+  from its name, but you can type your own before saving.
+* Add, remove and reorder fields. Each field has a label, a type, an optional
+  required switch, optional help text shown under the field, and options for
+  dropdown and radio fields. Options are one per line as `value: Label`; a line
+  without a colon uses its text as the label.
+* Field keys are generated from labels and stay fixed, so earlier submissions
+  keep their data. Supported field types are text, text area, email, phone, URL,
+  number, dropdown, radio buttons and checkbox.
+* **Send notifications to** sets one or more comma-separated recipients for the
+  form. Leave it blank to use the contact email in Settings.
+* **Store submissions** controls whether messages appear in the Forms inbox.
+* The theme still owns placement, layout, styling and success and error
+  wording. A form section that offers a form selector lists every saved form.
+  In the shipped theme, the contact section offers every saved form; the
+  newsletter signup is fixed to the `newsletter` form.
+* Deleting a form keeps its submissions. Pages that use the deleted form stop
+  showing a form until another one is chosen.
+* Theme language files can supply translations for a form's field labels and
+  option labels; otherwise the saved labels are used. The inbox and CSV export
+  use the saved labels.
+
+Submissions for every form appear under **Forms** in the sidebar (one entry per
+form type).
 
 * Filter by form, by status and by free text. Click a row to read the submitted
   answers.
@@ -279,9 +306,10 @@ appear under **Forms** in the sidebar (one entry per form type).
   rows at once.
 * **Export CSV** downloads every submission, or just the current filtered view.
 * Deleting submissions is permanent and can be done in bulk.
-* Notifications go to the address(es) set in **Settings** for that form.
+* Notifications go to the form's recipients; if that is blank, they go to the
+  contact email in **Settings**.
 * Public validation and error messages follow the page's language. Notification
-  emails and the admin inbox keep the theme's field labels.
+  emails and the admin inbox use the form's field labels.
 
 ---
 
@@ -351,9 +379,11 @@ at the top right. Saving settings clears the page cache.
 * **Site URL** matters most: set it to the site's real address so canonical
   URLs, the sitemap and social sharing are correct. Leave it blank and the CMS
   works it out from the request.
+* **Contact email** is the fallback for form notifications and the From
+  address. Each form can set its own recipients under Forms → Manage forms.
 * **Email** — choose the host's PHP `mail()` transport or SMTP, then fill in the
   SMTP host, port, encryption and optional username and password. The From
-  address falls back to the contact form address and then to no-reply at the
+  address falls back to the contact email setting and then to no-reply at the
   site host; the From name falls back to the site title. **Send test email**
   checks the saved setup. The SMTP password is stored in the database and is
   included in a full backup, so treat backups as sensitive.
@@ -406,8 +436,8 @@ cannot be brought back.
   library, sitemap) as a zip, for moving to another server.
 * *Run Migrations* — applies schema updates after upgrading the code.
 * *Content package → Export/Import* — moves content between sites: a
-  `content.json` (pages, posts, portfolio items, taxonomy terms, menus) and a
-  `settings.json` (the settings that describe the content). Import previews
+  `content.json` (pages, posts, portfolio items, taxonomy terms, menus and
+  forms) and a `settings.json` (the settings that describe the content). Import previews
   exactly what would change before you confirm, and can load the theme's demo
   content.
 

@@ -1242,4 +1242,33 @@ t('content_broken_links() scans translations with their locale', function () {
     }
 });
 
+t('empty layout values fall back to the content type and site defaults', function () {
+    $id = seed_content([
+        'slug'   => 'empty-chrome-page',
+        'title'  => 'Empty chrome page',
+        'status' => 'published',
+        'layout' => '',
+        'header' => '',
+        'footer' => '',
+    ]);
+
+    $theme    = theme_config();
+    $settings = load_settings();
+    $type     = $theme['content_types']['page'] ?? [];
+    $layout   = $type['default_layout'] ?? $settings['default_layout'] ?? $theme['defaults']['layout'];
+    $header   = $type['default_header'] ?? $settings['default_header'] ?? $theme['defaults']['header'];
+    $footer   = $type['default_footer'] ?? $settings['default_footer'] ?? $theme['defaults']['footer'];
+
+    try {
+        $page = load_content_by_id($id);
+
+        assert_true($page !== null, 'the page loads');
+        assert_eq($layout, $page['layout'] ?? null, 'an empty layout uses the default');
+        assert_eq($header, $page['header'] ?? null, 'an empty header uses the default');
+        assert_eq($footer, $page['footer'] ?? null, 'an empty footer uses the default');
+    } finally {
+        db()->prepare('DELETE FROM content WHERE id = :id')->execute(['id' => $id]);
+    }
+});
+
 exit(test_summary());

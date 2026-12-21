@@ -247,11 +247,11 @@ anything.
 
 # Track L — Admin-managed forms
 
-**Status:** planned.
+**Status:** L1, L2 and L3 shipped.
 
 ## Why
 
-Every form type, field, option and validation rule is declared in
+Every form type, field, option and validation rule used to be declared in
 `theme/theme.php` (`form_types`), and Settings exposes only the contact address.
 A site owner cannot add a field to the contact form, change a label or option, or
 create a second form without a developer. That is the one part of "developers own
@@ -259,12 +259,11 @@ structure" that editors will ask to change regularly.
 
 ## The model
 
-**The theme stays the default; the site can override it.** `theme/theme.php`
-continues to declare `form_types` as the developer's defaults. A form definition
-saved in the admin is stored in a new `form_definitions` table and takes
-precedence by slug. A theme-declared form with no database row works exactly as
-today; a database row overrides that form; a slug that exists only in the
-database is a custom form. **Reset to the theme** deletes the override row.
+**The database is the source of truth.** Every runtime form is a row in a new
+`form_definitions` table. Fresh installs copy the theme's `form_types` into it as
+the starting set; after that the theme array is not read. The admin owns labels,
+fields, notification recipients and the store-submission flag. There is no
+runtime theme fallback and no override/reset layer.
 
 **The field shape does not change.** A stored form keeps the same `fields` shape
 the theme uses today: field name, `type` (`text`, `textarea`, `email`, `tel`,
@@ -284,66 +283,65 @@ it adopts the helper.
 
 * Add `form_definitions` to `setup.php` and an idempotent migration: slug
   (primary key), label, fields JSON, optional notification addresses, store
-  submission flag, timestamps. Validate slugs, field names, field types, option
-  maps and reserved field names (`company`, `form_type`, `page_id`, `redirect_url`
-  and the token fields are not editable names).
-* Add the registry helpers in `core/modules/forms/`: the merged definitions
-  (theme defaults plus database rows), one lookup by slug, and a helper for
-  building a form-type option list for theme schemas. Replace every core/admin
-  direct read of `theme_config()['form_types']` with the registry: submit, token,
-  submissions, messages, dashboard and the sidebar. Update
-  `theme/partials/form.php` to read the same registry.
-* The theme manifest remains a valid source when the database is empty; a fresh
-  install with no overrides must render and submit exactly as it does now.
-* Verify: existing form tests pass unchanged; new tests cover theme-only,
-  override, custom, reset and malformed definitions; the form token endpoint
-  accepts every declared form and rejects an unknown slug.
+  submission flag and timestamps. Validate slugs, field names, field types,
+  option maps and reserved field names (`company`, `form_type`, `page_id`,
+  `redirect_url` and the token fields).
+* On a fresh install, seed the table from `theme/theme.php`'s `form_types` and
+  validate each seed definition. That array is the starting set only; nothing
+  reads it at runtime.
+* Add the registry in `core/modules/forms/`: all definitions, one lookup by
+  slug, a helper for theme-schema select options and a validation function that
+  returns problems. Replace every runtime read of `theme_config()['form_types']`
+  with the registry: submit, token, submissions/inbox/export, messages,
+  dashboard, sidebar and the theme form partial. Health validates the saved
+  definitions rather than the theme seed.
+* A form with no stored notification recipients falls back to the site's
+  `contact_email`; a stored list overrides it.
+* Verify: a fresh install has the seeded forms; a definition edited in the table
+  is what the form renders, validates and exports; a form token for an unknown
+  slug is refused; validation catches malformed definitions; existing form tests
+  and `php tests/run.php` pass.
 
 ## L2 — Admin form editor and public rendering
 
 **Changes**
 
 * Add the **Manage forms** admin page set under `admin/forms/` (list, edit,
-  save, remove/reset) and a link in the Forms navigation group. Add a
+  save, delete) and a link in the Forms navigation group. Add a
   `forms.manage` capability granted to administrators and editors, with the page
   capability, sidebar entry, navigation state, `$pageHelp`, both language files
   and any CSS classes the design-system test requires. Authors keep no form
   management.
-* The editor lists theme forms and custom forms with an origin badge, lets the
-  admin create a custom form, edit label, fields, required flags, help text,
-  options and order, notification addresses and whether submissions are stored.
-  A custom slug is fixed after its first save so existing submissions and
-  references do not break. Theme forms keep their slug. A theme override can be
-  reset to the theme; deleting a custom form keeps its submissions (the inbox
-  shows the stored form type as the label).
+* The editor lists every saved form, lets the admin create a form, edit its
+  label, fields, required flags, help text, options and order, notification
+  addresses and whether submissions are stored. A slug is fixed after its first
+  save so existing submissions and references do not break. Deleting a form keeps
+  its submissions (the inbox shows the stored form type as the label).
 * Use the existing reorder/field-row patterns; no new form-building library. A
   form save is a public-content change and must call `invalidate_cache()` because
   the rendered form fields are cached. A new form model is not added beyond
   the registry and table from L1.
 * Update the shipped theme's form selectors to use the form-type options helper
-  so custom forms appear in the editor's Form Type select, and update the
-  public form partial to use the registry. The theme still owns the markup,
-  variant, success/error wording and placement.
-* Verify: admin HTTP tests for create, edit, override, reset, delete and
-  permission denial; a custom form submitted through `/form-submit` validates and
-  stores; the public form renders the admin-edited fields; cached pages refresh
-  after a form save; browser: create a form, add it to a page through the shipped
-  `contact-section`, submit it, see the inbox row.
+  so custom forms appear in the editor's Form Type select. The theme still owns
+  the markup, variant, success/error wording and placement.
+* Verify: admin HTTP tests for create, edit, delete and permission denial; a
+  custom form submitted through `/form-submit` validates and stores; the public
+  form renders the admin-edited fields; cached pages refresh after a form save;
+  browser: create a form, add it to a page through the shipped `contact-section`,
+  submit it, see the inbox row.
 
-## L3 — Portability, Health and docs
+## L3 — Portability and docs
 
 **Changes**
 
-* Content package export/import carries form definitions and overrides. The
-  planner validates slugs, field types, field names and reserved names; old
-  packages without form definitions import unchanged; removing a form during a
+* Content package export/import carries form definitions. The planner validates
+  slugs, field types, field names and reserved names; removing a form during a
   replace follows the same keep-submissions rule as the admin delete.
-* Health reports an unknown field type, a definition with no fields, an invalid
-  field name or a slug collision; an admin override is not an error.
-* Update `USERS.md` (editing forms, roles, deleting/resetting, what stays in the
-  theme), `THEME_DEVELOPERS.md` and the in-app theme guide (`form_types` remains
-  the default; use the form options helper to offer admin-created forms), and
-  `DEVELOPERS.md` (the table and registry). Add both language strings.
+* Update `USERS.md` (editing forms, roles, deleting, what stays in the
+  theme), `THEME_DEVELOPERS.md` and the in-app theme guide (`form_types` is only
+  the fresh-install seed; use the form options helper to offer admin-created
+  forms), and `DEVELOPERS.md` (the table and registry). Add both language
+  strings.
 
 **Verify:** package round-trip/planner tests; `tests/design.test.php` language
 keys and page-help requirements; `php tests/run.php`; browser import preview and
@@ -356,13 +354,14 @@ an imported custom form.
   need.
 * The theme still owns where a form appears and its visual variant.
 
-## Decisions to confirm
+## Decisions (confirmed)
 
-* Theme defaults plus database overrides is the model (not a migration of every
-  form into the database). Recommended: yes.
-* Editors (the site owner in the fleet) may manage forms. If that is too much,
-  grant `forms.manage` to administrators only before L2. Recommended: editors
-  and administrators, matching the existing forms inbox access.
+* The database is the only runtime form source. Theme `form_types` is seed input
+  for a fresh install only; there is no runtime fallback, override or reset.
+* Editors (the site owner in the fleet) and administrators may manage forms.
+  Authors keep no form management.
+* A form with no explicit notification recipients falls back to the site's
+  `contact_email`.
 
 ---
 

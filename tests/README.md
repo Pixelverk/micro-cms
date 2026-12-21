@@ -25,7 +25,7 @@ The suite name is the area under test; `php tests/run.php <name>` runs one.
 | Auth and access | `auth`, `admin`, `csrf`, `sso`, `sso-http`, `validate`, `settings`, `config` |
 | Content | `content`, `trash`, `duplicate`, `versions`, `menus`, `redirects`, `search`, `pagination`, `pagination-http` |
 | Media and SEO | `media`, `seo`, `scripts` |
-| Forms and mail | `forms`, `forms-http`, `mail` |
+| Forms and mail | `forms`, `forms-definitions`, `forms-http`, `mail` |
 | Site and rendering | `theme`, `design`, `http`, `guard` |
 | Operations | `activity`, `analytics`, `backup`, `export`, `health`, `install`, `migrate`, `release` |
 

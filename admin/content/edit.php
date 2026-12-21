@@ -271,20 +271,27 @@ $availableLayouts = $theme['layouts'] ?? [];
 $availableHeaders = $theme['headers'] ?? [];
 $availableFooters = $theme['footers'] ?? [];
 
-$pageLayout = $contentData['layout']
-    ?? $ctConfig['default_layout']
-    ?? $settings['default_layout']
-    ?? $theme['defaults']['layout'];
+$pageLayout = trim((string) ($contentData['layout'] ?? ''));
+$pageHeader = trim((string) ($contentData['header'] ?? ''));
+$pageFooter = trim((string) ($contentData['footer'] ?? ''));
 
-$pageHeader = $contentData['header']
-    ?? $ctConfig['default_header']
-    ?? $settings['default_header']
-    ?? $theme['defaults']['header'];
+if ($pageLayout === '') {
+    $pageLayout = $ctConfig['default_layout']
+        ?? $settings['default_layout']
+        ?? $theme['defaults']['layout'];
+}
 
-$pageFooter = $contentData['footer']
-    ?? $ctConfig['default_footer']
-    ?? $settings['default_footer']
-    ?? $theme['defaults']['footer'];
+if ($pageHeader === '') {
+    $pageHeader = $ctConfig['default_header']
+        ?? $settings['default_header']
+        ?? $theme['defaults']['header'];
+}
+
+if ($pageFooter === '') {
+    $pageFooter = $ctConfig['default_footer']
+        ?? $settings['default_footer']
+        ?? $theme['defaults']['footer'];
+}
 
 // ----------------------------
 // Load allowed components

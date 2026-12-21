@@ -312,6 +312,21 @@ function migrate_registry(): array
             $pdo->exec("CREATE INDEX IF NOT EXISTS idx_media_translations_locale ON media_translations (locale)");
         },
 
+        // Forms are site data now: theme defaults seed the table on install.
+        '2026_12_21_000023_form_definitions' => function (PDO $pdo): void {
+            $pdo->exec("
+                CREATE TABLE IF NOT EXISTS form_definitions (
+                    slug TEXT PRIMARY KEY,
+                    label TEXT NOT NULL,
+                    fields JSON NOT NULL,
+                    notification_emails TEXT NULL,
+                    store_submission INTEGER NOT NULL DEFAULT 1,
+                    created_at INTEGER NOT NULL,
+                    updated_at INTEGER NOT NULL
+                )
+            ");
+        },
+
     ];
 }
 

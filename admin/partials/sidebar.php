@@ -16,7 +16,7 @@ if ($currentType === '') {
     $currentType = (string) (array_key_first($contentTypes) ?? 'page');
 }
 
-$formTypes = $theme['form_types'] ?? [];
+$formTypes = form_definition_map();
 
 ?>
 
@@ -67,19 +67,30 @@ $formTypes = $theme['form_types'] ?? [];
     </div>
     <?php endif; ?>
 
-    <?php if (!empty($formTypes) && admin_can_open('messages')): ?>
+    <?php if (admin_can_open('forms') || (!empty($formTypes) && admin_can_open('messages'))): ?>
     <div class="sidebar-section">
         <div class="sidebar-title"><?= e(admin_trans('nav_forms')) ?></div>
 
-        <?php foreach ($formTypes as $type => $config): ?>
-            <a href="<?= url('admin/messages') . '?form=' . e($type) ?>"
-            class="sidebar-link <?= admin_nav_form_type_active($type, $currentPath, $formTypes) ?>"
-            data-label="<?= e($config['label'] ?? ucfirst($type)) ?>"
-            >
-                <span class="sidebar-icon"><?= icon('mail-in', 20) ?></span>
-                <?= e($config['label'] ?? ucfirst($type)) ?>
+        <?php if (admin_can_open('forms')): ?>
+            <a href="<?= url('admin/forms') ?>"
+               class="sidebar-link <?= admin_nav_active('forms', $currentPath) ?>"
+               data-label="<?= e(admin_trans('nav_manage_forms')) ?>">
+                <span class="sidebar-icon"><?= icon('edit', 20) ?></span>
+                <?= e(admin_trans('nav_manage_forms')) ?>
             </a>
-        <?php endforeach; ?>
+        <?php endif; ?>
+
+        <?php if (admin_can_open('messages')): ?>
+            <?php foreach ($formTypes as $type => $config): ?>
+                <a href="<?= url('admin/messages') . '?form=' . e($type) ?>"
+                class="sidebar-link <?= admin_nav_form_type_active($type, $currentPath, $formTypes) ?>"
+                data-label="<?= e($config['label'] ?? ucfirst($type)) ?>"
+                >
+                    <span class="sidebar-icon"><?= icon('mail-in', 20) ?></span>
+                    <?= e($config['label'] ?? ucfirst($type)) ?>
+                </a>
+            <?php endforeach; ?>
+        <?php endif; ?>
 
     </div>
     <?php endif; ?>
