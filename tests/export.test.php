@@ -25,21 +25,23 @@ function export_package_form_insert(
     ?string $notificationEmails,
     bool $storeSubmission,
     int $createdAt,
-    int $updatedAt
+    int $updatedAt,
+    bool $notificationsEnabled = true
 ): void {
     db()->prepare("
         INSERT INTO form_definitions
-            (slug, label, fields, notification_emails, store_submission, created_at, updated_at)
+            (slug, label, fields, notification_emails, notifications_enabled, store_submission, created_at, updated_at)
         VALUES
-            (:slug, :label, :fields, :notification_emails, :store_submission, :created_at, :updated_at)
+            (:slug, :label, :fields, :notification_emails, :notifications_enabled, :store_submission, :created_at, :updated_at)
     ")->execute([
-        'slug'                => $slug,
-        'label'               => $label,
-        'fields'              => json_encode($fields, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR),
-        'notification_emails' => $notificationEmails,
-        'store_submission'    => $storeSubmission ? 1 : 0,
-        'created_at'          => $createdAt,
-        'updated_at'          => $updatedAt,
+        'slug'                  => $slug,
+        'label'                 => $label,
+        'fields'                => json_encode($fields, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR),
+        'notification_emails'   => $notificationEmails,
+        'notifications_enabled' => $notificationsEnabled ? 1 : 0,
+        'store_submission'      => $storeSubmission ? 1 : 0,
+        'created_at'            => $createdAt,
+        'updated_at'            => $updatedAt,
     ]);
 }
 
@@ -58,7 +60,8 @@ function export_package_restore_forms(array $forms): void
             is_string($form['notification_emails'] ?? null) ? $form['notification_emails'] : null,
             !empty($form['store_submission']),
             (int) ($form['created_at'] ?? time()),
-            (int) ($form['updated_at'] ?? time())
+            (int) ($form['updated_at'] ?? time()),
+            (bool) ($form['notifications_enabled'] ?? true)
         );
     }
 }
@@ -1420,7 +1423,8 @@ t('a content package carries forms and removing one keeps its submissions', func
             'forms@example.com',
             false,
             1700000101,
-            1700000102
+            1700000102,
+            false
         );
 
         $before = content_package_export_content();
@@ -1435,6 +1439,7 @@ t('a content package carries forms and removing one keeps its submissions', func
 
         assert_true(is_array($exported), 'the custom form is exported');
         assert_eq('forms@example.com', $exported['notification_emails'] ?? null);
+        assert_eq(false, $exported['notifications_enabled'] ?? null);
         assert_eq(false, $exported['store_submission'] ?? null);
         assert_eq(1700000101, $exported['created_at'] ?? null);
         assert_eq(1700000102, $exported['updated_at'] ?? null);
@@ -1450,6 +1455,7 @@ t('a content package carries forms and removing one keeps its submissions', func
         assert_true($imported !== null, 'the form is imported');
         assert_eq('Package form', $imported['label'] ?? null);
         assert_eq('forms@example.com', $imported['notification_emails'] ?? null);
+        assert_true(($imported['notifications_enabled'] ?? true) === false, 'the notification flag survives');
         assert_true(($imported['store_submission'] ?? true) === false, 'the store flag survives');
         assert_eq('We will reply.', $imported['fields']['email']['help'] ?? null);
         assert_eq(['a' => 'A', 'b' => 'B'], $imported['fields']['topic']['options'] ?? null);

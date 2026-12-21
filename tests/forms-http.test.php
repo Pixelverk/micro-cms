@@ -569,6 +569,55 @@ t('a form can override the site notification address', function () use ($base) {
     }
 });
 
+t('a form can turn email notifications off', function () use ($base) {
+    $original = db()->query(
+        "SELECT notification_emails, notifications_enabled FROM form_definitions WHERE slug = 'newsletter'"
+    )->fetch();
+    $before   = (int) db()->query('SELECT COALESCE(MAX(id), 0) FROM form_submissions')->fetchColumn();
+    $stored   = (int) db()->query(
+        "SELECT COUNT(*) FROM form_submissions WHERE form_type = 'newsletter'"
+    )->fetchColumn();
+
+    db()->prepare("
+        UPDATE form_definitions
+        SET notification_emails = :emails, notifications_enabled = 0
+        WHERE slug = 'newsletter'
+    ")->execute(['emails' => 'disabled@example.com']);
+    @unlink(STORAGE_PATH . '/logs/forms.log');
+
+    try {
+        [$status, $body] = inbox_http('POST', $base . '/form-submit', false, [
+            'form_type'   => 'newsletter',
+            '_form_token' => inbox_form_token($base, 'newsletter'),
+            'email'       => 'quiet@example.com',
+            'opt_in'      => '1',
+            'company'     => '',
+        ]);
+
+        assert_eq(200, $status, $body);
+        assert_contains('"success":true', $body, 'the submission is accepted without email');
+
+        $log = @file_get_contents(STORAGE_PATH . '/logs/forms.log');
+        assert_true($log === false || trim($log) === '', 'no notification email is sent');
+        assert_eq(
+            $stored + 1,
+            (int) db()->query("SELECT COUNT(*) FROM form_submissions WHERE form_type = 'newsletter'")->fetchColumn(),
+            'the submission is still stored'
+        );
+    } finally {
+        db()->prepare("
+            UPDATE form_definitions
+            SET notification_emails = :emails, notifications_enabled = :enabled
+            WHERE slug = 'newsletter'
+        ")->execute([
+            'emails'  => $original['notification_emails'] ?? null,
+            'enabled' => (int) ($original['notifications_enabled'] ?? 1),
+        ]);
+        db()->prepare('DELETE FROM form_submissions WHERE id > :id')->execute(['id' => $before]);
+        @unlink(STORAGE_PATH . '/logs/forms.log');
+    }
+});
+
 t('the theme newsletter signup posts to the newsletter form type', function () use ($base) {
     // The blog preview section used to ship a dead form with no action and no
     // token; it now renders the same partial as the contact section, so the
@@ -715,6 +764,7 @@ t('an admin can create, edit and delete a form', function () use ($base) {
             'label'               => 'Event signup',
             'slug'                => $slug,
             'notification_emails' => 'events@example.com',
+            'notifications_enabled' => '1',
             'store_submission'    => '1',
             'fields'              => [
                 ['name' => '', 'label' => 'Work email', 'type' => 'email', 'required' => '1', 'help' => 'We will send details.', 'options' => '', 'max' => ''],
@@ -742,6 +792,7 @@ t('an admin can create, edit and delete a form', function () use ($base) {
             $definition['fields']['topic']['options'] ?? null,
             'the options text becomes the option map'
         );
+        assert_true(($definition['notifications_enabled'] ?? false) === true, 'email notifications are on');
         assert_true(($definition['store_submission'] ?? false) === true, 'the store flag is saved');
 
         [$status, $list] = inbox_http('GET', $base . '/admin/forms', true);
@@ -754,6 +805,7 @@ t('an admin can create, edit and delete a form', function () use ($base) {
         assert_contains('Event signup', $edit);
         assert_contains('Work email', $edit);
         assert_contains('general: General question', $edit);
+        assert_contains('name="notifications_enabled"', $edit, 'the email notification checkbox is shown');
 
         [$status] = inbox_http('POST', $base . '/admin/forms/save', true, [
             '_token'        => $token,
@@ -778,6 +830,7 @@ t('an admin can create, edit and delete a form', function () use ($base) {
         );
         assert_eq('Email address', $definition['fields']['work_email']['label'] ?? null, 'the existing label can change');
         assert_eq(null, form_definition('changed-slug'), 'an existing form key is fixed');
+        assert_true(($definition['notifications_enabled'] ?? true) === false, 'unchecking email notifications turns them off');
         assert_true(($definition['store_submission'] ?? true) === false, 'unchecking the store flag turns it off');
         assert_eq('', $definition['notification_emails'] ?? null, 'clearing recipients removes them');
 
@@ -846,6 +899,7 @@ t('a form edit clears cached pages and the public form submits', function () use
             '_token'           => $token,
             'label'            => 'Cache form',
             'slug'             => $slug,
+            'notifications_enabled' => '1',
             'store_submission' => '1',
             'fields'           => [
                 ['name' => '', 'label' => 'Old email label', 'type' => 'email', 'required' => '1', 'help' => '', 'options' => '', 'max' => ''],
@@ -882,6 +936,7 @@ t('a form edit clears cached pages and the public form submits', function () use
             '_token'           => $token,
             'original_slug'    => $slug,
             'label'            => 'Cache form',
+            'notifications_enabled' => '1',
             'store_submission' => '1',
             'fields'           => [
                 ['name' => $fieldName, 'label' => 'New email label', 'type' => 'email', 'required' => '1', 'help' => '', 'options' => '', 'max' => ''],

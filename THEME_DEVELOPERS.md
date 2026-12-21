@@ -412,6 +412,7 @@ editing the manifest does not change an installed form.
             'email'   => ['type' => 'email', 'label' => 'Email address', 'required' => true],
             'message' => ['type' => 'textarea', 'label' => 'Message', 'required' => true],
         ],
+        'notifications_enabled' => true,
         'store_submission' => true,
     ],
 ],
@@ -423,7 +424,8 @@ editing the manifest does not change an installed form.
 * `select` and `radio` require `options` as `value => label`.
 * `max` bounds a text or textarea value (500 and 5000 by default).
 * Notification recipients are set per form in the admin; a blank list falls
-  back to the contact email in Settings.
+  back to the contact email in Settings. `notifications_enabled => false` turns
+  email off for that form.
 * `store_submission => false` validates and emails without keeping the row.
 
 `theme/partials/form.php` resolves a slug with `form_definition($slug)` and

@@ -133,11 +133,15 @@ $settings = load_settings();
 
 $sent = true;
 
-// A form's own recipients override the site's contact address.
-$recipients = form_notification_recipients((string) ($formConfig['notification_emails'] ?? ''));
+$recipients = [];
 
-if (!$recipients) {
-    $recipients = form_notification_recipients((string) ($settings['contact_email'] ?? ''));
+if ($formConfig['notifications_enabled'] ?? true) {
+    // A form's own recipients override the site's contact address.
+    $recipients = form_notification_recipients((string) ($formConfig['notification_emails'] ?? ''));
+
+    if (!$recipients) {
+        $recipients = form_notification_recipients((string) ($settings['contact_email'] ?? ''));
+    }
 }
 
 if ($recipients) {

@@ -327,6 +327,10 @@ function migrate_registry(): array
             ");
         },
 
+        '2026_12_21_000024_form_notifications_enabled' => function (PDO $pdo): void {
+            migrate_add_column($pdo, 'form_definitions', 'notifications_enabled', 'INTEGER NOT NULL DEFAULT 1');
+        },
+
     ];
 }
 

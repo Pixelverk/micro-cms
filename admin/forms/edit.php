@@ -12,10 +12,11 @@ if ($editing && $form === null) {
 
 if ($form === null) {
     $form = [
-        'label'               => '',
-        'fields'              => ['' => ['type' => 'text', 'label' => '', 'required' => false]],
-        'notification_emails' => '',
-        'store_submission'    => true,
+        'label'                 => '',
+        'fields'                => ['' => ['type' => 'text', 'label' => '', 'required' => false]],
+        'notification_emails'   => '',
+        'notifications_enabled' => true,
+        'store_submission'      => true,
     ];
 }
 
@@ -163,7 +164,14 @@ ob_start();
                 <small><?= e(admin_trans('forms_manage_notifications_help')) ?></small>
             </div>
 
-            <div class="field field-check field-span">
+            <div class="field field-check">
+                <input type="checkbox" id="form-notify" name="notifications_enabled" value="1"
+                    <?= !empty($form['notifications_enabled']) ? 'checked' : '' ?>>
+                <label class="field-label" for="form-notify"><?= e(admin_trans('forms_manage_email_notifications')) ?></label>
+                <small><?= e(admin_trans('forms_manage_email_notifications_help')) ?></small>
+            </div>
+
+            <div class="field field-check">
                 <input type="checkbox" id="form-store" name="store_submission" value="1"
                     <?= !empty($form['store_submission']) ? 'checked' : '' ?>>
                 <label class="field-label" for="form-store"><?= e(admin_trans('forms_manage_store')) ?></label>

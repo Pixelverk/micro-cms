@@ -19,6 +19,7 @@ declare(strict_types=1);
 |           'name' => ['type' => 'text', 'label' => 'Your name', 'required' => true],
 |       ],
 |       'notification_emails' => '',
+|       'notifications_enabled' => true,
 |       'store_submission' => true,
 |   ]
 |
@@ -27,12 +28,12 @@ declare(strict_types=1);
 /**
  * Every saved form definition, keyed by slug.
  *
- * @return array<string, array{label: string, fields: array<string, mixed>, notification_emails: string, store_submission: bool}>
+ * @return array<string, array{label: string, fields: array<string, mixed>, notification_emails: string, notifications_enabled: bool, store_submission: bool}>
  */
 function form_definition_map(): array
 {
     $rows = db()->query(
-        'SELECT slug, label, fields, notification_emails, store_submission
+        'SELECT slug, label, fields, notification_emails, notifications_enabled, store_submission
          FROM form_definitions
          ORDER BY created_at ASC, slug ASC'
     )->fetchAll();
@@ -49,10 +50,11 @@ function form_definition_map(): array
         $fields = json_decode((string) ($row['fields'] ?? ''), true);
 
         $definitions[$slug] = [
-            'label'               => (string) ($row['label'] ?? ''),
-            'fields'              => is_array($fields) ? $fields : [],
-            'notification_emails' => (string) ($row['notification_emails'] ?? ''),
-            'store_submission'    => (bool) ($row['store_submission'] ?? true),
+            'label'                 => (string) ($row['label'] ?? ''),
+            'fields'                => is_array($fields) ? $fields : [],
+            'notification_emails'   => (string) ($row['notification_emails'] ?? ''),
+            'notifications_enabled' => (bool) ($row['notifications_enabled'] ?? true),
+            'store_submission'      => (bool) ($row['store_submission'] ?? true),
         ];
     }
 
@@ -62,7 +64,7 @@ function form_definition_map(): array
 /**
  * One saved form definition, or null for an unknown slug.
  *
- * @return array{label: string, fields: array<string, mixed>, notification_emails: string, store_submission: bool}|null
+ * @return array{label: string, fields: array<string, mixed>, notification_emails: string, notifications_enabled: bool, store_submission: bool}|null
  */
 function form_definition(string $slug): ?array
 {

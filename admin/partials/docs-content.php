@@ -108,7 +108,7 @@ function docs_content(): array
                         'Create a form, give it a name and a fixed key, then add, remove and order its fields.',
                         'Each field has a label, type, required switch, optional help text and, for dropdowns and radio buttons, options. Options are one per line as value: Label.',
                         'Field keys are generated from labels and stay fixed, so earlier submissions keep their data.',
-                        'Send notifications to sets this form\'s recipients; leave it blank to use the contact email in Settings.',
+                        'Email notifications can be turned off for a form. When it is on, Send notifications to sets the recipients; leave that blank to use the contact email in Settings.',
                         'Store submissions keeps messages in the Forms inbox. Deleting a form keeps its submissions.',
                         'The theme owns the form section and its layout. In the shipped theme the contact section lists every saved form; the newsletter signup uses the newsletter form.',
                     ]],
@@ -228,7 +228,7 @@ function docs_content(): array
                         'a field label is required when a form is saved, seeded or imported',
                         'select and radio require options as value => label',
                         'max bounds a text or textarea value (500 and 5000 by default)',
-                        'notification recipients are set per form in the admin; a blank list falls back to the contact email in Settings',
+                        'notification recipients are set per form in the admin; a blank list falls back to the contact email in Settings. notifications_enabled => false turns email off for that form',
                         'store_submission => false validates and emails without keeping the submission',
                     ]],
                 ],
@@ -334,7 +334,7 @@ function docs_content(): array
                     ['p' => 'A fresh install ships one account per role, so the difference between them can be seen side by side; README.md lists the demo logins.'],
                 ],
                 'Form submissions' => [
-                    ['p' => 'Forms are managed under Forms → Manage forms and their submissions appear under each form in the Forms section of the admin. Notifications go to the form\'s recipients, falling back to the contact email in Settings. The inbox and CSV use the saved field labels.'],
+                    ['p' => 'Forms are managed under Forms → Manage forms and their submissions appear under each form in the Forms section of the admin. Notifications only send when the form\'s email notifications are on; when on, they go to the form\'s recipients, falling back to the contact email in Settings. The inbox and CSV use the saved field labels.'],
                 ],
                 'Configuration' => [
                     ['table' => [

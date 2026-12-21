@@ -131,12 +131,14 @@ if ($fields === []) {
     $fail('forms_manage_error_no_fields');
 }
 
-$storeSubmission = !empty($_POST['store_submission']);
+$storeSubmission      = !empty($_POST['store_submission']);
+$notificationsEnabled = !empty($_POST['notifications_enabled']);
 $definition = [
-    'label'               => $label,
-    'fields'              => $fields,
-    'notification_emails' => $notifications,
-    'store_submission'    => $storeSubmission,
+    'label'                 => $label,
+    'fields'                => $fields,
+    'notification_emails'   => $notifications,
+    'notifications_enabled' => $notificationsEnabled,
+    'store_submission'      => $storeSubmission,
 ];
 
 if (form_definition_problems($slug, $definition) !== []) {
@@ -152,31 +154,34 @@ if ($isEdit) {
         SET label = :label,
             fields = :fields,
             notification_emails = :notification_emails,
+            notifications_enabled = :notifications_enabled,
             store_submission = :store_submission,
             updated_at = :updated_at
         WHERE slug = :slug
     ")->execute([
-        'label'               => $label,
-        'fields'              => json_encode($fields, JSON_THROW_ON_ERROR),
-        'notification_emails' => $notifications !== '' ? $notifications : null,
-        'store_submission'    => $storeSubmission ? 1 : 0,
-        'updated_at'          => $now,
-        'slug'                => $slug,
+        'label'                 => $label,
+        'fields'                => json_encode($fields, JSON_THROW_ON_ERROR),
+        'notification_emails'   => $notifications !== '' ? $notifications : null,
+        'notifications_enabled' => $notificationsEnabled ? 1 : 0,
+        'store_submission'      => $storeSubmission ? 1 : 0,
+        'updated_at'            => $now,
+        'slug'                  => $slug,
     ]);
 } else {
     $pdo->prepare("
         INSERT INTO form_definitions
-            (slug, label, fields, notification_emails, store_submission, created_at, updated_at)
+            (slug, label, fields, notification_emails, notifications_enabled, store_submission, created_at, updated_at)
         VALUES
-            (:slug, :label, :fields, :notification_emails, :store_submission, :created_at, :updated_at)
+            (:slug, :label, :fields, :notification_emails, :notifications_enabled, :store_submission, :created_at, :updated_at)
     ")->execute([
-        'slug'                => $slug,
-        'label'               => $label,
-        'fields'              => json_encode($fields, JSON_THROW_ON_ERROR),
-        'notification_emails' => $notifications !== '' ? $notifications : null,
-        'store_submission'    => $storeSubmission ? 1 : 0,
-        'created_at'          => $now,
-        'updated_at'          => $now,
+        'slug'                  => $slug,
+        'label'                 => $label,
+        'fields'                => json_encode($fields, JSON_THROW_ON_ERROR),
+        'notification_emails'   => $notifications !== '' ? $notifications : null,
+        'notifications_enabled' => $notificationsEnabled ? 1 : 0,
+        'store_submission'      => $storeSubmission ? 1 : 0,
+        'created_at'            => $now,
+        'updated_at'            => $now,
     ]);
 }
 

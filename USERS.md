@@ -283,8 +283,11 @@ with the theme's seed forms, and they can be edited like any other form.
 * Field keys are generated from labels and stay fixed, so earlier submissions
   keep their data. Supported field types are text, text area, email, phone, URL,
   number, dropdown, radio buttons and checkbox.
+* **Email notifications** controls whether the form sends email. Uncheck it to
+  send nothing for this form; submissions can still be stored.
 * **Send notifications to** sets one or more comma-separated recipients for the
-  form. Leave it blank to use the contact email in Settings.
+  form. Leave it blank to use the contact email in Settings. These addresses are
+  only used when email notifications are on.
 * **Store submissions** controls whether messages appear in the Forms inbox.
 * The theme still owns placement, layout, styling and success and error
   wording. A form section that offers a form selector lists every saved form.
@@ -306,8 +309,9 @@ form type).
   rows at once.
 * **Export CSV** downloads every submission, or just the current filtered view.
 * Deleting submissions is permanent and can be done in bulk.
-* Notifications go to the form's recipients; if that is blank, they go to the
-  contact email in **Settings**.
+* Notifications are only sent when the form's **Email notifications** option is
+  on. They go to the form's recipients; if that is blank, they go to the contact
+  email in **Settings**.
 * Public validation and error messages follow the page's language. Notification
   emails and the admin inbox use the form's field labels.
 
@@ -380,7 +384,8 @@ at the top right. Saving settings clears the page cache.
   URLs, the sitemap and social sharing are correct. Leave it blank and the CMS
   works it out from the request.
 * **Contact email** is the fallback for form notifications and the From
-  address. Each form can set its own recipients under Forms → Manage forms.
+  address. Each form can turn notifications on or off and set its own recipients
+  under Forms → Manage forms.
 * **Email** — choose the host's PHP `mail()` transport or SMTP, then fill in the
   SMTP host, port, encryption and optional username and password. The From
   address falls back to the contact email setting and then to no-reply at the

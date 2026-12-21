@@ -23,6 +23,11 @@ function media_columns(): array
     return db()->query("PRAGMA table_info(media)")->fetchAll(PDO::FETCH_COLUMN, 1) ?: [];
 }
 
+function form_definition_columns(): array
+{
+    return db()->query("PRAGMA table_info(form_definitions)")->fetchAll(PDO::FETCH_COLUMN, 1) ?: [];
+}
+
 /**
  * Simulate a database created by an older setup.php: current tables, none of
  * the columns/tables that migrations added, and no marker.
@@ -83,6 +88,7 @@ t('a fresh install already has every migrated schema feature', function () {
     assert_true(in_array('sso_nonces', $tables, true), 'SSO nonce table exists');
     assert_true(in_array('content_translations', $tables, true), 'translation table exists');
     assert_true(in_array('form_definitions', $tables, true), 'form definitions table exists');
+    assert_true(in_array('notifications_enabled', form_definition_columns(), true), 'form notification opt-out exists');
 });
 
 t('the runner records every registry entry and skips work via its marker', function () {
@@ -97,6 +103,22 @@ t('the runner records every registry entry and skips work via its marker', funct
     assert_true(is_file(migrate_marker_path()), 'marker written');
 
     assert_count(0, migrate_run(), 'a current marker means no work at all');
+});
+
+t('the form notification migration adds the column to an existing table', function () {
+    db()->exec('ALTER TABLE form_definitions DROP COLUMN notifications_enabled');
+    db()->exec("DELETE FROM migrations WHERE id = '2026_12_21_000024_form_notifications_enabled'");
+    migrate_reset_marker();
+
+    $ran = migrate_run();
+
+    assert_true(in_array('2026_12_21_000024_form_notifications_enabled', $ran, true), 'the migration runs');
+    assert_true(in_array('notifications_enabled', form_definition_columns(), true), 'the column is restored');
+    assert_eq(
+        1,
+        (int) db()->query("SELECT notifications_enabled FROM form_definitions WHERE slug = 'contact'")->fetchColumn(),
+        'existing forms stay enabled'
+    );
 });
 
 t('migrate_run() upgrades a legacy database', function () {

@@ -295,8 +295,8 @@ it adopts the helper.
   with the registry: submit, token, submissions/inbox/export, messages,
   dashboard, sidebar and the theme form partial. Health validates the saved
   definitions rather than the theme seed.
-* A form with no stored notification recipients falls back to the site's
-  `contact_email`; a stored list overrides it.
+* A form can turn email notifications off; when enabled, a stored recipient
+  list overrides the site's `contact_email` and a blank list falls back to it.
 * Verify: a fresh install has the seeded forms; a definition edited in the table
   is what the form renders, validates and exports; a form token for an unknown
   slug is refused; validation catches malformed definitions; existing form tests

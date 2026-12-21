@@ -284,8 +284,10 @@ block before including the layout.
   source; `theme/theme.php` `form_types` only seeds a fresh install. The
   registry and validation live in `core/modules/forms/definitions.php`, the
   admin manages forms under `admin/forms/`, and theme sections offer forms via
-  `form_type_options()`. Saving or deleting a form must call
-  `invalidate_cache()`.
+  `form_type_options()`. Each definition carries `notification_emails` and
+  `notifications_enabled`; a blank recipient list falls back to the contact
+  email only when notifications are enabled. Saving or deleting a form must
+  call `invalidate_cache()`.
 
 ## Fleet notes
 

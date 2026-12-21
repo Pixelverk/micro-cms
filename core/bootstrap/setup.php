@@ -217,6 +217,7 @@ function setup_schema(PDO $pdo): void
         label TEXT NOT NULL,
         fields JSON NOT NULL,
         notification_emails TEXT NULL,
+        notifications_enabled INTEGER NOT NULL DEFAULT 1,
         store_submission INTEGER NOT NULL DEFAULT 1,
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL
@@ -438,9 +439,9 @@ function setup_forms(PDO $pdo): void
     $now  = time();
     $stmt = $pdo->prepare("
         INSERT INTO form_definitions
-            (slug, label, fields, notification_emails, store_submission, created_at, updated_at)
+            (slug, label, fields, notification_emails, notifications_enabled, store_submission, created_at, updated_at)
         VALUES
-            (:slug, :label, :fields, NULL, :store_submission, :created_at, :updated_at)
+            (:slug, :label, :fields, NULL, :notifications_enabled, :store_submission, :created_at, :updated_at)
         ON CONFLICT(slug) DO NOTHING
     ");
 
@@ -460,14 +461,18 @@ function setup_forms(PDO $pdo): void
         $storeSubmission = array_key_exists('store_submission', $definition)
             ? (bool) $definition['store_submission']
             : true;
+        $notificationsEnabled = array_key_exists('notifications_enabled', $definition)
+            ? (bool) $definition['notifications_enabled']
+            : true;
 
         $stmt->execute([
-            'slug'             => $slug,
-            'label'            => (string) $definition['label'],
-            'fields'           => json_encode($definition['fields'], JSON_THROW_ON_ERROR),
-            'store_submission' => $storeSubmission ? 1 : 0,
-            'created_at'       => $now,
-            'updated_at'       => $now,
+            'slug'                  => $slug,
+            'label'                 => (string) $definition['label'],
+            'fields'                => json_encode($definition['fields'], JSON_THROW_ON_ERROR),
+            'notifications_enabled' => $notificationsEnabled ? 1 : 0,
+            'store_submission'      => $storeSubmission ? 1 : 0,
+            'created_at'            => $now,
+            'updated_at'            => $now,
         ]);
     }
 }

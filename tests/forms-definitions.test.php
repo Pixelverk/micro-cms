@@ -23,23 +23,25 @@ function form_definition_insert(
     string $label,
     array $fields,
     string $notificationEmails = '',
-    bool $storeSubmission = true
+    bool $storeSubmission = true,
+    bool $notificationsEnabled = true
 ): void {
     $now = time();
 
     db()->prepare("
         INSERT INTO form_definitions
-            (slug, label, fields, notification_emails, store_submission, created_at, updated_at)
+            (slug, label, fields, notification_emails, notifications_enabled, store_submission, created_at, updated_at)
         VALUES
-            (:slug, :label, :fields, :notification_emails, :store_submission, :created_at, :updated_at)
+            (:slug, :label, :fields, :notification_emails, :notifications_enabled, :store_submission, :created_at, :updated_at)
     ")->execute([
-        'slug'                => $slug,
-        'label'               => $label,
-        'fields'              => json_encode($fields, JSON_THROW_ON_ERROR),
-        'notification_emails' => $notificationEmails,
-        'store_submission'    => $storeSubmission ? 1 : 0,
-        'created_at'          => $now,
-        'updated_at'          => $now,
+        'slug'                  => $slug,
+        'label'                 => $label,
+        'fields'                => json_encode($fields, JSON_THROW_ON_ERROR),
+        'notification_emails'   => $notificationEmails,
+        'notifications_enabled' => $notificationsEnabled ? 1 : 0,
+        'store_submission'      => $storeSubmission ? 1 : 0,
+        'created_at'            => $now,
+        'updated_at'            => $now,
     ]);
 }
 
@@ -51,6 +53,7 @@ t('a fresh install seeds the theme forms into the database', function () {
     assert_eq('Contact', $definitions['contact']['label'] ?? null);
     assert_true(isset($definitions['contact']['fields']['email']), 'the contact fields are seeded');
     assert_eq('Email address', $definitions['contact']['fields']['email']['label'] ?? null);
+    assert_true(($definitions['contact']['notifications_enabled'] ?? false) === true, 'the contact form sends notifications by default');
     assert_true(($definitions['contact']['store_submission'] ?? false) === true, 'the contact form stores submissions');
 
     $options = form_type_options();

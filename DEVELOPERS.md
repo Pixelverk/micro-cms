@@ -310,7 +310,7 @@ current, so a normal request does no migration work.
 | `users` | `username`, name, `email`, `password_hash`, `role`, `ui_language`. |
 | `settings` | Key/value; arrays are JSON-encoded. `localized_site_settings` holds per-locale site text overrides; `localized_default_og_images` holds per-locale default social images and stays site-local. |
 | `menus` | `slug`, `label`, `items` JSON. Item labels can carry a per-locale `labels` map. |
-| `form_definitions` | Site-managed forms: `slug`, `label`, `fields` JSON, optional notification addresses, store-submission flag and timestamps. Theme `form_types` seeds it on install. |
+| `form_definitions` | Site-managed forms: `slug`, `label`, `fields` JSON, optional notification addresses, notifications-enabled flag, store-submission flag and timestamps. Theme `form_types` seeds it on install. |
 | `form_submissions` | Public form entries plus workflow `status`. |
 | `media` | One row per upload: `base_path` (`YYYY/MM/random`), mime, dimensions, `formats_json` (variant paths), `sizes_json`, `lqip_base64`, shared alt text and description. |
 | `media_translations` | Optional per-locale alt text and description overrides; a blank field falls back to the shared media value. |
@@ -489,6 +489,7 @@ at `theme/assets/previews/<name>.<ext>`.
 'contact' => [
     'label' => 'Contact',
     'fields' => ['name' => ['type' => 'text', 'label' => 'Name', 'required' => true], …],
+    'notifications_enabled' => true,
     'store_submission' => true,
 ],
 ```
@@ -632,7 +633,9 @@ mode and returns `no-store`, `noindex` HTML.
   `admin/messages/`, and the theme renders fields through
   `theme/partials/form.php`. The installer seeds the table from
   `theme/theme.php` `form_types`. Content packages carry forms with content,
-  and replacing forms keeps their submissions.
+  and replacing forms keeps their submissions. A form's notifications can be
+  turned off in the admin, and a blank recipient list falls back to the contact
+  email in Settings when they are on.
 * **Analytics** (`platform/analytics.php`) — views are buffered to a file and
   batched; a per-day visitor hash stands in for an IP.
 * **Activity log** (`platform/activity.php`) — audit entries with retention.
