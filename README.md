@@ -275,6 +275,7 @@ the normal password login remains the fallback. The exact token format is in
 * Theme image rendering (`render_image()`): media ids become responsive `<picture>` elements, while theme filenames and URLs stay plain images
 * Featured image and ordered gallery fields on the content types that render them, plus a media picker for the social image
 * Site settings (homepage, per-language content-type and taxonomy URL prefixes, timezone, date format, site description, logo, favicon, custom CSS, image quality, admin language)
+* Outgoing email through the host's `mail()` or SMTP, configured in Settings with a test message
 * Per-language site title, description, SEO title suffix and default social image overrides
 * Right-to-left support for the public theme and admin layout, including mirrored controls
 * Header and footer script fields and custom CSS (raw, administrators only)

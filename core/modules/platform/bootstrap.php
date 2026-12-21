@@ -217,6 +217,7 @@ function bootstrap_core(): void
     require_once CORE_PATH . '/modules/platform/locales.php';
     require_once CORE_PATH . '/modules/platform/http.php';
     require_once CORE_PATH . '/modules/platform/content-locales.php';
+    require_once CORE_PATH . '/modules/platform/mail.php';
     require_once CORE_PATH . '/modules/platform/datetime.php';
     // User functions (current_user, is_logged_in) are needed by capability
     // checks on BOTH entry points. The front end used to omit this file, so

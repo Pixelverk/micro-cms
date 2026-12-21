@@ -20,6 +20,33 @@ $availableLayouts = $theme['layouts'] ?? [];
 $availableHeaders = $theme['headers'] ?? [];
 $availableFooters = $theme['footers'] ?? [];
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['settings_action'] ?? '') === 'mail_test') {
+    require_capability('settings.manage');
+
+    $recipient = trim((string) ($_POST['mail_test_recipient'] ?? ''));
+
+    if (!validate_email($recipient)) {
+        redirect_with_toast('settings', 'error', admin_trans('settings_mail_test_invalid'));
+    }
+
+    $sent = mail_send(
+        $recipient,
+        admin_trans('settings_mail_test_subject'),
+        admin_trans('settings_mail_test_body', ['site' => (string) get_setting('site_title', 'Micro CMS')]),
+        ['Content-Type: text/plain; charset=UTF-8']
+    );
+
+    if ($sent) {
+        redirect_with_toast('settings', 'success', admin_trans('settings_mail_test_sent', ['email' => $recipient]));
+    }
+
+    $error = mail_last_error();
+
+    redirect_with_toast('settings', 'error', admin_trans('settings_mail_test_failed', [
+        'error' => $error !== '' ? $error : admin_trans('settings_mail_test_unknown_error'),
+    ]));
+}
+
 // ----------------------------
 // Define configurable fields
 // ----------------------------
@@ -146,6 +173,65 @@ $settingFields = [
         'help'    => 'settings_date_format_help',
         'default' => 'F j, Y',
     ],
+    'mail_transport' => [
+        'type'    => 'select',
+        'label'   => 'settings_mail_transport',
+        'help'    => 'settings_mail_transport_help',
+        'options' => [
+            'mail' => admin_trans('settings_mail_transport_mail'),
+            'smtp' => admin_trans('settings_mail_transport_smtp'),
+        ],
+        'default' => 'mail',
+    ],
+    'mail_host' => [
+        'type'    => 'text',
+        'label'   => 'settings_mail_host',
+        'help'    => 'settings_mail_host_help',
+        'default' => '',
+    ],
+    'mail_port' => [
+        'type'    => 'number',
+        'label'   => 'settings_mail_port',
+        'help'    => 'settings_mail_port_help',
+        'default' => 587,
+        'min'     => 1,
+        'max'     => 65535,
+    ],
+    'mail_encryption' => [
+        'type'    => 'select',
+        'label'   => 'settings_mail_encryption',
+        'help'    => 'settings_mail_encryption_help',
+        'options' => [
+            'none'     => admin_trans('settings_mail_encryption_none'),
+            'starttls' => admin_trans('settings_mail_encryption_starttls'),
+            'tls'      => admin_trans('settings_mail_encryption_tls'),
+        ],
+        'default' => 'starttls',
+    ],
+    'mail_username' => [
+        'type'    => 'text',
+        'label'   => 'settings_mail_username',
+        'help'    => 'settings_mail_username_help',
+        'default' => '',
+    ],
+    'mail_password' => [
+        'type'    => 'password',
+        'label'   => 'settings_mail_password',
+        'help'    => 'settings_mail_password_help',
+        'default' => '',
+    ],
+    'mail_from_address' => [
+        'type'    => 'text',
+        'label'   => 'settings_mail_from_address',
+        'help'    => 'settings_mail_from_address_help',
+        'default' => '',
+    ],
+    'mail_from_name' => [
+        'type'    => 'text',
+        'label'   => 'settings_mail_from_name',
+        'help'    => 'settings_mail_from_name_help',
+        'default' => '',
+    ],
 
     // ----------------------------
     // Media upload settings
@@ -236,6 +322,12 @@ $settingGroups = [
         'icon'    => 'settings',
         'columns' => 2,
         'fields'  => ['homepage_id', 'site_url', 'contact_email', 'timezone', 'date_format'],
+    ],
+    'email' => [
+        'label'   => 'settings_group_email',
+        'icon'    => 'mail-in',
+        'columns' => 2,
+        'fields'  => ['mail_transport', 'mail_host', 'mail_port', 'mail_encryption', 'mail_username', 'mail_password', 'mail_from_address', 'mail_from_name'],
     ],
     'languages' => [
         'label'   => 'settings_group_languages',
@@ -642,8 +734,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             $value = $parsed;
+        } elseif ($meta['type'] === 'password') {
+            $value = is_string($raw) ? $raw : '';
         } else {
             $value = is_string($raw) ? trim($raw) : $raw;
+        }
+
+        if ($meta['type'] === 'password' && $value === '') {
+            continue;
         }
 
         // ----------------------------
@@ -829,6 +927,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $errors[$key] = admin_trans('settings_error_twitter');
                 continue;
             }
+        } elseif ($key === 'mail_port') {
+            if ($value === null || !validate_int_range($value, 1, 65535)) {
+                $errors[$key] = admin_trans('settings_error_mail_port');
+                continue;
+            }
         } elseif ($meta['type'] === 'number') {
             $min = (int) ($meta['min'] ?? 0);
             $max = (int) ($meta['max'] ?? PHP_INT_MAX);
@@ -872,6 +975,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($contentPrefixProblems !== []) {
         $errors['content_prefixes'] = implode(' ', $contentPrefixProblems);
+    }
+
+    $mailSettings = array_merge($oldValues, $newValues);
+
+    foreach (mail_config_problems($mailSettings) as $problem) {
+        $errors['mail_' . $problem] = admin_trans('settings_error_mail_' . $problem);
     }
 
     if ($errors) {
@@ -1026,6 +1135,8 @@ $renderSettingField = static function (string $key, array $meta) use ($settings,
     } elseif (isset($meta['content_type'], $meta['locale'])) {
         $stored = $settings['localized_content_prefixes'][$meta['content_type']][$meta['locale']] ?? null;
         $value  = is_scalar($stored) ? (string) $stored : ($meta['default'] ?? '');
+    } elseif ($meta['type'] === 'password') {
+        $value = '';
     } else {
         $value = $settings[$key] ?? $meta['default'] ?? '';
     }
@@ -1083,10 +1194,11 @@ $renderSettingField = static function (string $key, array $meta) use ($settings,
             <label class="field-label" for="<?= e($fieldId) ?>"><?= e($label) ?></label>
             <input
                 class="field-input<?= $isPrefixField ? ' content-prefix' : '' ?>"
-                type="<?= $meta['type'] === 'number' ? 'number' : 'text' ?>"
+                type="<?= $meta['type'] === 'number' ? 'number' : ($meta['type'] === 'password' ? 'password' : 'text') ?>"
                 id="<?= e($fieldId) ?>"
                 name="<?= e($key) ?>"
                 value="<?= is_array($value) ? e(implode(',', $value)) : e($value) ?>"
+                <?= $meta['type'] === 'password' ? 'autocomplete="new-password"' : '' ?>
                 <?= $meta['min'] ?? '' ? "min=\"{$meta['min']}\"" : '' ?>
                 <?= $meta['max'] ?? '' ? "max=\"{$meta['max']}\"" : '' ?>
             >
@@ -1171,6 +1283,37 @@ $renderSettingField = static function (string $key, array $meta) use ($settings,
 </form>
 
 <?php
+$testEmail = '';
+$currentAccount = current_user();
+
+if (is_array($currentAccount)) {
+    $testEmail = (string) ($currentAccount['email'] ?? '');
+}
+?>
+<fieldset class="settings-group">
+    <legend>
+        <?= icon('mail-in', 18) ?>
+        <?= e(admin_trans('settings_mail_test_title')) ?>
+    </legend>
+    <form method="post" action="<?= e(url('admin/settings')) ?>" class="card">
+        <?= csrf_field() ?>
+        <input type="hidden" name="settings_action" value="mail_test">
+        <p class="text-muted"><?= e(admin_trans('settings_mail_test_help')) ?></p>
+        <div class="field-grid field-grid-inline">
+            <div class="field">
+                <label class="field-label" for="mail-test-recipient"><?= e(admin_trans('settings_mail_test_recipient')) ?></label>
+                <input class="field-input" type="email" id="mail-test-recipient" name="mail_test_recipient" value="<?= e($testEmail) ?>" required>
+            </div>
+            <div class="field field-btn">
+                <div class="form-actions">
+                    <button type="submit" class="btn-primary"><?= e(admin_trans('settings_mail_test_submit')) ?></button>
+                </div>
+            </div>
+        </div>
+    </form>
+</fieldset>
+
+<?php
 $content = ob_get_clean();
 
 ob_start();
@@ -1179,6 +1322,7 @@ ob_start();
 <p><?= e(admin_trans('settings_help')) ?></p>
 <ul>
     <li><?= e(admin_trans('settings_help_site')) ?></li>
+    <li><?= e(admin_trans('settings_help_email')) ?></li>
     <li><?= e(admin_trans('settings_help_languages')) ?></li>
     <li><?= e(admin_trans('settings_help_media')) ?></li>
     <li><?= e(admin_trans('settings_help_seo')) ?></li>

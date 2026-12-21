@@ -470,8 +470,7 @@ function password_reset_complete(array $reset, string $newPassword): void
 }
 
 /**
- * The reset email. In production it goes out with mail(); everywhere else it
- * is appended to storage/logs/forms.log the way core/modules/forms/submit.php logs.
+ * The reset email, through the configured mail transport.
  */
 function password_reset_mail(array $user, string $rawToken): void
 {
@@ -486,23 +485,7 @@ function password_reset_mail(array $user, string $rawToken): void
 
     $headers = ['Content-Type: text/plain; charset=UTF-8'];
 
-    if ((config('env') ?? 'production') !== 'production') {
-        file_put_contents(
-            STORAGE_PATH . '/logs/forms.log',
-            json_encode([
-                'to'      => (string) $user['email'],
-                'subject' => $subject,
-                'body'    => $body,
-                'headers' => $headers,
-                'time'    => date('c'),
-            ], JSON_PRETTY_PRINT) . "\n\n",
-            FILE_APPEND
-        );
-
-        return;
-    }
-
-    if (!mail((string) $user['email'], $subject, $body, implode("\r\n", $headers))) {
+    if (!mail_send((string) $user['email'], $subject, $body, $headers)) {
         debug_log('password reset mail failed for user ' . (int) $user['id']);
     }
 }

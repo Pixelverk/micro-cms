@@ -74,7 +74,7 @@ core/
                           sso, access (capabilities), i18n, preview, migrate,
                           validate, throttle, csrf, activity, analytics,
                           pagination, maintenance, theme, taxonomies
-                          (declarations), datetime, zip, perf
+                          (declarations), mail, datetime, zip, perf
     media/                media.php (rows/URLs), upload.php (Imagick variants)
     seo/                  seo.php (head), manifest.php (icons/manifest),
                           sitemap.php, robots.php
@@ -589,6 +589,14 @@ mode and returns `no-store`, `noindex` HTML.
   and call `invalidate_cache()`. Arrays are stored as JSON. Some keys control
   the site (homepage, prefixes, timezone, date format, logo, favicon, custom
   CSS, header/footer scripts, maintenance, media quality/sizes, admin language).
+* **Mail** (`platform/mail.php`) — one `mail_send()` helper for form
+  notifications, password resets and the Settings test message. The `mail`
+  transport uses PHP `mail()` (non-production installs log it to
+  `storage/logs/forms.log` instead); the `smtp` transport is a small
+  stream-socket client with STARTTLS/TLS and AUTH PLAIN or LOGIN. The settings
+  keys are `mail_transport`, `mail_host`, `mail_port`, `mail_encryption`,
+  `mail_username`, `mail_password`, `mail_from_address` and `mail_from_name`;
+  the password is stored in the settings table and therefore in a full backup.
 * **Cache** (`platform/cache.php`) — one file per request path under
   `storage/cache/`. `invalidate_cache()` clears one page (or all). Only
   anonymous, non-preview GETs of published 200 pages are cached; search and

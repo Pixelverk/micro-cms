@@ -139,7 +139,7 @@ either.
 
 # Track K — Reliable email
 
-**Status:** planned.
+**Status:** K1 shipped; K2 planned.
 
 ## Why
 
@@ -197,7 +197,7 @@ anything.
   email**, and request a password reset. Confirm the message arrives with the
   site's from address and a working Reply-To.
 
-**Decisions to confirm**
+**Decisions (confirmed)**
 
 * Mail settings live in Settings, where a site administrator can change them,
   rather than in `config.php`. The password is stored in the settings table and

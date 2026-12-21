@@ -274,6 +274,12 @@ block before including the layout.
   `setup_completed`, session timeout, `security.form_secret`,
   `security.sso_secret`, password/login throttling, `cache_lifetime`,
   activity-log retention and version retention (`versions.keep`).
+* **Outgoing mail** is configured in Settings → Email, not `config.php`.
+  `mail_send()` in `core/modules/platform/mail.php` is the only send path.
+  The default `mail` transport uses PHP `mail()` and logs outside production;
+  `smtp` is used as configured even outside production so a test message can
+  verify it. The SMTP password lives in the settings table and therefore in a
+  full backup. Never echo it in the admin or logs.
 
 ## Fleet notes
 

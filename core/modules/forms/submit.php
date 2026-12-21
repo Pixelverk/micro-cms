@@ -133,7 +133,6 @@ if (($formConfig['store_submission'] ?? true) === true) {
 // Email notification (optional)
 // --------------------------------------------------
 $settings = load_settings();
-$env      = config('env') ?? 'production';
 
 $sent = true;
 
@@ -157,30 +156,12 @@ if ($recipients) {
     // Prefer reply-to if email field exists
     if (!empty($data['email']) && filter_var($data['email'], FILTER_VALIDATE_EMAIL)) {
         $headers[] = 'Reply-To: ' . $data['email'];
-        $headers[] = 'From: ' . $data['email'];
     }
 
-    if ($env !== 'production') {
-        // Log instead of send
-        $log = [
-            'to'      => implode(', ', $recipients),
-            'subject' => $subject,
-            'body'    => $body,
-            'headers' => $headers,
-            'time'    => date('c'),
-        ];
-
-        file_put_contents(
-            STORAGE_PATH . '/logs/forms.log',
-            json_encode($log, JSON_PRETTY_PRINT) . "\n\n",
-            FILE_APPEND
-        );
-    } else {
-        // One message per address, so no recipient sees the others.
-        foreach ($recipients as $recipient) {
-            if (!mail($recipient, $subject, $body, implode("\r\n", $headers))) {
-                $sent = false;
-            }
+    // One message per address, so no recipient sees the others.
+    foreach ($recipients as $recipient) {
+        if (!mail_send($recipient, $subject, $body, $headers)) {
+            $sent = false;
         }
     }
 }

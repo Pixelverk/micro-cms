@@ -553,6 +553,25 @@ function health_checks(): array
         );
     }
 
+    // ---------------------------------------------------------------- email
+    $mailProblems = mail_config_problems(load_settings());
+    $mailConfig   = mail_config();
+
+    if ($mailProblems === []) {
+        $mailDetail = $mailConfig['transport'] === 'smtp'
+            ? admin_trans('health_mail_smtp', ['host' => $mailConfig['host']])
+            : admin_trans('health_mail_ok');
+
+        $checks[] = health_result(admin_trans('health_mail'), 'ok', $mailDetail);
+    } else {
+        $checks[] = health_result(
+            admin_trans('health_mail'),
+            'warn',
+            admin_trans('health_mail_warn'),
+            admin_trans('health_mail_fix')
+        );
+    }
+
     // ------------------------------------------------------------- database
     if (!is_file(STORAGE_PATH . '/data.sqlite')) {
         $checks[] = health_result(

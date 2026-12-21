@@ -103,9 +103,10 @@ function docs_content(): array
                     ['p' => 'Deleting a menu leaves its locations empty until another menu is assigned to them.'],
                 ],
                 'Settings' => [
-                    ['p' => 'Settings is grouped by what you are changing: Site, Languages, Site title and SEO, Editor account, Layout, SEO and social, Media uploads, Custom code, Maintenance, and URL prefixes for content types and taxonomies. With more than one language, the URL prefix fields use language tabs and can differ by language. Related fields sit side by side, and a Save button for the whole page is at the top right.'],
+                    ['p' => 'Settings is grouped by what you are changing: Site, Email, Languages, Site title and SEO, Editor account, Layout, SEO and social, Media uploads, Custom code, Maintenance, and URL prefixes for content types and taxonomies. With more than one language, the URL prefix fields use language tabs and can differ by language. Related fields sit side by side, and a Save button for the whole page is at the top right.'],
                     ['p' => 'Site URL matters most: set it to the site\'s real address so canonical URLs, the sitemap and social sharing are correct. Leave it blank and the CMS works it out from the request.'],
                     ['p' => 'Change a URL prefix only on a site that is not yet public, or with redirects ready: existing links to the old paths will break.'],
+                    ['p' => 'Email chooses between the host\'s PHP mail() and SMTP. The SMTP password is stored in the database and is included in a full backup, so keep backups safely. Send test email uses the saved settings.'],
                     ['p' => 'Custom code and custom CSS are written into every public page exactly as typed, so treat them as trusted-admin-only input. Saving settings clears the page cache.'],
                 ],
                 'SEO and sharing' => [

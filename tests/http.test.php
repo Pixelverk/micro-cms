@@ -3296,6 +3296,155 @@ t('the settings form saves a localized content-type prefix', function () use ($b
     }
 });
 
+t('the settings form does not echo or clear the saved SMTP password', function () use ($base) {
+    $keys = [
+        'mail_transport',
+        'mail_host',
+        'mail_port',
+        'mail_encryption',
+        'mail_username',
+        'mail_password',
+        'mail_from_address',
+        'mail_from_name',
+        'homepage_id',
+    ];
+    $settings = load_settings();
+    $old = [];
+
+    foreach ($keys as $key) {
+        $old[$key] = array_key_exists($key, $settings) ? $settings[$key] : null;
+    }
+
+    $pageId = seed_content([
+        'type'         => 'page',
+        'slug'         => 'settings-mail-home',
+        'title'        => 'Settings Mail Home',
+        'status'       => 'published',
+        'published_at' => time() - 10,
+    ]);
+
+    save_settings([
+        'mail_transport'  => 'smtp',
+        'mail_host'       => 'smtp.example.com',
+        'mail_port'       => 587,
+        'mail_encryption' => 'starttls',
+        'mail_username'   => 'smtp-user',
+        'mail_password'   => 'super-secret-smtp-password',
+        'homepage_id'     => $pageId,
+    ]);
+
+    try {
+        http_login($base);
+
+        [$status, $page] = http('GET', $base . '/admin/settings', true);
+        assert_eq(200, $status);
+        assert_not_contains('super-secret-smtp-password', $page, 'the stored password is never rendered');
+        assert_contains('name="mail_password"', $page, 'the password field is present');
+        assert_contains('type="password"', $page, 'the password field uses a password input');
+        assert_contains('name="mail_transport"', $page, 'the email transport field is rendered');
+        assert_contains('name="mail_host"', $page, 'the SMTP host field is rendered');
+        assert_contains('name="settings_action" value="mail_test"', $page, 'the test email action is offered');
+
+        $fields = http_settings_form_fields($page);
+        assert_eq('', $fields['mail_password'] ?? null, 'the password field is blank');
+
+        [$status] = http('POST', $base . '/admin/settings', true, $fields);
+        assert_eq(302, $status, 'the settings save redirects');
+
+        load_settings(true);
+        assert_eq('super-secret-smtp-password', get_setting('mail_password'), 'a blank password field keeps the saved value');
+    } finally {
+        foreach ($old as $key => $value) {
+            if ($value === null) {
+                db()->prepare('DELETE FROM settings WHERE `key` = :key')->execute(['key' => $key]);
+            } else {
+                set_setting($key, $value);
+            }
+        }
+
+        if ($pageId > 0) {
+            db()->prepare('DELETE FROM content WHERE id = :id')->execute(['id' => $pageId]);
+        }
+
+        load_settings(true);
+        test_clear_cache_files();
+    }
+});
+
+t('the settings page sends a test email with the saved settings', function () use ($base) {
+    $keys = [
+        'mail_transport',
+        'mail_host',
+        'mail_port',
+        'mail_encryption',
+        'mail_username',
+        'mail_password',
+        'mail_from_address',
+        'mail_from_name',
+        'site_title',
+        'site_url',
+        'contact_email',
+    ];
+    $settings = load_settings();
+    $old = [];
+
+    foreach ($keys as $key) {
+        $old[$key] = array_key_exists($key, $settings) ? $settings[$key] : null;
+    }
+
+    save_settings([
+        'mail_transport'    => 'mail',
+        'mail_host'         => '',
+        'mail_port'         => 587,
+        'mail_encryption'   => 'starttls',
+        'mail_username'     => '',
+        'mail_password'     => '',
+        'mail_from_address' => '',
+        'mail_from_name'    => '',
+        'site_title'        => 'Test Site',
+        'site_url'          => 'https://example.com',
+        'contact_email'     => 'contact@example.com',
+    ]);
+    $logFile = STORAGE_PATH . '/logs/forms.log';
+    @unlink($logFile);
+
+    try {
+        http_login($base);
+        $token = http_csrf_token($base, '/admin/settings');
+
+        [$status] = http('POST', $base . '/admin/settings', true, [
+            '_token'              => $token,
+            'settings_action'     => 'mail_test',
+            'mail_test_recipient' => 'not-an-address',
+        ]);
+        assert_eq(302, $status, 'an invalid recipient redirects with an error');
+        assert_false(is_file($logFile), 'an invalid recipient sends nothing');
+
+        [$status] = http('POST', $base . '/admin/settings', true, [
+            '_token'              => $token,
+            'settings_action'     => 'mail_test',
+            'mail_test_recipient' => 'recipient@example.com',
+        ]);
+        assert_eq(302, $status, 'the test mail action redirects');
+
+        $log = (string) @file_get_contents($logFile);
+        assert_contains('recipient@example.com', $log, 'the test message goes to the recipient');
+        assert_contains('From: Test Site <contact@example.com>', $log, 'the test uses the saved From address');
+    } finally {
+        foreach ($old as $key => $value) {
+            if ($value === null) {
+                db()->prepare('DELETE FROM settings WHERE `key` = :key')->execute(['key' => $key]);
+            } else {
+                set_setting($key, $value);
+            }
+        }
+
+        load_settings(true);
+        test_clear_cache_files();
+        @unlink($logFile);
+    }
+});
+
 // D8: the taxonomy editor exposes and saves per-locale term fields.
 t('the taxonomy editor saves a translation', function () use ($base) {
     $oldLocales = get_setting('locales');

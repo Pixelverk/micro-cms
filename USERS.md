@@ -342,15 +342,21 @@ signs out any session opened with the old password.
 
 ## 16. Settings
 
-**Settings** is grouped by what you are changing: Site, Languages, Site title
-and SEO, Editor account, Layout, SEO and social, Media uploads, Custom code,
-Maintenance, and URL prefixes (content types and taxonomies, with per-language
-overrides). Related fields sit side by side, with the Save button at the top
-right. Saving settings clears the page cache.
+**Settings** is grouped by what you are changing: Site, Email, Languages, Site
+title and SEO, Editor account, Layout, SEO and social, Media uploads, Custom
+code, Maintenance, and URL prefixes (content types and taxonomies, with
+per-language overrides). Related fields sit side by side, with the Save button
+at the top right. Saving settings clears the page cache.
 
 * **Site URL** matters most: set it to the site's real address so canonical
   URLs, the sitemap and social sharing are correct. Leave it blank and the CMS
   works it out from the request.
+* **Email** — choose the host's PHP `mail()` transport or SMTP, then fill in the
+  SMTP host, port, encryption and optional username and password. The From
+  address falls back to the contact form address and then to no-reply at the
+  site host; the From name falls back to the site title. **Send test email**
+  checks the saved setup. The SMTP password is stored in the database and is
+  included in a full backup, so treat backups as sensitive.
 * **URL prefixes** — change one only on a site that is not yet public, or with
   redirects ready: links to the old paths will otherwise break. With more than
   one language the group has language tabs: the default-language tab holds the
