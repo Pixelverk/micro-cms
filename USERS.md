@@ -106,6 +106,13 @@ Blog Posts and Portfolio Items are one rich-text field, not a section list.
 Their editor opens on **Content**; **Page** holds the title, slug, status,
 Details and Images, and **SEO** holds the metadata.
 
+The rich-text toolbar's image button opens the media library. Choosing an image
+inserts it at the caret with its alt text and dimensions; it remains ordinary
+editable HTML in the text.
+
+**Link to content** searches the content you can edit and inserts a link to its
+current-language URL. The ordinary link button still handles external URLs.
+
 A **variant** is whatever the theme declares for that component — for example
 Light and Dark for the CTA section. CSS classes and an HTML id are optional; an
 id must be unique on the page. **Theme default** means no variant class. If a

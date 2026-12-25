@@ -367,7 +367,7 @@ an imported custom form.
 
 # Track N — Rich-text media and links
 
-**Status:** planned.
+**Status:** N1 and N2 shipped.
 
 ## Why
 

@@ -557,6 +557,9 @@ shell: a sidebar of panels beside a same-origin iframe of the rendered page.
   ordering. Device/zoom, Preview and Save live in the canvas bar.
 * `admin/assets/content-editor.js` builds component cards, Quill fields,
   pickers, autosave and the narrow `window.cmsEditor` API the canvas uses.
+  Rich-text picks media from `window.mediaImages` and links content through the
+  authenticated, read-only `admin/content/link-search` endpoint, which builds
+  each URL with `content_url()` for the editor's locale.
 
 A type with `'editor' => 'rich-text'` shows one Content field; every other type
 shows the menu, section list and add action. Adding is a dialog
@@ -626,7 +629,10 @@ mode and returns `no-store`, `noindex` HTML.
 * **Media** (`media/`) — uploads are stored under `storage/media/YYYY/MM/<id>/`
   with resized variants and an LQIP; `render_image()` turns a media id or an
   absolute URL into a responsive `<picture>`, and anything else into the core
-  placeholder box. Serving is `core/bootstrap/media.php`.
+  placeholder box. `media_url()` and `media_url_from_row()` build the public URL
+  through `url()`, so the rich-text image action works in a subfolder install;
+  the editor also sends the current locale's alt text and the image dimensions.
+  Serving is `core/bootstrap/media.php`.
 * **Forms** (`forms/`) — `definitions.php` is the registry for the
   `form_definitions` table (read, lookup, option list and validation);
   `submit.php` validates, stores and emails (in dev it logs instead). A stored

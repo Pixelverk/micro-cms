@@ -3529,6 +3529,45 @@ button.sidebar-link {
    the browser's broken-image placeholder instead. */
 .image-preview:not([src]) { display: none; }
 
+/* Link to content: a searchable list of the pages, posts and other items the
+   editor can reach. */
+.content-link-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    max-height: 50vh;
+    overflow-y: auto;
+}
+
+.content-link-item {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.2rem;
+    width: 100%;
+    padding: 0.6rem 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    color: var(--text);
+    text-align: start;
+    cursor: pointer;
+}
+
+.content-link-item:hover {
+    background: var(--surface-muted);
+    border-color: var(--border-strong);
+}
+
+.content-link-item-title {
+    font-weight: var(--font-weight-semibold);
+}
+
+.content-link-item-meta {
+    color: var(--text-muted);
+    font-size: 0.8rem;
+}
+
 /*   7.14 Form submissions (admin/messages.php) */
 
 /* Inbox columns.

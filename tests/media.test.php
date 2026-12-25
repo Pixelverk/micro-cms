@@ -104,6 +104,36 @@ t('media_url() returns empty for a missing row', function () {
     assert_eq('', media_url(999999));
 });
 
+t('media_url_from_row() uses the configured site prefix', function () {
+    $base = '2026/03/prefix01';
+    $id   = seed_media([
+        'base_path'    => $base,
+        'formats_json' => json_encode(['webp' => ["{$base}/photo-640.webp"]]),
+    ]);
+    $media = media_by_id($id);
+
+    assert_true(is_array($media), 'the row is loaded');
+
+    $oldConfig = $GLOBALS['config'] ?? null;
+    $GLOBALS['config'] = ['url' => '/sub'];
+
+    try {
+        assert_eq(
+            url('media/' . $base . '/photo-640.webp'),
+            media_url_from_row($media),
+            'the URL is built through url()'
+        );
+        assert_contains('/sub/media/', media_url_from_row($media), 'and keeps a subfolder install');
+        assert_eq(media_url($id), media_url_from_row($media), 'the id wrapper and the row helper agree');
+    } finally {
+        if ($oldConfig === null) {
+            unset($GLOBALS['config']);
+        } else {
+            $GLOBALS['config'] = $oldConfig;
+        }
+    }
+});
+
 t('picture() renders srcset, sizes, LQIP and alt text', function () {
     $base = '2026/03/pic00001';
     $id = seed_media([

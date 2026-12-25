@@ -4,6 +4,14 @@
 
 const t = (key, fallback) => window.adminTranslations?.[key] || fallback;
 
+// A page icon for the rich-text "Link to content" toolbar button. Quill reads
+// its icons from this registry while building each toolbar.
+if (typeof Quill !== 'undefined') {
+    const quillIcons = Quill.import('ui/icons');
+
+    quillIcons['content-link'] = '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.5h6l4 4v9H4z"/><path d="M10 2.5v4h4"/><path d="M7 10.5h4M7 13h4"/></svg>';
+}
+
 // Value changes made by a picker or Quill do not emit a native event. The
 // canvas (and the unsaved-state indicator) listens for one, so announce it.
 function notifyEditorChange(input) {
@@ -297,7 +305,38 @@ function bootstrapQuillEditors(root = document) {
         editorEl.dataset.quillBound = '1';
 
         const hiddenInput = editorEl.parentElement?.querySelector('.quill-hidden');
-        const quill = new Quill(editorEl, { theme: 'snow' });
+        const quill = new Quill(editorEl, {
+            theme: 'snow',
+            modules: {
+                toolbar: {
+                    // The default Snow toolbar, with the media-library image
+                    // action in place of Quill's file upload.
+                    container: [
+                        [{ header: ['1', '2', '3', false] }],
+                        ['bold', 'italic', 'underline', 'link', 'content-link'],
+                        [{ list: 'ordered' }, { list: 'bullet' }],
+                        ['image'],
+                        ['clean'],
+                    ],
+                    handlers: {
+                        image: function () {
+                            openRichTextImagePicker(this.quill);
+                        },
+                        'content-link': function () {
+                            openContentLinkPicker(this.quill);
+                        },
+                    },
+                },
+            },
+        });
+
+        const contentLinkButton = quill.getModule('toolbar')?.container?.querySelector('.ql-content-link');
+
+        if (contentLinkButton) {
+            const label = t('editor_link_content', 'Link to content');
+            contentLinkButton.setAttribute('title', label);
+            contentLinkButton.setAttribute('aria-label', label);
+        }
 
         if (!hiddenInput) return;
 
@@ -600,11 +639,47 @@ bindSortable(container);
 const imagePickerModal = document.getElementById('image-picker-modal');
 const imageGrid = document.getElementById('image-grid');
 const imageSearch = document.getElementById('image-search');
-let currentImageField = null;
+let currentImageChoice = null;
 
 // Open modal for a given input
 function openImagePicker(fieldInput, trigger = null) {
-    currentImageField = fieldInput;
+    openMediaPicker((image) => {
+        fieldInput.value = image.id; // save DB id
+        showImagePickerPreview(fieldInput);
+        notifyEditorChange(fieldInput);
+    }, trigger);
+}
+
+// The rich-text toolbar uses the same dialog and inserts the picked image at
+// the caret with the server-built URL, alt text and dimensions.
+function openRichTextImagePicker(quill) {
+    const range = quill.getSelection(true);
+    const index = range ? range.index : Math.max(0, quill.getLength() - 1);
+
+    openMediaPicker((media) => {
+        if (!media.url) return;
+
+        quill.insertEmbed(index, 'image', media.url, 'user');
+
+        const formats = {};
+
+        if (media.alt) formats.alt = media.alt;
+        if (media.width > 0) formats.width = String(media.width);
+        if (media.height > 0) formats.height = String(media.height);
+
+        if (Object.keys(formats).length) {
+            quill.formatText(index, 1, formats, 'user');
+        }
+
+        quill.setSelection(index + 1, 0, 'user');
+        quill.focus();
+    }, quill.root);
+}
+
+// Opened for an input field or for the rich-text toolbar; the callback decides
+// what the chosen media becomes.
+function openMediaPicker(onChoose, trigger = null) {
+    currentImageChoice = onChoose;
     renderImageGrid(window.mediaImages || []);
     openDialog(imagePickerModal, trigger);
     imageSearch.value = '';
@@ -613,7 +688,7 @@ function openImagePicker(fieldInput, trigger = null) {
 // Close modal
 function closeImagePicker() {
     closeDialog(imagePickerModal);
-    currentImageField = null;
+    currentImageChoice = null;
 }
 
 // Render images in modal
@@ -621,16 +696,8 @@ function renderImageGrid(images) {
     imageGrid.innerHTML = '';
 
     images.forEach(img => {
-        // choose preview url: webp first, else any format
-        let url = '';
-        if (img.formats?.webp?.length) url = '/media/' + img.formats.webp[0];
-        else if (img.formats) {
-            const firstFmt = Object.values(img.formats)[0];
-            if (firstFmt?.length) url = '/media/' + firstFmt[0];
-        }
-
         const el = document.createElement('img');
-        if (url) el.src = url;
+        if (img.url) el.src = img.url;
         el.alt = img.original_name;
         el.title = img.original_name;
         el.dataset.id = img.id;
@@ -641,13 +708,12 @@ function renderImageGrid(images) {
         el.setAttribute('aria-label', img.original_name);
 
         const choose = () => {
-            if (!currentImageField) return;
+            const onChoose = currentImageChoice;
 
-            currentImageField.value = img.id; // save DB id
-            showImagePickerPreview(currentImageField);
-            notifyEditorChange(currentImageField);
+            if (!onChoose) return;
 
             closeImagePicker();
+            onChoose(img);
         };
 
         el.addEventListener('click', choose);
@@ -730,17 +796,150 @@ function clearImagePicker(input) {
 
 // helper to get preview URL
 function getPreviewUrl(img) {
-    if (!img) return '';
-    if (img.formats?.webp?.length) return '/media/' + img.formats.webp[0];
-    if (img.formats) {
-        const firstFmt = Object.values(img.formats)[0];
-        if (firstFmt?.length) return '/media/' + firstFmt[0];
-    }
-    return '';
+    return img?.url || '';
 }
 
 // initial attach
 attachImagePicker();
+
+// ----------------------------
+// Link to content dialog
+// ----------------------------
+const contentLinkModal = document.getElementById('content-link-modal');
+const contentLinkSearch = document.getElementById('content-link-search');
+const contentLinkList = document.getElementById('content-link-list');
+let currentContentLinkChoice = null;
+let contentLinkRequest = 0;
+let contentLinkTimer = null;
+
+function openContentLinkPicker(quill) {
+    const range = quill.getSelection(true);
+    const selection = range
+        ? { index: range.index, length: range.length }
+        : { index: Math.max(0, quill.getLength() - 1), length: 0 };
+
+    openContentLinkDialog((item) => {
+        if (!item.url) return;
+
+        if (selection.length > 0) {
+            quill.formatText(selection.index, selection.length, 'link', item.url, 'user');
+            quill.setSelection(selection.index + selection.length, 0, 'user');
+        } else {
+            const title = item.title || item.url;
+
+            quill.insertText(selection.index, title, { link: item.url }, 'user');
+            quill.setSelection(selection.index + title.length, 0, 'user');
+        }
+
+        quill.focus();
+    }, quill.root);
+}
+
+function openContentLinkDialog(onChoose, trigger = null) {
+    if (!contentLinkModal || !contentLinkSearch || !contentLinkList) return;
+
+    currentContentLinkChoice = onChoose;
+    contentLinkSearch.value = '';
+    openDialog(contentLinkModal, trigger);
+    contentLinkSearch.focus();
+    loadContentLinks('');
+}
+
+function closeContentLinkDialog() {
+    window.clearTimeout(contentLinkTimer);
+    contentLinkRequest++;
+    currentContentLinkChoice = null;
+    closeDialog(contentLinkModal);
+}
+
+function contentLinkMessage(text, className = 'text-muted') {
+    const message = document.createElement('p');
+    message.className = className;
+    message.textContent = text;
+
+    return message;
+}
+
+function renderContentLinkList(items) {
+    contentLinkList.replaceChildren();
+
+    if (!items.length) {
+        contentLinkList.appendChild(contentLinkMessage(t('editor_link_empty', 'No content matches your search.')));
+        return;
+    }
+
+    items.forEach(item => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'content-link-item';
+
+        const title = document.createElement('span');
+        title.className = 'content-link-item-title';
+        title.textContent = item.title || item.url || '';
+
+        const meta = document.createElement('span');
+        meta.className = 'content-link-item-meta';
+        meta.textContent = [item.type_label || item.type, item.url].filter(Boolean).join(' · ');
+
+        button.append(title, meta);
+        button.addEventListener('click', () => {
+            const onChoose = currentContentLinkChoice;
+
+            if (!onChoose) return;
+
+            closeContentLinkDialog();
+            onChoose(item);
+        });
+
+        contentLinkList.appendChild(button);
+    });
+}
+
+function loadContentLinks(query) {
+    if (!contentLinkModal || !contentLinkList || !contentLinkModal.dataset.searchUrl) return;
+
+    const request = ++contentLinkRequest;
+    const url = new URL(contentLinkModal.dataset.searchUrl, window.location.href);
+
+    if (contentLinkModal.dataset.locale) {
+        url.searchParams.set('locale', contentLinkModal.dataset.locale);
+    }
+
+    if (query !== '') {
+        url.searchParams.set('q', query);
+    }
+
+    contentLinkList.replaceChildren(contentLinkMessage(t('editor_link_loading', 'Loading content…')));
+
+    fetch(url, {
+        credentials: 'same-origin',
+        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+    })
+        .then(response => {
+            if (!response.ok) throw new Error('content link search failed');
+            return response.json();
+        })
+        .then(data => {
+            if (request !== contentLinkRequest) return;
+            renderContentLinkList(Array.isArray(data.items) ? data.items : []);
+        })
+        .catch(() => {
+            if (request !== contentLinkRequest) return;
+            contentLinkList.replaceChildren(contentLinkMessage(
+                t('editor_link_error', 'Could not load content.'),
+                'field-error'
+            ));
+        });
+}
+
+if (contentLinkModal) {
+    contentLinkModal.querySelector('.close-modal')?.addEventListener('click', closeContentLinkDialog);
+
+    contentLinkSearch?.addEventListener('input', () => {
+        window.clearTimeout(contentLinkTimer);
+        contentLinkTimer = window.setTimeout(() => loadContentLinks(contentLinkSearch.value.trim()), 200);
+    });
+}
 
 // ----------------------------
 // Icon picker

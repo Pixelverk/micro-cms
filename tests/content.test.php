@@ -708,6 +708,102 @@ t('content_broken_links() finds dead links in props and rich text', function () 
     assert_eq(['/gone-for-good/', '/also-gone/'], array_column($findings, 'href'));
 });
 
+t('a content link is reported when its target moves out of the published URL', function () {
+    $oldLocales = get_setting('locales');
+    $oldLocale  = current_locale();
+    $targetId   = 0;
+    $sourceId   = 0;
+
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+    locale_set_current('en');
+
+    try {
+        $now = time();
+
+        $targetId = seed_content([
+            'slug'         => 'link-move-target',
+            'title'        => 'Link move target',
+            'status'       => 'published',
+            'published_at' => $now - 30,
+        ]);
+        seed_content_translation($targetId, 'sv', [
+            'title' => 'Länkmål att flytta',
+            'slug'  => 'lankmal-att-flytta',
+            'meta'  => [],
+            'body'  => [],
+        ]);
+
+        $target = load_content_by_id($targetId);
+        assert_true(is_array($target), 'the target exists');
+
+        $url = content_url($target, [], 'sv');
+        assert_eq('/sv/lankmal-att-flytta/', $url, 'the URL uses the translated slug');
+        assert_true(content_link_resolves($url), 'the locale content URL resolves');
+
+        $sourceId = seed_content([
+            'slug'         => 'link-move-source',
+            'title'        => 'Link move source',
+            'status'       => 'published',
+            'published_at' => $now - 20,
+            'body'         => [[
+                'type'     => 'quill-editor',
+                'props'    => ['content' => '<p><a href="' . e($url) . '">Read</a> <a href="https://example.com/">External</a></p>'],
+                'children' => [],
+            ]],
+        ]);
+
+        $findings = array_values(array_filter(
+            content_broken_links(),
+            static fn(array $finding): bool => $finding['id'] === $sourceId
+        ));
+
+        assert_count(0, $findings, 'the working content link and the external link are not reported');
+
+        // Unpublishing and renaming together does not create a redirect, so the
+        // target's old locale URL becomes a dead link.
+        $row = load_content_by_id($targetId);
+        assert_true(is_array($row), 'the target can be moved');
+
+        save_content('page', 'link-move-target-renamed', [
+            'title'        => $row['title'],
+            'status'       => 'draft',
+            'published_at' => $row['published_at'],
+            'meta'         => $row['meta'],
+            'body'         => $row['body'],
+        ], $targetId);
+
+        assert_false(content_link_resolves($url), 'the old locale URL no longer resolves');
+
+        $findings = array_values(array_filter(
+            content_broken_links(),
+            static fn(array $finding): bool => $finding['id'] === $sourceId
+        ));
+
+        assert_count(1, $findings, 'the moved target is reported');
+        assert_eq($url, $findings[0]['href'], 'the inserted URL is the dead one');
+        assert_eq('content', $findings[0]['field']);
+    } finally {
+        foreach ([$sourceId, $targetId] as $id) {
+            if ($id > 0) {
+                delete_content_versions($id);
+                db()->prepare('DELETE FROM content_translations WHERE content_id = ?')->execute([$id]);
+                db()->prepare('DELETE FROM content WHERE id = ?')->execute([$id]);
+            }
+        }
+
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        locale_set_current($oldLocale);
+    }
+});
+
 t('locale URLs use translated slugs and fall back per item', function () {
     $oldLocales = get_setting('locales');
     $oldLocale  = current_locale();

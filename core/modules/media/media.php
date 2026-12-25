@@ -174,10 +174,16 @@ function media_url(int $id, ?int $width = null, ?string $format = null): string
 {
     $media = media_by_id($id);
 
-    if (!$media) {
-        return '';
-    }
+    return $media ? media_url_from_row($media, $width, $format) : '';
+}
 
+/**
+ * Public URL for a media row already loaded by the caller.
+ *
+ * @param array<string, mixed> $media
+ */
+function media_url_from_row(array $media, ?int $width = null, ?string $format = null): string
+{
     $formats = media_formats($media);
 
     $chosen = null;

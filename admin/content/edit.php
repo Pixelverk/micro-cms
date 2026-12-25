@@ -243,7 +243,7 @@ foreach (content_type_taxonomies($type) as $taxonomyName) {
 
 // image files
 $stmt = $pdo->prepare("
-    SELECT id, original_name, base_path, mime_type, original_size, formats_json, sizes_json
+    SELECT id, original_name, base_path, width, height, alt_text, formats_json
     FROM media
     WHERE mime_type LIKE 'image/%'
     ORDER BY created_at DESC
@@ -251,16 +251,28 @@ $stmt = $pdo->prepare("
 $stmt->execute();
 $mediaImages = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
+// The current locale's alt text for the picker, resolved in one query rather
+// than one per image. A blank translation falls back to the shared alt text.
+$mediaImageTranslations = $editorLocale === $defaultLocale
+    ? []
+    : media_translation_map(array_map(static fn(array $row): int => (int) $row['id'], $mediaImages));
+
 // Prepare JS-friendly array
-$mediaImagesJs = array_map(function($row) {
+$mediaImagesJs = array_map(function($row) use ($editorLocale, $mediaImageTranslations) {
+    $alt = (string) ($row['alt_text'] ?? '');
+    $translatedAlt = trim((string) ($mediaImageTranslations[(int) $row['id']][$editorLocale]['alt_text'] ?? ''));
+
+    if ($translatedAlt !== '') {
+        $alt = $translatedAlt;
+    }
+
     return [
         'id'            => (int)$row['id'],
         'original_name' => $row['original_name'],
-        'base_path'     => $row['base_path'],
-        'mime'          => $row['mime_type'],
-        'size'          => (int)$row['original_size'],
-        'formats'       => json_decode($row['formats_json'] ?? '{}', true) ?: [],
-        'sizes'         => json_decode($row['sizes_json'] ?? '{}', true) ?: [],
+        'url'           => media_url_from_row($row),
+        'alt'           => $alt,
+        'width'         => (int) ($row['width'] ?? 0),
+        'height'        => (int) ($row['height'] ?? 0),
     ];
 }, $mediaImages);
 
@@ -1144,6 +1156,7 @@ window.csrfToken = <?= json_encode(csrf_token()) ?>;
 </script>
 
 <?php include CMS_PATH . '/admin/partials/image-picker.php'; ?>
+<?php include CMS_PATH . '/admin/partials/content-link-picker.php'; ?>
 <?php include CMS_PATH . '/admin/partials/icon-picker.php'; ?>
 <?php if ($richTextEditor === null): ?>
     <?php include CMS_PATH . '/admin/partials/component-picker.php'; ?>

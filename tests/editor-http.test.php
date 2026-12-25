@@ -154,6 +154,92 @@ function editor_http_token(string $base, int $id, string $type, string $locale =
     return $matches[1];
 }
 
+/**
+ * Insert an image media row for the editor's picker.
+ */
+function editor_seed_image(array $overrides = []): int
+{
+    $now      = time();
+    $basePath = (string) ($overrides['base_path'] ?? '2026/12/' . bin2hex(random_bytes(4)));
+    $row      = array_merge([
+        'original_name' => 'editor-photo.jpg',
+        'base_path'     => $basePath,
+        'mime_type'     => 'image/jpeg',
+        'original_size' => 12345,
+        'width'         => 640,
+        'height'        => 480,
+        'sizes_json'    => '{}',
+        'formats_json'  => json_encode(['webp' => ["{$basePath}/photo-640.webp"]]),
+        'lqip_base64'   => null,
+        'alt_text'      => 'Shared editor alt',
+        'description'   => null,
+        'created_at'    => $now,
+        'updated_at'    => $now,
+    ], $overrides);
+
+    db()->prepare("
+        INSERT INTO media (original_name, base_path, mime_type, original_size, width, height,
+                           sizes_json, formats_json, lqip_base64, alt_text, description,
+                           created_at, updated_at)
+        VALUES (:original_name, :base_path, :mime_type, :original_size, :width, :height,
+                :sizes_json, :formats_json, :lqip_base64, :alt_text, :description,
+                :created_at, :updated_at)
+    ")->execute($row);
+
+    return (int) db()->lastInsertId();
+}
+
+/**
+ * The media list embedded in an editor page.
+ *
+ * @return list<array<string, mixed>>
+ */
+function editor_media_images(string $page): array
+{
+    if (!preg_match('/window\.mediaImages = (\[.*?\]);\s*\nwindow\.csrfToken/s', $page, $matches)) {
+        throw new RuntimeException('editor page did not expose window.mediaImages');
+    }
+
+    $images = json_decode($matches[1], true);
+
+    if (!is_array($images)) {
+        throw new RuntimeException('window.mediaImages was not valid JSON');
+    }
+
+    return $images;
+}
+
+/**
+ * The items in a content-link search response.
+ *
+ * @return list<array<string, mixed>>
+ */
+function editor_link_items(string $body): array
+{
+    $data = json_decode($body, true);
+
+    if (!is_array($data) || !is_array($data['items'] ?? null)) {
+        throw new RuntimeException('the content link endpoint did not return items');
+    }
+
+    return $data['items'];
+}
+
+/**
+ * @param list<array<string, mixed>> $items
+ * @return array<string, mixed>|null
+ */
+function editor_link_item(array $items, int $id): ?array
+{
+    foreach ($items as $item) {
+        if ((int) ($item['id'] ?? 0) === $id) {
+            return $item;
+        }
+    }
+
+    return null;
+}
+
 if (!editor_http_ready($base)) {
     proc_terminate($server);
     echo "FAIL editor HTTP suite — server never became ready\n";
@@ -433,6 +519,328 @@ t('a translation preview renders its draft in the selected locale without writin
         }
 
         locale_set_current($oldLocale);
+    }
+});
+
+t('the editor exposes server-built media URLs and the locale alt text', function () use ($base) {
+    $oldLocales = get_setting('locales');
+    $oldLocale  = current_locale();
+    $mediaId    = 0;
+
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+    locale_set_current('en');
+
+    try {
+        $post = load_content_by_slug('blog/welcome-to-our-blog');
+        assert_true(is_array($post), 'the demo blog post exists');
+
+        $mediaId = editor_seed_image([
+            'alt_text' => 'Shared alt',
+            'width'    => 640,
+            'height'   => 480,
+        ]);
+
+        db()->prepare("
+            INSERT INTO media_translations (media_id, locale, alt_text, description, created_at, updated_at)
+            VALUES (:media_id, 'sv', :alt, NULL, :now, :now)
+        ")->execute(['media_id' => $mediaId, 'alt' => 'Svensk alt', 'now' => time()]);
+
+        editor_http_login($base);
+
+        [, $defaultPage] = editor_http(
+            'GET',
+            $base . '/admin/content/edit?id=' . (int) $post['id'] . '&type=blog_post'
+        );
+
+        assert_true(
+            (bool) preg_match('/<script nonce="[^"]+">\s*window\.availableComponents/', $defaultPage),
+            'the editor data ships in a nonced script'
+        );
+
+        $images = editor_media_images($defaultPage);
+        $found  = null;
+
+        foreach ($images as $image) {
+            if ((int) ($image['id'] ?? 0) === $mediaId) {
+                $found = $image;
+                break;
+            }
+        }
+
+        assert_true(is_array($found), 'the image appears in the picker data');
+        assert_eq(media_url($mediaId), $found['url'], 'the server builds the public URL');
+        assert_eq('Shared alt', $found['alt'], 'the default locale uses the shared alt');
+        assert_eq(640, $found['width']);
+        assert_eq(480, $found['height']);
+
+        [, $swedishPage] = editor_http(
+            'GET',
+            $base . '/admin/content/edit?id=' . (int) $post['id'] . '&type=blog_post&locale=sv'
+        );
+
+        $swedish = null;
+
+        foreach (editor_media_images($swedishPage) as $image) {
+            if ((int) ($image['id'] ?? 0) === $mediaId) {
+                $swedish = $image;
+                break;
+            }
+        }
+
+        assert_true(is_array($swedish), 'the image is in the translated editor data');
+        assert_eq('Svensk alt', $swedish['alt'], 'the current locale alt overrides the shared one');
+    } finally {
+        if ($mediaId > 0) {
+            db()->prepare('DELETE FROM media_translations WHERE media_id = ?')->execute([$mediaId]);
+            db()->prepare('DELETE FROM media WHERE id = ?')->execute([$mediaId]);
+        }
+
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        locale_set_current($oldLocale);
+    }
+});
+
+t('a saved rich-text image renders and counts as media usage', function () use ($base) {
+    editor_http_login($base);
+
+    $mediaId   = 0;
+    $contentId = 0;
+
+    try {
+        $mediaId = editor_seed_image(['alt_text' => 'In-text alt']);
+
+        $contentId = seed_content([
+            'type'  => 'blog_post',
+            'slug'  => 'rich-text-image',
+            'title' => 'Rich text image',
+            'status' => 'draft',
+            'body'  => [[
+                'type'     => 'quill-editor',
+                'props'    => ['content' => '<p>Before image</p>'],
+                'children' => [],
+            ]],
+        ]);
+
+        $imageHtml = '<img src="' . media_url($mediaId) . '" alt="In-text alt" width="640" height="480">';
+        $token     = editor_http_token($base, $contentId, 'blog_post');
+
+        [$status] = editor_http('POST', $base . '/admin/content/save', true, [
+            '_token'       => $token,
+            'id'           => $contentId,
+            'type'         => 'blog_post',
+            'title'        => 'Rich text image',
+            'slug'         => 'rich-text-image',
+            'status'       => 'published',
+            'published_at' => time() - 10,
+            'components'   => [
+                0 => [
+                    'type'  => 'quill-editor',
+                    'props' => ['content' => '<p>Before image</p>' . $imageHtml],
+                ],
+            ],
+        ]);
+
+        assert_eq(302, $status, 'the editor save redirects');
+
+        $stored = load_content_by_id($contentId);
+        assert_true(is_array($stored), 'the post is stored');
+        assert_contains($imageHtml, (string) ($stored['body'][0]['props']['content'] ?? ''), 'the image HTML is kept');
+
+        [$pageStatus, $page] = editor_http('GET', $base . '/blog/rich-text-image/', false);
+
+        assert_eq(200, $pageStatus);
+        assert_contains($imageHtml, $page, 'the public page renders the inserted image');
+
+        $usedBy = media_usage_map()[$mediaId] ?? [];
+        assert_true(
+            in_array('Blog Post “Rich text image”', $usedBy, true),
+            'the inserted image counts as media usage'
+        );
+    } finally {
+        if ($contentId > 0) {
+            delete_content_versions($contentId);
+            db()->prepare('DELETE FROM content WHERE id = ?')->execute([$contentId]);
+        }
+
+        if ($mediaId > 0) {
+            db()->prepare('DELETE FROM media_translations WHERE media_id = ?')->execute([$mediaId]);
+            db()->prepare('DELETE FROM media WHERE id = ?')->execute([$mediaId]);
+        }
+    }
+});
+
+t('the content link search returns localized URLs', function () use ($base) {
+    $oldLocales = get_setting('locales');
+    $oldLocale  = current_locale();
+    $targetId   = 0;
+    $fallbackId = 0;
+
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+    locale_set_current('en');
+
+    try {
+        $now = time();
+
+        $targetId = seed_content([
+            'slug'         => 'link-target',
+            'title'        => 'Link target',
+            'status'       => 'published',
+            'published_at' => $now - 30,
+        ]);
+        seed_content_translation($targetId, 'sv', [
+            'title' => 'Länkmål',
+            'slug'  => 'lankmal',
+            'meta'  => [],
+            'body'  => [],
+        ]);
+
+        $fallbackId = seed_content([
+            'slug'         => 'link-fallback',
+            'title'        => 'Fallback page',
+            'status'       => 'published',
+            'published_at' => $now - 20,
+        ]);
+
+        editor_http_login($base);
+
+        [, $editor] = editor_http(
+            'GET',
+            $base . '/admin/content/edit?id=' . $targetId . '&type=page&locale=sv'
+        );
+
+        assert_contains('id="content-link-modal"', $editor, 'the editor includes the link dialog');
+        assert_contains('data-search-url="' . url('admin/content/link-search') . '"', $editor);
+        assert_contains('data-locale="sv"', $editor, 'the dialog knows the editor locale');
+
+        [$status, $body, $headers] = editor_http(
+            'GET',
+            $base . '/admin/content/link-search?' . http_build_query(['locale' => 'sv'])
+        );
+
+        assert_eq(200, $status);
+        assert_contains('application/json', $headers);
+
+        $items    = editor_link_items($body);
+        $target   = editor_link_item($items, $targetId);
+        $fallback = editor_link_item($items, $fallbackId);
+
+        assert_true(is_array($target), 'the translated item is listed');
+        assert_eq('Länkmål', $target['title']);
+        assert_eq('Page', $target['type_label']);
+        assert_eq('/sv/lankmal/', $target['url'], 'the translated slug is used');
+        assert_true(content_link_resolves($target['url']), 'the inserted URL resolves');
+
+        assert_true(is_array($fallback), 'the untranslated item is listed too');
+        assert_eq('Fallback page', $fallback['title']);
+        assert_eq('/sv/link-fallback/', $fallback['url'], 'a fallback uses the base slug under the locale');
+        assert_true(content_link_resolves($fallback['url']), 'the fallback URL resolves');
+
+        foreach ($items as $item) {
+            assert_true(str_starts_with((string) $item['url'], '/'), 'content links stay internal');
+        }
+
+        [$status, $body] = editor_http(
+            'GET',
+            $base . '/admin/content/link-search?' . http_build_query(['locale' => 'sv', 'q' => 'Länk'])
+        );
+
+        assert_eq(200, $status);
+
+        $ids = array_map(static fn(array $item): int => (int) $item['id'], editor_link_items($body));
+
+        assert_true(in_array($targetId, $ids, true), 'search finds the translated title');
+        assert_false(in_array($fallbackId, $ids, true), 'search excludes non-matching items');
+
+        [$anonymous] = editor_http('GET', $base . '/admin/content/link-search?locale=en', false);
+        assert_eq(302, $anonymous, 'the search endpoint requires a session');
+
+        [$invalid] = editor_http('GET', $base . '/admin/content/link-search?locale=zz', true);
+        assert_eq(400, $invalid, 'an unknown locale is refused');
+
+        [$status, $body] = editor_http(
+            'GET',
+            $base . '/admin/content/link-search?' . http_build_query([
+                'locale' => 'en',
+                'url'    => 'https://evil.example/',
+            ])
+        );
+
+        assert_eq(200, $status);
+        assert_not_contains('evil.example', $body, 'the endpoint only returns content URLs');
+    } finally {
+        foreach ([$targetId, $fallbackId] as $id) {
+            if ($id > 0) {
+                db()->prepare('DELETE FROM content_translations WHERE content_id = ?')->execute([$id]);
+                db()->prepare('DELETE FROM content WHERE id = ?')->execute([$id]);
+            }
+        }
+
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        locale_set_current($oldLocale);
+    }
+});
+
+t('the content link search respects author ownership', function () use ($base) {
+    $adminId  = (int) db()->query("SELECT id FROM users WHERE username = 'admin'")->fetchColumn();
+    $authorId = (int) db()->query("SELECT id FROM users WHERE username = 'author'")->fetchColumn();
+    $ids      = [0, 0, 0];
+
+    try {
+        $ids[0] = seed_content([
+            'slug'  => 'link-admin-owned',
+            'title' => 'Admin owned target',
+        ]);
+        db()->prepare('UPDATE content SET created_by = ? WHERE id = ?')->execute([$adminId, $ids[0]]);
+
+        $ids[1] = seed_content([
+            'slug'  => 'link-author-owned',
+            'title' => 'Author owned target',
+        ]);
+        db()->prepare('UPDATE content SET created_by = ? WHERE id = ?')->execute([$authorId, $ids[1]]);
+
+        $ids[2] = seed_content([
+            'slug'  => 'link-unowned',
+            'title' => 'Unowned target',
+        ]);
+
+        editor_http_login($base, 'author', 'author');
+
+        [$status, $body] = editor_http(
+            'GET',
+            $base . '/admin/content/link-search?' . http_build_query(['locale' => 'en', 'q' => 'target'])
+        );
+
+        assert_eq(200, $status);
+
+        $found = array_map(static fn(array $item): int => (int) $item['id'], editor_link_items($body));
+
+        assert_true(in_array($ids[1], $found, true), 'the author sees their own content');
+        assert_true(in_array($ids[2], $found, true), 'unattributed content stays reachable');
+        assert_false(in_array($ids[0], $found, true), 'another user\'s content stays hidden');
+    } finally {
+        foreach ($ids as $id) {
+            if ($id > 0) {
+                db()->prepare('DELETE FROM content WHERE id = ?')->execute([$id]);
+            }
+        }
+
+        editor_http_login($base);
     }
 });
 
