@@ -84,6 +84,7 @@ if ($errors) {
 // --------------------------------------------------
 $pdo = db();
 $now = time();
+$submissionId = null;
 
 if (($formConfig['store_submission'] ?? true) === true) {
 
@@ -124,64 +125,18 @@ if (($formConfig['store_submission'] ?? true) === true) {
         'created_at' => $now,
         'updated_at' => $now,
     ]);
+
+    $submissionId = (int) $pdo->lastInsertId();
 }
 
 // --------------------------------------------------
 // Email notification (optional)
 // --------------------------------------------------
-$settings = load_settings();
+$notificationError = form_notification_send($formConfig, $data, $submissionId ?? 0);
 
-$sent = true;
-
-$recipients = [];
-
-if ($formConfig['notifications_enabled'] ?? true) {
-    // A form's own recipients override the site's contact address.
-    $recipients = form_notification_recipients((string) ($formConfig['notification_emails'] ?? ''));
-
-    if (!$recipients) {
-        $recipients = form_notification_recipients((string) ($settings['contact_email'] ?? ''));
-    }
-}
-
-if ($recipients) {
-
-    $subject = "New {$formConfig['label']} submission";
-
-    $body = '';
-    foreach ($data as $key => $value) {
-        $label = (string) ($fields[$key]['label'] ?? form_submission_field_label((string) $key));
-        $body .= $label . ": {$value}\n";
-    }
-
-    $headers = [
-        'Content-Type: text/plain; charset=UTF-8',
-    ];
-
-    // Prefer reply-to from the first email field, whatever the admin called it.
-    foreach ($fields as $fieldName => $fieldRules) {
-        if (!is_array($fieldRules)) {
-            continue;
-        }
-
-        $fieldType = (string) ($fieldRules['type'] ?? (!empty($fieldRules['email']) ? 'email' : 'text'));
-        $fieldValue = (string) ($data[(string) $fieldName] ?? '');
-
-        if ($fieldType === 'email' && validate_email($fieldValue)) {
-            $headers[] = 'Reply-To: ' . $fieldValue;
-            break;
-        }
-    }
-
-    // One message per address, so no recipient sees the others.
-    foreach ($recipients as $recipient) {
-        if (!mail_send($recipient, $subject, $body, $headers)) {
-            $sent = false;
-        }
-    }
-}
-
-if (!$sent) {
+// A stored message is never lost because email failed. Without a stored row,
+// the notification is the only copy, so its failure remains an error.
+if ($notificationError !== null && $submissionId === null) {
     http_response_code(500);
     echo json_encode(['error' => theme_trans('form_error_notification')]);
     exit;

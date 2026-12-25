@@ -1744,6 +1744,17 @@ html.dark .menu-item .remove {
     color: var(--danger);
 }
 
+/* Form submission inbox: notification delivery outcome. */
+.status-sent {
+    background: var(--success-soft);
+    color: var(--success);
+}
+
+.status-not-sent {
+    background: var(--surface-sunken);
+    color: var(--text-muted);
+}
+
 /*   Content list: status tabs, search, preview action */
 
 .content-filters {

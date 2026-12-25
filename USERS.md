@@ -312,6 +312,10 @@ form type).
 * Notifications are only sent when the form's **Email notifications** option is
   on. They go to the form's recipients; if that is blank, they go to the contact
   email in **Settings**.
+* Each submission shows whether its notification was **sent**, **failed** or
+  **not sent**. A failed or missing notification can be resent from the
+  submission's details. Submissions are stored before the email is sent, so a
+  mail failure does not lose the message.
 * Public validation and error messages follow the page's language. Notification
   emails and the admin inbox use the form's field labels.
 

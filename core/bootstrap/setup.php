@@ -204,6 +204,8 @@ function setup_schema(PDO $pdo): void
         page_id INTEGER NULL,
         data TEXT NOT NULL,
         status TEXT NOT NULL DEFAULT 'new',
+        notification_sent_at INTEGER NULL,
+        notification_error TEXT NULL,
         ip_address TEXT NULL,
         user_agent TEXT NULL,
         created_at INTEGER NOT NULL,

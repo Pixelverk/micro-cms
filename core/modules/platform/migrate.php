@@ -331,6 +331,13 @@ function migrate_registry(): array
             migrate_add_column($pdo, 'form_definitions', 'notifications_enabled', 'INTEGER NOT NULL DEFAULT 1');
         },
 
+        // The outcome of a submission's notification, so the inbox can show a
+        // failed message and let it be resent.
+        '2026_12_25_000025_form_notification_outcome' => function (PDO $pdo): void {
+            migrate_add_column($pdo, 'form_submissions', 'notification_sent_at', 'INTEGER NULL');
+            migrate_add_column($pdo, 'form_submissions', 'notification_error', 'TEXT NULL');
+        },
+
     ];
 }
 

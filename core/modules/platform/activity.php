@@ -114,6 +114,7 @@ function activity_action_label(string $action): string
         'media.uploaded'      => 'Uploaded media',
         'form.status'         => 'Changed a submission status',
         'form.deleted'        => 'Deleted form submissions',
+        'form.notification_resent' => 'Resent a form notification',
         'media.replaced'      => 'Replaced media',
         'media.deleted'       => 'Deleted media',
         'user.created'        => 'Created a user',

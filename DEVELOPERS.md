@@ -311,7 +311,7 @@ current, so a normal request does no migration work.
 | `settings` | Key/value; arrays are JSON-encoded. `localized_site_settings` holds per-locale site text overrides; `localized_default_og_images` holds per-locale default social images and stays site-local. |
 | `menus` | `slug`, `label`, `items` JSON. Item labels can carry a per-locale `labels` map. |
 | `form_definitions` | Site-managed forms: `slug`, `label`, `fields` JSON, optional notification addresses, notifications-enabled flag, store-submission flag and timestamps. Theme `form_types` seeds it on install. |
-| `form_submissions` | Public form entries plus workflow `status`. |
+| `form_submissions` | Public form entries plus workflow `status` and notification outcome (`notification_sent_at`, `notification_error`). |
 | `media` | One row per upload: `base_path` (`YYYY/MM/random`), mime, dimensions, `formats_json` (variant paths), `sizes_json`, `lqip_base64`, shared alt text and description. |
 | `media_translations` | Optional per-locale alt text and description overrides; a blank field falls back to the shared media value. |
 | `taxonomy`, `taxonomy_translations`, `taxonomy_term_relationships` | Taxonomy terms (Categories and Tags by default), their per-locale name/description/slug rows, and their links to content. `taxonomy.content_type` is a retired column and is never read. |
@@ -606,6 +606,8 @@ mode and returns `no-store`, `noindex` HTML.
   keys are `mail_transport`, `mail_host`, `mail_port`, `mail_encryption`,
   `mail_username`, `mail_password`, `mail_from_address` and `mail_from_name`;
   the password is stored in the settings table and therefore in a full backup.
+  Non-ASCII subjects are RFC 2047 encoded before they are logged or sent. A
+  password-reset delivery failure is logged rather than shown to the requester.
 * **Cache** (`platform/cache.php`) — one file per request path under
   `storage/cache/`. `invalidate_cache()` clears one page (or all). Only
   anonymous, non-preview GETs of published 200 pages are cached; search and
@@ -627,7 +629,10 @@ mode and returns `no-store`, `noindex` HTML.
   placeholder box. Serving is `core/bootstrap/media.php`.
 * **Forms** (`forms/`) — `definitions.php` is the registry for the
   `form_definitions` table (read, lookup, option list and validation);
-  `submit.php` validates, stores and emails (in dev it logs instead);
+  `submit.php` validates, stores and emails (in dev it logs instead). A stored
+  submission is reported as successful even when its notification fails; the
+  outcome is recorded on the row and can be resent from the inbox; a form that
+  does not store submissions still treats a failed notification as an error;
   `token.php` refreshes the signed token that cached pages embed; there is a
   honeypot and a per-IP rate limit. Management is `admin/forms/`, the inbox is
   `admin/messages/`, and the theme renders fields through

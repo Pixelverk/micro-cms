@@ -293,7 +293,7 @@ the normal password login remains the fallback. The exact token format is in
 * SEO metadata: description, canonical, Open Graph, Twitter, JSON-LD
 * XML sitemap generator
 * HTML page cache, minified in production
-* Admin-managed forms with typed fields, help text, options, per-form notification toggles and recipients, and a searchable submissions inbox
+* Admin-managed forms with typed fields, help text, options, per-form notification toggles and recipients, a searchable submissions inbox, and notification delivery state with resend
 * Bulk actions on the content list
 * Utilities page: clear or warm the cache, reset analytics, regenerate sitemap, publish due content, run migrations
 * Static-site export: download the cached pages, theme assets and media as a zip

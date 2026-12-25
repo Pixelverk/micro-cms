@@ -28,6 +28,11 @@ function form_definition_columns(): array
     return db()->query("PRAGMA table_info(form_definitions)")->fetchAll(PDO::FETCH_COLUMN, 1) ?: [];
 }
 
+function form_submission_columns(): array
+{
+    return db()->query("PRAGMA table_info(form_submissions)")->fetchAll(PDO::FETCH_COLUMN, 1) ?: [];
+}
+
 /**
  * Simulate a database created by an older setup.php: current tables, none of
  * the columns/tables that migrations added, and no marker.
@@ -89,6 +94,8 @@ t('a fresh install already has every migrated schema feature', function () {
     assert_true(in_array('content_translations', $tables, true), 'translation table exists');
     assert_true(in_array('form_definitions', $tables, true), 'form definitions table exists');
     assert_true(in_array('notifications_enabled', form_definition_columns(), true), 'form notification opt-out exists');
+    assert_true(in_array('notification_sent_at', form_submission_columns(), true), 'form notification outcome exists');
+    assert_true(in_array('notification_error', form_submission_columns(), true), 'form notification error exists');
 });
 
 t('the runner records every registry entry and skips work via its marker', function () {
@@ -119,6 +126,19 @@ t('the form notification migration adds the column to an existing table', functi
         (int) db()->query("SELECT notifications_enabled FROM form_definitions WHERE slug = 'contact'")->fetchColumn(),
         'existing forms stay enabled'
     );
+});
+
+t('the form notification outcome migration adds its columns to an existing table', function () {
+    db()->exec('ALTER TABLE form_submissions DROP COLUMN notification_error');
+    db()->exec('ALTER TABLE form_submissions DROP COLUMN notification_sent_at');
+    db()->exec("DELETE FROM migrations WHERE id = '2026_12_25_000025_form_notification_outcome'");
+    migrate_reset_marker();
+
+    $ran = migrate_run();
+
+    assert_true(in_array('2026_12_25_000025_form_notification_outcome', $ran, true), 'the migration runs');
+    assert_true(in_array('notification_sent_at', form_submission_columns(), true), 'the sent column is restored');
+    assert_true(in_array('notification_error', form_submission_columns(), true), 'the error column is restored');
 });
 
 t('migrate_run() upgrades a legacy database', function () {

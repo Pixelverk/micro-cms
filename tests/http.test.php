@@ -1505,6 +1505,52 @@ t('the forgot-password page answers the same for a known and an unknown address'
     assert_not_contains('nobody@example.com', $log, 'the unknown one gets none');
 });
 
+t('a failed reset email still shows the generic confirmation', function () use ($base, $cookieJar) {
+    file_put_contents($cookieJar, '');
+    db()->exec("DELETE FROM form_rate_limits");
+
+    $settings = load_settings();
+    $old = [];
+
+    foreach (['mail_transport', 'mail_host'] as $key) {
+        $old[$key] = array_key_exists($key, $settings) ? $settings[$key] : null;
+    }
+
+    save_settings([
+        'mail_transport' => 'smtp',
+        'mail_host'      => '',
+    ]);
+    $debugLog = STORAGE_PATH . '/logs/debug.log';
+    @unlink($debugLog);
+
+    try {
+        $token = http_csrf_token($base, '/admin/forgot-password');
+        [$status, $page] = http('POST', $base . '/admin/forgot-password', true, [
+            '_token' => $token,
+            'email'  => 'admin@example.com',
+        ]);
+
+        assert_eq(200, $status);
+        assert_contains('reset link is on its way', $page, 'the visitor sees the same confirmation');
+
+        $log = (string) @file_get_contents($debugLog);
+        assert_contains('password reset mail failed', $log);
+        assert_contains('Invalid mail configuration', $log);
+    } finally {
+        foreach ($old as $key => $value) {
+            if ($value === null) {
+                db()->prepare('DELETE FROM settings WHERE `key` = :key')->execute(['key' => $key]);
+            } else {
+                set_setting($key, $value);
+            }
+        }
+
+        load_settings(true);
+        @unlink($debugLog);
+        db()->exec("DELETE FROM form_rate_limits");
+    }
+});
+
 t('an emailed reset link sets a new password exactly once', function () use ($base, $cookieJar) {
     file_put_contents($cookieJar, '');
     db()->exec("DELETE FROM form_rate_limits");

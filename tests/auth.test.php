@@ -232,4 +232,48 @@ t('a completed reset invalidates sessions opened with the old password', functio
         ->execute(['hash' => password_hash('admin', PASSWORD_DEFAULT)]);
 });
 
+t('a failed reset email is logged and a token is still issued', function () {
+    db()->exec("DELETE FROM password_resets");
+    $_SERVER['REMOTE_ADDR'] = '10.0.0.23';
+
+    $keys = ['mail_transport', 'mail_host'];
+    $settings = load_settings();
+    $old = [];
+
+    foreach ($keys as $key) {
+        $old[$key] = array_key_exists($key, $settings) ? $settings[$key] : null;
+    }
+
+    save_settings([
+        'mail_transport' => 'smtp',
+        'mail_host'      => '',
+    ]);
+
+    $debugLog = STORAGE_PATH . '/logs/debug.log';
+    @unlink($debugLog);
+
+    try {
+        $raw = password_reset_request('admin@example.com');
+
+        assert_true(is_string($raw) && strlen($raw) === 64, 'the request still returns a token');
+
+        $log = (string) @file_get_contents($debugLog);
+        assert_contains('password reset mail failed', $log);
+        assert_contains('Invalid mail configuration', $log);
+    } finally {
+        foreach ($old as $key => $value) {
+            if ($value === null) {
+                db()->prepare('DELETE FROM settings WHERE `key` = :key')->execute(['key' => $key]);
+            } else {
+                set_setting($key, $value);
+            }
+        }
+
+        load_settings(true);
+        @unlink($debugLog);
+        db()->exec("DELETE FROM password_resets");
+        $_SERVER['REMOTE_ADDR'] = '127.0.0.1';
+    }
+});
+
 exit(test_summary());

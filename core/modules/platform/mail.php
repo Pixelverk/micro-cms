@@ -154,6 +154,21 @@ function mail_last_error(?string $set = null): string
 }
 
 /**
+ * RFC 2047 encode a non-ASCII subject.
+ *
+ * The encoded words are joined with spaces rather than folded lines, so the
+ * value carries no line breaks into mail() or the SMTP message builder.
+ */
+function mail_encode_subject(string $subject): string
+{
+    if (!preg_match('/[\x80-\xFF]/', $subject)) {
+        return $subject;
+    }
+
+    return mb_encode_mimeheader($subject, 'UTF-8', 'B', '');
+}
+
+/**
  * Send one plain-text email using the configured transport.
  *
  * Additional headers are caller-supplied lines without line breaks. A From
@@ -189,6 +204,8 @@ function mail_send(string $to, string $subject, string $body, array $headers = [
 
         return false;
     }
+
+    $subject = mail_encode_subject($subject);
 
     $cleanHeaders = [];
 

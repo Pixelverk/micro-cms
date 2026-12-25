@@ -486,7 +486,7 @@ function password_reset_mail(array $user, string $rawToken): void
     $headers = ['Content-Type: text/plain; charset=UTF-8'];
 
     if (!mail_send((string) $user['email'], $subject, $body, $headers)) {
-        debug_log('password reset mail failed for user ' . (int) $user['id']);
+        debug_log('password reset mail failed for user ' . (int) $user['id'] . ': ' . mail_last_error());
     }
 }
 

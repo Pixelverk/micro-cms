@@ -348,6 +348,60 @@ t('a notification setting can name several recipients', function () {
     assert_eq([], form_notification_recipients(''));
 });
 
+t('notification addresses follow the form and fall back to the contact email', function () {
+    $definition = [
+        'notifications_enabled' => true,
+        'notification_emails'   => '',
+    ];
+    $settings = ['contact_email' => 'site@example.com'];
+
+    assert_eq(['site@example.com'], form_notification_addresses($definition, $settings), 'a blank list falls back');
+    assert_eq(
+        ['form@example.com'],
+        form_notification_addresses(['notification_emails' => 'form@example.com'] + $definition, $settings),
+        'the form list wins'
+    );
+    assert_eq(
+        [],
+        form_notification_addresses(['notifications_enabled' => false] + $definition, $settings),
+        'turning notifications off sends nothing'
+    );
+});
+
+t('the notification message comes from the current form definition', function () {
+    $definition = [
+        'label'  => 'Contact',
+        'fields' => [
+            'name'  => ['type' => 'text', 'label' => 'Your name'],
+            'email' => ['type' => 'email', 'label' => 'Email address'],
+        ],
+    ];
+
+    $message = form_notification_message($definition, [
+        'name'  => 'Ada',
+        'email' => 'ada@example.com',
+    ]);
+
+    assert_eq('New Contact submission', $message['subject']);
+    assert_contains('Your name: Ada', $message['body']);
+    assert_contains('Email address: ada@example.com', $message['body']);
+    assert_contains('Reply-To: ada@example.com', implode("\n", $message['headers']));
+});
+
+t('a submission reports the notification outcome it stores', function () {
+    assert_eq('none', form_submission_notification_state([]));
+    assert_eq('failed', form_submission_notification_state(['notification_error' => 'SMTP refused']));
+    assert_eq(
+        'sent',
+        form_submission_notification_state([
+            'notification_sent_at' => time(),
+            'notification_error'   => 'an older error',
+        ]),
+        'a sent message wins over a stale error'
+    );
+    assert_true(form_submission_notification_label('sent') !== '');
+});
+
 t('the submission search treats % and _ literally', function () {
     seed_submission('contact', ['name' => 'One Hundred 100% Certain']);
 

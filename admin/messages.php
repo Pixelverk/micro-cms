@@ -195,6 +195,7 @@ ob_start();
                     </th>
                     <th><?= e(admin_trans('forms_submission')) ?></th>
                     <th class="col-status"><?= e(admin_trans('common_status')) ?></th>
+                    <th class="col-status"><?= e(admin_trans('forms_notification')) ?></th>
                     <th class="col-status-control"><?= e(admin_trans('forms_set_status')) ?></th>
                     <th><?= e(admin_trans('forms_submitted_at')) ?></th>
                     <th class="col-actions"><?= e(admin_trans('common_actions')) ?></th>
@@ -208,6 +209,8 @@ ob_start();
                     $status   = (string) $row['status'];
                     $summary  = $headline($data);
                     $formName = $formTypes[$row['form_type']]['label'] ?? ucfirst((string) $row['form_type']);
+                    $notificationState = form_submission_notification_state($row);
+                    $notificationClass = $notificationState === 'none' ? 'not-sent' : $notificationState;
                     ?>
                     <tr>
                         <td>
@@ -231,6 +234,12 @@ ob_start();
                         <td class="col-status">
                             <span class="status status-<?= e($status) ?>">
                                 <?= e(form_submission_status_label($status)) ?>
+                            </span>
+                        </td>
+
+                        <td class="col-status">
+                            <span class="status status-<?= e($notificationClass) ?>">
+                                <?= e(form_submission_notification_label($notificationState)) ?>
                             </span>
                         </td>
 
@@ -291,8 +300,15 @@ ob_start();
                Kept outside the table so the rows keep their column count. */ ?>
     <?php foreach ($result['items'] as $row): ?>
         <?php
-        $rowId     = (int) $row['id'];
-        $rowFields = $formTypes[$row['form_type']]['fields'] ?? [];
+        $rowId             = (int) $row['id'];
+        $rowFields         = $formTypes[$row['form_type']]['fields'] ?? [];
+        $rowDefinition     = $formTypes[$row['form_type']] ?? null;
+        $notificationState = form_submission_notification_state($row);
+        $notificationClass = $notificationState === 'none' ? 'not-sent' : $notificationState;
+        $notificationError = trim((string) ($row['notification_error'] ?? ''));
+        $canResend         = $notificationState !== 'sent'
+            && $rowDefinition !== null
+            && form_notification_addresses($rowDefinition) !== [];
         ?>
         <div id="submission-view-<?= $rowId ?>" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="submission-view-<?= $rowId ?>-title" hidden>
             <div class="modal" tabindex="-1">
@@ -329,12 +345,35 @@ ob_start();
                     <?php if (!$row['data']): ?>
                         <p class="text-muted"><?= e(admin_trans('forms_no_data')) ?></p>
                     <?php endif; ?>
+
+                    <p>
+                        <?= e(admin_trans('forms_notification')) ?>:
+                        <span class="status status-<?= e($notificationClass) ?>">
+                            <?= e(form_submission_notification_label($notificationState)) ?>
+                        </span>
+                    </p>
+
+                    <?php if ($notificationError !== ''): ?>
+                        <p class="field-error"><?= e($notificationError) ?></p>
+                    <?php endif; ?>
                 </div>
 
                 <div class="modal-actions">
                     <span class="status status-<?= e((string) $row['status']) ?>">
                         <?= e(form_submission_status_label((string) $row['status'])) ?>
                     </span>
+
+                    <?php if ($canResend): ?>
+                        <form method="post" action="<?= url('admin/messages/update') ?>" class="inline-form">
+                            <?= csrf_field() ?>
+                            <input type="hidden" name="return_form" value="<?= e($activeForm) ?>">
+                            <input type="hidden" name="return_status" value="<?= e($activeStatus) ?>">
+                            <input type="hidden" name="return_page" value="<?= (int) $result['page'] ?>">
+                            <input type="hidden" name="action" value="resend">
+                            <input type="hidden" name="row_id" value="<?= $rowId ?>">
+                            <button type="submit" class="btn-small btn-primary"><?= e(admin_trans('forms_resend')) ?></button>
+                        </form>
+                    <?php endif; ?>
                 </div>
             </div>
         </div>

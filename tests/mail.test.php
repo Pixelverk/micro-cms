@@ -375,6 +375,38 @@ t('the mail helper logs the configured From and keeps the submitter in Reply-To'
     }
 });
 
+t('a non-ASCII subject is MIME-encoded', function () {
+    $snapshot = mail_test_snapshot(mail_test_setting_keys());
+    $logFile  = STORAGE_PATH . '/logs/forms.log';
+
+    save_settings([
+        'mail_transport'    => 'mail',
+        'site_title'        => 'Test Site',
+        'site_url'          => 'https://example.com',
+        'contact_email'     => 'contact@example.com',
+        'mail_from_address' => '',
+        'mail_from_name'    => '',
+    ]);
+    @unlink($logFile);
+
+    try {
+        $subject = 'New Kontaktformulär submission';
+
+        assert_true(mail_send('recipient@example.com', $subject, 'Body'), 'the message is accepted: ' . mail_last_error());
+
+        $log    = (string) @file_get_contents($logFile);
+        $blocks = array_values(array_filter(explode("\n\n", trim($log))));
+        $entry  = json_decode($blocks[0] ?? '', true);
+        $logged = is_array($entry) ? (string) ($entry['subject'] ?? '') : '';
+
+        assert_contains('=?UTF-8?', $logged, 'the subject is encoded');
+        assert_eq($subject, mb_decode_mimeheader($logged), 'the encoded subject decodes to the original');
+    } finally {
+        mail_test_restore($snapshot);
+        @unlink($logFile);
+    }
+});
+
 t('the SMTP client authenticates with PLAIN and sends a message', function () {
     $snapshot = mail_test_snapshot(mail_test_setting_keys());
     $server   = mail_test_start_smtp('plain');

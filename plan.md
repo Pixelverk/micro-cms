@@ -139,7 +139,7 @@ either.
 
 # Track K — Reliable email
 
-**Status:** K1 shipped; K2 planned.
+**Status:** K1 and K2 shipped.
 
 ## Why
 

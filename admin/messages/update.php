@@ -13,6 +13,7 @@ declare(strict_types=1);
 |   ids[] + action=<status>   bulk status change for the ticked rows
 |   ids[] + action=delete     delete the ticked rows
 |   ids[] + action=export     download the ticked rows as CSV
+|   row_id + action=resend   send a failed or missing notification again
 |
 | Nothing here trusts the posted ids beyond looking them up, and an unknown
 | status is refused rather than written.
@@ -90,6 +91,45 @@ if ($action === 'delete') {
     }
 
     $redirect('success', admin_trans('forms_deleted', ['count' => $deleted]));
+}
+
+// ----------------------------
+// Resend a failed or missing notification
+// ----------------------------
+if ($action === 'resend') {
+    $submissionId = (int) ($_POST['row_id'] ?? 0);
+    $rows         = form_submission_by_ids([$submissionId]);
+    $submission   = $rows[0] ?? null;
+
+    if ($submission === null) {
+        $redirect('error', admin_trans('forms_resend_not_found'));
+    }
+
+    if (!empty($submission['notification_sent_at'])) {
+        $redirect('info', admin_trans('forms_resend_already_sent'));
+    }
+
+    $definition = form_definition((string) $submission['form_type']);
+
+    if ($definition === null) {
+        $redirect('error', admin_trans('forms_resend_no_form'));
+    }
+
+    if (form_notification_addresses($definition) === []) {
+        $redirect('error', admin_trans('forms_resend_no_recipients'));
+    }
+
+    $error = form_notification_send($definition, (array) $submission['data'], (int) $submission['id']);
+
+    if ($error !== null) {
+        $redirect('error', admin_trans('forms_resend_failed', ['error' => $error]));
+    }
+
+    log_activity('form.notification_resent', 'form', (int) $submission['id'], (string) $definition['label'], [
+        'form' => (string) $submission['form_type'],
+    ]);
+
+    $redirect('success', admin_trans('forms_resend_sent'));
 }
 
 // ----------------------------

@@ -495,6 +495,156 @@ function form_notification_recipients(string $value): array
 }
 
 /**
+ * The addresses a form's notification email goes to.
+ *
+ * An empty list means notifications are off or no address is configured. The
+ * form's own recipients override the site's contact address.
+ *
+ * @param array<string, mixed> $definition
+ * @param array<string, mixed>|null $settings
+ * @return list<string>
+ */
+function form_notification_addresses(array $definition, ?array $settings = null): array
+{
+    if (!($definition['notifications_enabled'] ?? true)) {
+        return [];
+    }
+
+    $settings ??= load_settings();
+
+    $recipients = form_notification_recipients((string) ($definition['notification_emails'] ?? ''));
+
+    if (!$recipients) {
+        $recipients = form_notification_recipients((string) ($settings['contact_email'] ?? ''));
+    }
+
+    return $recipients;
+}
+
+/**
+ * The subject, plain-text body and headers for a form's notification email.
+ *
+ * @param array<string, mixed> $definition
+ * @param array<string, mixed> $data
+ * @return array{subject: string, body: string, headers: list<string>}
+ */
+function form_notification_message(array $definition, array $data): array
+{
+    $fields = $definition['fields'] ?? [];
+
+    $body = '';
+
+    foreach ($data as $key => $value) {
+        if (is_array($value)) {
+            $value = implode(', ', array_map('strval', $value));
+        }
+
+        $label = (string) ($fields[$key]['label'] ?? form_submission_field_label((string) $key));
+        $body .= $label . ': ' . (string) $value . "\n";
+    }
+
+    $headers = [
+        'Content-Type: text/plain; charset=UTF-8',
+    ];
+
+    // Prefer reply-to from the first email field, whatever the admin called it.
+    foreach ($fields as $fieldName => $fieldRules) {
+        if (!is_array($fieldRules)) {
+            continue;
+        }
+
+        $fieldType = (string) ($fieldRules['type'] ?? (!empty($fieldRules['email']) ? 'email' : 'text'));
+        $fieldValue = (string) ($data[(string) $fieldName] ?? '');
+
+        if ($fieldType === 'email' && validate_email($fieldValue)) {
+            $headers[] = 'Reply-To: ' . $fieldValue;
+            break;
+        }
+    }
+
+    return [
+        'subject' => 'New ' . (string) ($definition['label'] ?? '') . ' submission',
+        'body'    => $body,
+        'headers' => $headers,
+    ];
+}
+
+/**
+ * Send a form's notification and record the outcome on the submission.
+ *
+ * Returns null when every configured recipient accepted the message, or when
+ * no notification is configured. A failed recipient returns the error text so
+ * the endpoint or inbox can report it.
+ *
+ * @param array<string, mixed> $definition
+ * @param array<string, mixed> $data
+ */
+function form_notification_send(array $definition, array $data, int $submissionId = 0): ?string
+{
+    $recipients = form_notification_addresses($definition);
+
+    if (!$recipients) {
+        return null;
+    }
+
+    $message = form_notification_message($definition, $data);
+    $errors  = [];
+
+    // One message per address, so no recipient sees the others.
+    foreach ($recipients as $recipient) {
+        if (!mail_send($recipient, $message['subject'], $message['body'], $message['headers'])) {
+            $errors[] = $recipient . ': ' . mail_last_error();
+        }
+    }
+
+    $error = $errors ? implode('; ', $errors) : null;
+
+    if ($submissionId > 0) {
+        if ($error === null) {
+            db()->prepare("
+                UPDATE form_submissions
+                SET notification_sent_at = :now, notification_error = NULL, updated_at = :now
+                WHERE id = :id
+            ")->execute(['now' => time(), 'id' => $submissionId]);
+        } else {
+            db()->prepare("
+                UPDATE form_submissions
+                SET notification_error = :error, updated_at = :now
+                WHERE id = :id
+            ")->execute(['error' => $error, 'now' => time(), 'id' => $submissionId]);
+        }
+    }
+
+    return $error;
+}
+
+/**
+ * The notification outcome stored on a submission: sent, failed or none.
+ *
+ * @param array<string, mixed> $submission
+ */
+function form_submission_notification_state(array $submission): string
+{
+    if (!empty($submission['notification_sent_at'])) {
+        return 'sent';
+    }
+
+    if (trim((string) ($submission['notification_error'] ?? '')) !== '') {
+        return 'failed';
+    }
+
+    return 'none';
+}
+
+/**
+ * Human label for a notification outcome.
+ */
+function form_submission_notification_label(string $state): string
+{
+    return admin_trans('forms_notification_' . $state);
+}
+
+/**
  * Cheap per-IP, per-form rate limit. Keeps public forms from being used as a
  * mail relay. Fails open when the table is unavailable.
  */

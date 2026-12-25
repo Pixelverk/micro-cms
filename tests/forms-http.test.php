@@ -158,6 +158,61 @@ function inbox_status(int $id): string
     return (string) db()->query("SELECT status FROM form_submissions WHERE id = {$id}")->fetchColumn();
 }
 
+/**
+ * The mail settings a test may change, and their current values.
+ *
+ * @return array<string, mixed>
+ */
+function inbox_mail_snapshot(): array
+{
+    $keys = [
+        'mail_transport',
+        'mail_host',
+        'mail_port',
+        'mail_encryption',
+        'mail_username',
+        'mail_password',
+        'mail_from_address',
+        'mail_from_name',
+        'contact_email',
+    ];
+    $settings = load_settings();
+    $snapshot = [];
+
+    foreach ($keys as $key) {
+        $snapshot[$key] = array_key_exists($key, $settings) ? $settings[$key] : null;
+    }
+
+    return $snapshot;
+}
+
+/**
+ * @param array<string, mixed> $snapshot
+ */
+function inbox_mail_restore(array $snapshot): void
+{
+    foreach ($snapshot as $key => $value) {
+        if ($value === null) {
+            db()->prepare('DELETE FROM settings WHERE `key` = :key')->execute(['key' => $key]);
+        } else {
+            set_setting($key, $value);
+        }
+    }
+
+    load_settings(true);
+}
+
+/**
+ * Make the next send fail early, without opening a socket.
+ */
+function inbox_mail_fail(): void
+{
+    save_settings([
+        'mail_transport' => 'smtp',
+        'mail_host'      => '',
+    ]);
+}
+
 // Wait for the server.
 $ready = false;
 for ($i = 0; $i < 60; $i++) {
@@ -477,10 +532,15 @@ t('an anonymous visitor cannot reach the inbox or its export', function () use (
         'row_id'     => 1,
         'row_status' => 'handled',
     ]);
+    [$resendStatus] = inbox_http('POST', $base . '/admin/messages/update', false, [
+        'action' => 'resend',
+        'row_id' => 1,
+    ]);
 
     assert_eq(302, $inboxStatus, 'the inbox requires a session');
     assert_eq(302, $exportStatus, 'so does the export');
     assert_eq(302, $updateStatus, 'and so does a status change');
+    assert_eq(302, $resendStatus, 'and so does a notification resend');
 });
 
 t('a submission is validated by its declared field type', function () use ($base) {
@@ -519,6 +579,7 @@ t('a submission is validated by its declared field type', function () use ($base
 t('a notification goes to every configured address', function () use ($base) {
     save_settings(['contact_email' => 'first@example.com, second@example.com']);
     @unlink(STORAGE_PATH . '/logs/forms.log');
+    $before = (int) db()->query('SELECT COALESCE(MAX(id), 0) FROM form_submissions')->fetchColumn();
 
     [$status] = inbox_http('POST', $base . '/form-submit', false, [
         'form_type'   => 'contact',
@@ -534,6 +595,18 @@ t('a notification goes to every configured address', function () use ($base) {
     $log = (string) @file_get_contents(STORAGE_PATH . '/logs/forms.log');
     assert_contains('first@example.com', $log);
     assert_contains('second@example.com', $log);
+
+    $row = db()->query("
+        SELECT notification_sent_at, notification_error
+        FROM form_submissions
+        WHERE id > {$before}
+        ORDER BY id DESC
+        LIMIT 1
+    ")->fetch(PDO::FETCH_ASSOC);
+
+    assert_true(is_array($row), 'the submission was stored');
+    assert_true(!empty($row['notification_sent_at']), 'a successful notification is recorded');
+    assert_eq(null, $row['notification_error'], 'and the error stays empty');
 
     save_settings(['contact_email' => 'test-admin@domain.com']);
 });
@@ -615,6 +688,133 @@ t('a form can turn email notifications off', function () use ($base) {
         ]);
         db()->prepare('DELETE FROM form_submissions WHERE id > :id')->execute(['id' => $before]);
         @unlink(STORAGE_PATH . '/logs/forms.log');
+    }
+});
+
+t('a stored submission is accepted when its notification fails and records the error', function () use ($base) {
+    $mail   = inbox_mail_snapshot();
+    $before = (int) db()->query('SELECT COALESCE(MAX(id), 0) FROM form_submissions')->fetchColumn();
+
+    inbox_mail_fail();
+
+    try {
+        [$status, $body] = inbox_http('POST', $base . '/form-submit', false, [
+            'form_type'   => 'contact',
+            '_form_token' => inbox_form_token($base, 'contact'),
+            'name'        => 'Ada',
+            'email'       => 'ada@example.com',
+            'phone'       => '555',
+            'message'     => 'Hi',
+        ]);
+
+        assert_eq(200, $status, 'the stored submission is still a success');
+        assert_contains('"success":true', $body);
+
+        $row = db()->query("
+            SELECT id, notification_sent_at, notification_error
+            FROM form_submissions
+            WHERE id > {$before}
+            ORDER BY id DESC
+            LIMIT 1
+        ")->fetch(PDO::FETCH_ASSOC);
+
+        assert_true(is_array($row), 'the submission was stored');
+        assert_eq(null, $row['notification_sent_at'], 'the failed notification is not marked sent');
+        assert_contains('Invalid mail configuration', (string) $row['notification_error']);
+
+        inbox_login($base);
+        [$status, $inbox] = inbox_http('GET', $base . '/admin/messages?form=contact', true);
+
+        assert_eq(200, $status);
+        assert_contains('status-failed', $inbox, 'the failed notification is visible in the inbox');
+        assert_contains('Invalid mail configuration', $inbox, 'the stored error is shown');
+        assert_contains('name="action" value="resend"', $inbox, 'and a resend action is offered');
+        assert_contains('name="row_id" value="' . (int) $row['id'] . '"', $inbox);
+    } finally {
+        db()->prepare('DELETE FROM form_submissions WHERE id > :id')->execute(['id' => $before]);
+        inbox_mail_restore($mail);
+    }
+});
+
+t('a failed or missing notification can be resent from the inbox', function () use ($base) {
+    $mail = inbox_mail_snapshot();
+    $id   = inbox_seed('contact', ['name' => 'Resend Me', 'email' => 'resend@example.com', 'message' => 'Hi']);
+    $logFile = STORAGE_PATH . '/logs/forms.log';
+    @unlink($logFile);
+
+    try {
+        inbox_login($base);
+
+        // The permission and CSRF checks run on every admin POST.
+        inbox_http('POST', $base . '/admin/messages/update', true, [
+            'action' => 'resend',
+            'row_id' => $id,
+        ]);
+
+        $row = db()->query(
+            "SELECT notification_sent_at, notification_error FROM form_submissions WHERE id = {$id}"
+        )->fetch(PDO::FETCH_ASSOC);
+
+        assert_eq(null, $row['notification_sent_at'], 'a POST without a CSRF token sends nothing');
+
+        $token = inbox_csrf_token($base);
+        [$status] = inbox_http('POST', $base . '/admin/messages/update', true, [
+            '_token'        => $token,
+            'action'        => 'resend',
+            'row_id'        => $id,
+            'return_form'   => 'contact',
+            'return_status' => 'new',
+            'return_page'   => 1,
+        ]);
+
+        assert_eq(302, $status, 'the resend redirects back to the inbox');
+
+        $row = db()->query(
+            "SELECT notification_sent_at, notification_error FROM form_submissions WHERE id = {$id}"
+        )->fetch(PDO::FETCH_ASSOC);
+
+        assert_true(!empty($row['notification_sent_at']), 'the resend marks the notification sent');
+        assert_eq(null, $row['notification_error'], 'and clears the old error');
+
+        $log = (string) @file_get_contents($logFile);
+        assert_contains('test-admin@domain.com', $log, 'the current contact address receives it');
+        assert_contains('Resend Me', $log, 'the message is rebuilt from the stored submission');
+    } finally {
+        db()->prepare('DELETE FROM form_submissions WHERE id = :id')->execute(['id' => $id]);
+        inbox_mail_restore($mail);
+        @unlink($logFile);
+    }
+});
+
+t('a form that does not store submissions still reports a failed notification', function () use ($base) {
+    $mail     = inbox_mail_snapshot();
+    $original = db()->query("SELECT store_submission FROM form_definitions WHERE slug = 'contact'")->fetchColumn();
+    $before   = (int) db()->query('SELECT COALESCE(MAX(id), 0) FROM form_submissions')->fetchColumn();
+
+    db()->exec("UPDATE form_definitions SET store_submission = 0 WHERE slug = 'contact'");
+    inbox_mail_fail();
+
+    try {
+        [$status, $body] = inbox_http('POST', $base . '/form-submit', false, [
+            'form_type'   => 'contact',
+            '_form_token' => inbox_form_token($base, 'contact'),
+            'name'        => 'No Store',
+            'email'       => 'nostore@example.com',
+            'phone'       => '555',
+            'message'     => 'Hi',
+        ]);
+
+        assert_eq(500, $status, 'a failure without a stored copy is still an error');
+        assert_contains('Failed to send notification', $body);
+        assert_eq(
+            $before,
+            (int) db()->query('SELECT COALESCE(MAX(id), 0) FROM form_submissions')->fetchColumn(),
+            'no submission was stored'
+        );
+    } finally {
+        db()->prepare("UPDATE form_definitions SET store_submission = :store WHERE slug = 'contact'")
+            ->execute(['store' => (int) $original]);
+        inbox_mail_restore($mail);
     }
 });
 
