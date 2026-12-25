@@ -1124,4 +1124,101 @@ t('the header shows a language switcher across locale pages', function () {
     }
 });
 
+t('stock image figures show the resolved media caption', function () {
+    $oldLocales  = get_setting('locales');
+    $oldLocale   = current_locale();
+    $mediaId     = 0;
+    $portfolioId = 0;
+    $blogId      = 0;
+    $now         = time();
+
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+    locale_set_current('sv');
+
+    try {
+        db()->prepare("
+            INSERT INTO media (original_name, base_path, mime_type, original_size, width, height,
+                               sizes_json, formats_json, lqip_base64, alt_text, description, caption,
+                               created_at, updated_at)
+            VALUES ('theme-caption.jpg', '2026/12/themecap1', 'image/jpeg', 100, 10, 10,
+                    '{}', '{}', NULL, 'Shared alt', 'Shared description', 'Shared caption', ?, ?)
+        ")->execute([$now, $now]);
+        $mediaId = (int) db()->lastInsertId();
+
+        save_media_translations($mediaId, [
+            'sv' => ['alt_text' => '', 'description' => '', 'caption' => 'Svensk bildtext'],
+        ]);
+
+        $portfolioId = seed_content([
+            'type'         => 'portfolio_item',
+            'slug'         => 'theme-caption-portfolio',
+            'title'        => 'Theme caption portfolio',
+            'status'       => 'published',
+            'published_at' => $now - 10,
+            'meta'         => ['gallery' => [(string) $mediaId, 'https://example.test/no-caption.jpg']],
+        ]);
+
+        $blogId = seed_content([
+            'type'         => 'blog_post',
+            'slug'         => 'theme-caption-blog',
+            'title'        => 'Theme caption blog',
+            'status'       => 'published',
+            'published_at' => $now - 10,
+            'meta'         => ['thumbnail' => (string) $mediaId],
+        ]);
+
+        $portfolio = render_page(load_content_by_id($portfolioId, 'sv'))['body'];
+        assert_contains(
+            '<figcaption class="media-caption">Svensk bildtext</figcaption>',
+            $portfolio,
+            'the portfolio gallery uses the localized caption'
+        );
+        assert_eq(
+            1,
+            substr_count($portfolio, '<figcaption'),
+            'a URL gallery image without a caption gets no figcaption'
+        );
+
+        $blog = render_page(load_content_by_id($blogId, 'sv'))['body'];
+        assert_contains(
+            '<figcaption class="media-caption">Svensk bildtext</figcaption>',
+            $blog,
+            'the blog featured image uses the localized caption'
+        );
+
+        locale_set_current('en');
+        $portfolio = render_page(load_content_by_id($portfolioId, 'en'))['body'];
+        assert_contains(
+            '<figcaption class="media-caption">Shared caption</figcaption>',
+            $portfolio,
+            'the default locale falls back to the shared caption'
+        );
+        assert_not_contains('Svensk bildtext', $portfolio, 'the Swedish caption is not used in English');
+    } finally {
+        if ($blogId > 0) {
+            db()->prepare("DELETE FROM content WHERE id = :id")->execute(['id' => $blogId]);
+        }
+
+        if ($portfolioId > 0) {
+            db()->prepare("DELETE FROM content WHERE id = :id")->execute(['id' => $portfolioId]);
+        }
+
+        if ($mediaId > 0) {
+            db()->prepare("DELETE FROM media_translations WHERE media_id = ?")->execute([$mediaId]);
+            db()->prepare("DELETE FROM media WHERE id = ?")->execute([$mediaId]);
+        }
+
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        locale_set_current($oldLocale);
+    }
+});
+
 exit(test_summary());

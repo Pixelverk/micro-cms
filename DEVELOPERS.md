@@ -312,8 +312,8 @@ current, so a normal request does no migration work.
 | `menus` | `slug`, `label`, `items` JSON. Item labels can carry a per-locale `labels` map. |
 | `form_definitions` | Site-managed forms: `slug`, `label`, `fields` JSON, optional notification addresses, notifications-enabled flag, store-submission flag and timestamps. Theme `form_types` seeds it on install. |
 | `form_submissions` | Public form entries plus workflow `status` and notification outcome (`notification_sent_at`, `notification_error`). |
-| `media` | One row per upload: `base_path` (`YYYY/MM/random`), mime, dimensions, `formats_json` (variant paths), `sizes_json`, `lqip_base64`, shared alt text and description. |
-| `media_translations` | Optional per-locale alt text and description overrides; a blank field falls back to the shared media value. |
+| `media` | One row per upload: `base_path` (`YYYY/MM/random`), optional `source_path` for the untouched image, `transform_json` for crop/rotation/flip/focal, mime, dimensions, `formats_json` (variant paths), `sizes_json`, `lqip_base64`, shared alt text, description and caption. |
+| `media_translations` | Optional per-locale alt text, description and caption overrides; a blank field falls back to the shared media value. |
 | `taxonomy`, `taxonomy_translations`, `taxonomy_term_relationships` | Taxonomy terms (Categories and Tags by default), their per-locale name/description/slug rows, and their links to content. `taxonomy.content_type` is a retired column and is never read. |
 | `login_attempts`, `form_rate_limits` | Throttling; SSO failures use `form_type = 'sso'`. |
 | `password_resets` | Hashed, expiring, single-use reset tokens. |
@@ -627,7 +627,11 @@ mode and returns `no-store`, `noindex` HTML.
   `content.search_text`; LIKE by default, with optional FTS5 when SQLite
   provides it. Always AND-ed with the visibility rule.
 * **Media** (`media/`) — uploads are stored under `storage/media/YYYY/MM/<id>/`
-  with resized variants and an LQIP; `render_image()` turns a media id or an
+  with resized variants and an LQIP. Images keep an untouched source and a
+  non-destructive transform; `media_regenerate_image()` rebuilds the ladder and
+  LQIP from them, and older rows without a source use their largest file.
+  `media_caption()` resolves a media id to its locale-aware caption.
+  `render_image()` turns a media id or an
   absolute URL into a responsive `<picture>`, and anything else into the core
   placeholder box. `media_url()` and `media_url_from_row()` build the public URL
   through `url()`, so the rich-text image action works in a subfolder install;

@@ -232,6 +232,8 @@ function setup_schema(PDO $pdo): void
 
         original_name TEXT NOT NULL,
         base_path TEXT NOT NULL,
+        source_path TEXT NULL,
+        transform_json TEXT NULL,
 
         mime_type TEXT NOT NULL,
         original_size INTEGER NOT NULL,
@@ -244,6 +246,7 @@ function setup_schema(PDO $pdo): void
 
         alt_text TEXT,
         description TEXT,
+        caption TEXT,
 
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL
@@ -257,6 +260,7 @@ function setup_schema(PDO $pdo): void
         locale TEXT NOT NULL,
         alt_text TEXT,
         description TEXT,
+        caption TEXT,
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL,
         UNIQUE(media_id, locale)

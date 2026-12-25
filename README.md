@@ -270,8 +270,9 @@ the normal password login remains the fallback. The exact token format is in
 * User CRUD with three roles (administrator, editor, author) and capability checks
 * Login/logout, password reset by emailed link, login throttling, CSRF protection on every admin POST
 * Menu CRUD with drag-and-drop items
-* Media manager: resized variants, WebP with JPEG/PNG fallback, LQIP placeholders, alt text
-* Per-language media alt text and descriptions, falling back to the shared value
+* Media manager: resized variants, WebP with JPEG/PNG fallback, LQIP placeholders, alt text, non-destructive crop/rotate/flip and focal point
+* Per-language media alt text, descriptions and captions, falling back to the shared value
+* Media captions in the stock blog featured image and portfolio gallery where a caption is set
 * Theme image rendering (`render_image()`): media ids become responsive `<picture>` elements, while theme filenames and URLs stay plain images
 * Featured image and ordered gallery fields on the content types that render them, plus a media picker for the social image
 * Site settings (homepage, per-language content-type and taxonomy URL prefixes, timezone, date format, site description, logo, favicon, custom CSS, image quality, admin language)

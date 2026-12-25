@@ -23,6 +23,11 @@ function media_columns(): array
     return db()->query("PRAGMA table_info(media)")->fetchAll(PDO::FETCH_COLUMN, 1) ?: [];
 }
 
+function media_translation_columns(): array
+{
+    return db()->query("PRAGMA table_info(media_translations)")->fetchAll(PDO::FETCH_COLUMN, 1) ?: [];
+}
+
 function form_definition_columns(): array
 {
     return db()->query("PRAGMA table_info(form_definitions)")->fetchAll(PDO::FETCH_COLUMN, 1) ?: [];
@@ -85,6 +90,10 @@ t('a fresh install already has every migrated schema feature', function () {
     // A column a migration removes must be absent from the installer's schema
     // too, or the two paths end up different.
     assert_false(in_array('title', media_columns(), true), 'media.title is gone from a fresh install');
+    assert_true(in_array('source_path', media_columns(), true), 'media keeps its editable source');
+    assert_true(in_array('transform_json', media_columns(), true), 'media keeps its edit transform');
+    assert_true(in_array('caption', media_columns(), true), 'media keeps its shared caption');
+    assert_true(in_array('caption', media_translation_columns(), true), 'translations keep a caption');
 
     // The installer creates these directly; a legacy database gets them from
     // the migration registry instead.
@@ -139,6 +148,32 @@ t('the form notification outcome migration adds its columns to an existing table
     assert_true(in_array('2026_12_25_000025_form_notification_outcome', $ran, true), 'the migration runs');
     assert_true(in_array('notification_sent_at', form_submission_columns(), true), 'the sent column is restored');
     assert_true(in_array('notification_error', form_submission_columns(), true), 'the error column is restored');
+});
+
+t('the media source and transform migration adds its columns to an existing table', function () {
+    db()->exec('ALTER TABLE media DROP COLUMN transform_json');
+    db()->exec('ALTER TABLE media DROP COLUMN source_path');
+    db()->exec("DELETE FROM migrations WHERE id = '2026_12_26_000026_media_source_transform'");
+    migrate_reset_marker();
+
+    $ran = migrate_run();
+
+    assert_true(in_array('2026_12_26_000026_media_source_transform', $ran, true), 'the migration runs');
+    assert_true(in_array('source_path', media_columns(), true), 'the source column is restored');
+    assert_true(in_array('transform_json', media_columns(), true), 'the transform column is restored');
+});
+
+t('the media caption migration adds caption to media and translations', function () {
+    db()->exec('ALTER TABLE media_translations DROP COLUMN caption');
+    db()->exec('ALTER TABLE media DROP COLUMN caption');
+    db()->exec("DELETE FROM migrations WHERE id = '2026_12_26_000027_media_caption'");
+    migrate_reset_marker();
+
+    $ran = migrate_run();
+
+    assert_true(in_array('2026_12_26_000027_media_caption', $ran, true), 'the migration runs');
+    assert_true(in_array('caption', media_columns(), true), 'the shared caption column is restored');
+    assert_true(in_array('caption', media_translation_columns(), true), 'the caption translation column is restored');
 });
 
 t('migrate_run() upgrades a legacy database', function () {

@@ -317,13 +317,18 @@ absolute URL.
 | `render_image($value, $attrs)` | The one to reach for. A media id becomes a responsive `<picture>` (WebP source, LQIP background, alt from the media row in the current locale); an absolute URL becomes a plain `<img>`; anything else the CMS placeholder box. Extra `$attrs` (class, alt, ratio, …) are passed through. |
 | `resolve_image_value($value, $width)` | The same value as a plain URL — for `og:image`, a CSS background, or JSON-LD. |
 | `picture($mediaId, $attrs)` | The `<picture>` element directly, when you know you have a media id. |
-| `media_with_locale($media, $locale = null)` | A media row with the current locale's alt text and description overlaid; each blank field falls back to the shared value. |
+| `media_with_locale($media, $locale = null)` | A media row with the current locale's alt text, description and caption overlaid; each blank field falls back to the shared value. |
+| `media_caption($value, $locale = null)` | The resolved caption for an image value (a media id); a blank locale override falls back to the shared caption, and URLs or missing media have none. |
 | `media_url($id, $width)` | A URL for any uploaded file, images included (PDF, MP4, …). |
 | `image_placeholder($ratio, $attrs)` | The placeholder box on its own. |
 
 The theme ships **no** content images: only its icons, component previews and
 the app icons the manifest falls back to. There is no `img()` helper and no
 theme filename space to collide with a media id.
+
+Captions are opt-in: the stock theme uses `media_caption()` in the blog
+featured-image figure and the portfolio gallery. Other layouts do not render a
+caption unless they ask for it.
 
 ---
 

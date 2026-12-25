@@ -448,7 +448,7 @@ content author, while page sections already offer a media picker.
 
 # Track O — Media image editing
 
-**Status:** planned.
+**Status:** O1 and O2 shipped.
 
 ## Why
 

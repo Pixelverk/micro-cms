@@ -35,7 +35,13 @@ $thumbnail = $meta['thumbnail'] ?? $meta['image'] ?? '';
                             <?php $taxonomies = content_taxonomies($page); foreach (($taxonomies['category'] ?? []) as $category): ?><a class="badge bg-secondary text-decoration-none link-light me-1" href="<?= e(taxonomy_url('category', $category['slug'])) ?>"><?= e($category['name']) ?></a><?php endforeach; ?>
                             <?php foreach (($taxonomies['tag'] ?? []) as $tag): ?><a class="badge bg-secondary text-decoration-none link-light me-1" href="<?= e(taxonomy_url('tag', $tag['slug'])) ?>"><?= e($tag['name']) ?></a><?php endforeach; ?>
                         </header>
-                        <?php if ($thumbnail !== ''): ?><figure class="mb-4"><?= render_image($thumbnail, ['class' => 'img-fluid rounded', 'alt' => $page['title'] ?? '']) ?></figure><?php endif; ?>
+                        <?php if ($thumbnail !== ''): ?>
+                            <?php $caption = media_caption($thumbnail); ?>
+                            <figure class="mb-4">
+                                <?= render_image($thumbnail, ['class' => 'img-fluid rounded', 'alt' => $page['title'] ?? '']) ?>
+                                <?php if ($caption !== ''): ?><figcaption class="media-caption"><?= e($caption) ?></figcaption><?php endif; ?>
+                            </figure>
+                        <?php endif; ?>
                         <section class="mb-5">
                             <?php render_components($page['components'] ?? [], $page, $collectedJs, $collectedCss); ?>
                         </section>

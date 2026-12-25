@@ -6,9 +6,9 @@ declare(strict_types=1);
 | Media translations
 |--------------------------------------------------------------------------
 |
-| The media row carries the shared alt text and description. A translation
-| row holds optional overrides for one non-default locale; a blank field
-| falls back to the shared value.
+| The media row carries the shared alt text, description and caption. A
+| translation row holds optional overrides for one non-default locale; a blank
+| field falls back to the shared value.
 */
 
 /**
@@ -35,7 +35,8 @@ function media_translation(int $mediaId, string $locale): ?array
 
 
 /**
- * A media row with the current locale's alt text and description overlaid.
+ * A media row with the current locale's alt text, description and caption
+ * overlaid.
  *
  * Each field falls back separately to the shared value.
  */
@@ -55,6 +56,7 @@ function media_with_locale(array $media, ?string $locale = null): array
 
     $alt = trim((string) ($translation['alt_text'] ?? ''));
     $description = trim((string) ($translation['description'] ?? ''));
+    $caption = trim((string) ($translation['caption'] ?? ''));
 
     if ($alt !== '') {
         $media['alt_text'] = $alt;
@@ -64,7 +66,37 @@ function media_with_locale(array $media, ?string $locale = null): array
         $media['description'] = $description;
     }
 
+    if ($caption !== '') {
+        $media['caption'] = $caption;
+    }
+
     return $media;
+}
+
+/**
+ * Resolved caption for a media id, in the current or supplied locale.
+ *
+ * This takes the same image value render_image() accepts. A locale override
+ * wins when it is set; a blank override falls back to the shared caption, and
+ * URLs or missing media have no caption.
+ */
+function media_caption(mixed $value, ?string $locale = null): string
+{
+    $value = is_scalar($value) ? trim((string) $value) : '';
+
+    if ($value === '' || !ctype_digit($value)) {
+        return '';
+    }
+
+    $media = media_by_id((int) $value);
+
+    if ($media === null) {
+        return '';
+    }
+
+    $media = media_with_locale($media, $locale);
+
+    return trim((string) ($media['caption'] ?? ''));
 }
 
 
@@ -72,7 +104,7 @@ function media_with_locale(array $media, ?string $locale = null): array
  * Translations for a set of media ids, keyed by media id and locale.
  *
  * @param list<int> $mediaIds
- * @return array<int, array<string, array{alt_text: string, description: string}>>
+ * @return array<int, array<string, array{alt_text: string, description: string, caption: string}>>
  */
 function media_translation_map(array $mediaIds): array
 {
@@ -87,7 +119,7 @@ function media_translation_map(array $mediaIds): array
 
     $placeholders = implode(',', array_fill(0, count($ids), '?'));
     $stmt = db()->prepare("
-        SELECT media_id, locale, alt_text, description
+        SELECT media_id, locale, alt_text, description, caption
         FROM media_translations
         WHERE media_id IN ({$placeholders})
         ORDER BY media_id, locale
@@ -100,6 +132,7 @@ function media_translation_map(array $mediaIds): array
         $translations[(int) $row['media_id']][(string) $row['locale']] = [
             'alt_text'    => (string) ($row['alt_text'] ?? ''),
             'description' => (string) ($row['description'] ?? ''),
+            'caption'     => (string) ($row['caption'] ?? ''),
         ];
     }
 
@@ -110,8 +143,8 @@ function media_translation_map(array $mediaIds): array
 /**
  * Save per-locale overrides for one media row.
  *
- * Only enabled non-default locales are accepted. Clearing both fields removes
- * that locale's row, returning it to the shared value.
+ * Only enabled non-default locales are accepted. Clearing all three fields
+ * removes that locale's row, returning it to the shared values.
  */
 function save_media_translations(int $mediaId, array $translations): void
 {
@@ -134,30 +167,31 @@ function save_media_translations(int $mediaId, array $translations): void
 
         $alt = trim((string) ($fields['alt_text'] ?? ''));
         $description = trim((string) ($fields['description'] ?? ''));
+        $caption = trim((string) ($fields['caption'] ?? ''));
 
         if (isset($existing[$locale])) {
-            if ($alt === '' && $description === '') {
+            if ($alt === '' && $description === '' && $caption === '') {
                 $pdo->prepare("DELETE FROM media_translations WHERE media_id = ? AND locale = ?")
                     ->execute([$mediaId, $locale]);
             } else {
                 $pdo->prepare("
                     UPDATE media_translations
-                    SET alt_text = ?, description = ?, updated_at = ?
+                    SET alt_text = ?, description = ?, caption = ?, updated_at = ?
                     WHERE media_id = ? AND locale = ?
-                ")->execute([$alt, $description, $now, $mediaId, $locale]);
+                ")->execute([$alt, $description, $caption, $now, $mediaId, $locale]);
             }
 
             continue;
         }
 
-        if ($alt === '' && $description === '') {
+        if ($alt === '' && $description === '' && $caption === '') {
             continue;
         }
 
         $pdo->prepare("
             INSERT INTO media_translations
-                (media_id, locale, alt_text, description, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?)
-        ")->execute([$mediaId, $locale, $alt, $description, $now, $now]);
+                (media_id, locale, alt_text, description, caption, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+        ")->execute([$mediaId, $locale, $alt, $description, $caption, $now, $now]);
     }
 }

@@ -33,21 +33,101 @@ function seed_media(array $overrides = []): int
         'lqip_base64'   => null,
         'alt_text'      => 'A nice photo',
         'description'   => null,
+        'caption'       => null,
         'created_at'    => $now,
         'updated_at'    => $now,
     ], $overrides);
 
     $stmt = db()->prepare("
         INSERT INTO media (original_name, base_path, mime_type, original_size, width, height,
-                           sizes_json, formats_json, lqip_base64, alt_text, description,
+                           sizes_json, formats_json, lqip_base64, alt_text, description, caption,
                            created_at, updated_at)
         VALUES (:original_name, :base_path, :mime_type, :original_size, :width, :height,
-                :sizes_json, :formats_json, :lqip_base64, :alt_text, :description,
+                :sizes_json, :formats_json, :lqip_base64, :alt_text, :description, :caption,
                 :created_at, :updated_at)
     ");
     $stmt->execute($row);
 
     return (int) db()->lastInsertId();
+}
+
+/**
+ * A small PNG with four coloured quadrants, so rotation and flips are
+ * distinguishable by pixel.
+ */
+function media_test_quadrant_png(string $path, int $width = 40, int $height = 20): void
+{
+    $image = new Imagick();
+    $image->newImage($width, $height, '#ff0000', 'png');
+
+    $draw = new ImagickDraw();
+    $halfWidth  = (int) ceil($width / 2);
+    $halfHeight = (int) ceil($height / 2);
+
+    $draw->setFillColor(new ImagickPixel('#00ff00'));
+    $draw->rectangle($halfWidth, 0, $width - 1, $halfHeight - 1);
+    $draw->setFillColor(new ImagickPixel('#0000ff'));
+    $draw->rectangle(0, $halfHeight, $halfWidth - 1, $height - 1);
+    $draw->setFillColor(new ImagickPixel('#ffff00'));
+    $draw->rectangle($halfWidth, $halfHeight, $width - 1, $height - 1);
+
+    $image->drawImage($draw);
+    $image->setImageFormat('png');
+    $image->writeImage($path);
+    $image->clear();
+    $image->destroy();
+}
+
+/**
+ * The colour of one quadrant of an image, as R, G, B or Y.
+ */
+function media_test_colour_at(string $path, float $x, float $y): string
+{
+    $image = new Imagick($path);
+    $width = $image->getImageWidth();
+    $height = $image->getImageHeight();
+    $pixel = $image->getImagePixelColor(
+        (int) floor($x * ($width - 1)),
+        (int) floor($y * ($height - 1))
+    );
+
+    $red   = $pixel->getColorValue(Imagick::COLOR_RED);
+    $green = $pixel->getColorValue(Imagick::COLOR_GREEN);
+    $blue  = $pixel->getColorValue(Imagick::COLOR_BLUE);
+
+    $image->clear();
+    $image->destroy();
+
+    if ($red > 0.5 && $green < 0.5 && $blue < 0.5) {
+        return 'R';
+    }
+
+    if ($red < 0.5 && $green > 0.5 && $blue < 0.5) {
+        return 'G';
+    }
+
+    if ($red < 0.5 && $green < 0.5 && $blue > 0.5) {
+        return 'B';
+    }
+
+    if ($red > 0.5 && $green > 0.5 && $blue < 0.5) {
+        return 'Y';
+    }
+
+    return '?';
+}
+
+/**
+ * @return array<string, mixed>
+ */
+function media_test_settings(array $overrides = []): array
+{
+    return array_merge([
+        'media_sizes'    => [40, 80, 120],
+        'quality_webp'   => 80,
+        'strip_metadata' => true,
+        'generate_webp'  => false,
+    ], $overrides);
 }
 
 t('media_by_id() is null for unknown ids', function () {
@@ -328,7 +408,7 @@ t('render_image() falls back to the original file when there are no variants', f
     assert_eq('', render_image((string) $pdf));
 });
 
-t('media_with_locale() overlays localized alt text and descriptions', function () {
+t('media_with_locale() overlays localized alt text, descriptions and captions', function () {
     $oldLocales = get_setting('locales');
     $oldLocale  = current_locale();
     $id         = 0;
@@ -346,36 +426,54 @@ t('media_with_locale() overlays localized alt text and descriptions', function (
             'base_path'    => $base,
             'alt_text'     => 'Shared alt',
             'description'  => 'Shared description',
+            'caption'      => 'Shared caption',
             'formats_json' => json_encode([
                 'webp' => ["{$base}/photo-640.webp"],
                 'jpg'  => ["{$base}/photo-640.jpg"],
             ]),
         ]);
 
-        save_media_translations($id, ['sv' => ['alt_text' => 'Svensk alt', 'description' => '']]);
+        save_media_translations($id, [
+            'sv' => ['alt_text' => 'Svensk alt', 'description' => '', 'caption' => 'Svensk bildtext'],
+        ]);
 
         $localized = media_with_locale(media_by_id($id));
 
         assert_eq('Svensk alt', $localized['alt_text']);
         assert_eq('Shared description', $localized['description'], 'a blank field falls back to the shared value');
+        assert_eq('Svensk bildtext', $localized['caption']);
+        assert_eq('Svensk bildtext', media_caption($id), 'the caption helper resolves the locale');
         assert_contains('alt="Svensk alt"', picture($id), 'rendered images use the localized alt text');
         assert_contains('alt="Svensk alt"', render_image((string) $id));
         assert_contains('alt="Custom alt"', picture($id, ['alt' => 'Custom alt']), 'a caller override still wins');
 
-        save_media_translations($id, ['sv' => ['alt_text' => 'Svensk alt', 'description' => 'Svensk beskrivning']]);
+        save_media_translations($id, [
+            'sv' => ['alt_text' => 'Svensk alt', 'description' => 'Svensk beskrivning', 'caption' => ''],
+        ]);
         assert_eq('Svensk beskrivning', media_with_locale(media_by_id($id))['description']);
+        assert_eq('Shared caption', media_caption($id), 'a blank caption falls back to the shared value');
 
         locale_set_current('en');
         assert_eq('Shared alt', media_with_locale(media_by_id($id))['alt_text']);
+        assert_eq('Shared caption', media_caption($id), 'the default locale uses the shared caption');
         assert_contains('alt="Shared alt"', picture($id), 'the default locale uses the shared values');
 
         locale_set_current('sv');
-        save_media_translations($id, ['sv' => ['alt_text' => '', 'description' => '']]);
-        assert_eq(null, media_translation($id, 'sv'), 'clearing both fields removes the translation');
+        save_media_translations($id, [
+            'sv' => ['alt_text' => '', 'description' => '', 'caption' => 'Svensk bildtext'],
+        ]);
+        assert_true(media_translation($id, 'sv') !== null, 'a caption keeps the translation row alive');
         assert_eq('Shared alt', media_with_locale(media_by_id($id))['alt_text']);
+        assert_eq('Svensk bildtext', media_caption($id));
+
+        save_media_translations($id, ['sv' => ['alt_text' => '', 'description' => '', 'caption' => '']]);
+        assert_eq(null, media_translation($id, 'sv'), 'clearing all three fields removes the translation');
+        assert_eq('Shared caption', media_caption($id));
 
         save_media_translations($id, ['en' => ['alt_text' => 'Not stored']]);
         assert_eq(null, media_translation($id, 'en'), 'the default locale is not stored as a translation');
+        assert_eq('', media_caption('https://example.test/photo.jpg'), 'a URL has no media caption');
+        assert_eq('', media_caption(999999), 'a missing media row has no caption');
 
         $fallbackBase = '2026/03/loc00002';
         $fallbackId = seed_media([
@@ -474,8 +572,8 @@ t('media_delete() removes the row and the folder, and refuses bad input', functi
     $insert->execute(['name' => 'delete-me.jpg', 'base' => $base, 'now' => $now]);
     $id = (int) db()->lastInsertId();
     db()->prepare("
-        INSERT INTO media_translations (media_id, locale, alt_text, description, created_at, updated_at)
-        VALUES (?, 'sv', 'Svensk alt', '', ?, ?)
+        INSERT INTO media_translations (media_id, locale, alt_text, description, caption, created_at, updated_at)
+        VALUES (?, 'sv', 'Svensk alt', '', 'Svensk bildtext', ?, ?)
     ")->execute([$id, $now, $now]);
 
     assert_eq('deleted', media_delete($id));
@@ -653,6 +751,210 @@ t('media usage and referenced paths include translations with their locale', fun
         }
 
         locale_set_current($oldLocale);
+    }
+});
+
+t('only raster images are editable', function () {
+    assert_true(media_is_editable_image(['mime_type' => 'image/jpeg']), 'a JPEG can be edited');
+    assert_false(media_is_editable_image(['mime_type' => 'image/svg+xml']), 'SVG is not rasterized for editing');
+    assert_false(media_is_editable_image(['mime_type' => 'application/pdf']), 'non-images are not edited');
+});
+
+t('image transforms round-trip and reject malformed input', function () {
+    $defaults = media_transform_defaults();
+
+    assert_eq(null, media_transform_encode($defaults), 'the default transform stores as null');
+
+    $transform = [
+        'rotate' => 90,
+        'flip_h' => true,
+        'flip_v' => false,
+        'crop'   => ['x' => 0.1, 'y' => 0.2, 'width' => 0.5, 'height' => 0.4],
+        'focal'  => ['x' => 0.25, 'y' => 0.75],
+    ];
+    $encoded = media_transform_encode($transform);
+
+    assert_true(is_string($encoded), 'a non-default transform is stored');
+    assert_eq($transform, media_transform_from_json($encoded));
+
+    assert_eq(null, media_transform_from_json('not json'));
+    assert_eq(null, media_transform_from_json('{"rotate":45}'));
+    assert_eq(
+        null,
+        media_transform_from_json('{"crop":{"x":0.8,"y":0,"width":0.3,"height":1}}'),
+        'a crop outside the image is refused'
+    );
+
+    $focalOnly = $defaults;
+    $focalOnly['focal'] = ['x' => 0.2, 'y' => 0.2];
+    assert_false(
+        media_transform_pixels_differ($defaults, $focalOnly),
+        'moving only the focal point does not need the variants rebuilt'
+    );
+
+    $rotated = $defaults;
+    $rotated['rotate'] = 90;
+    assert_true(media_transform_pixels_differ($defaults, $rotated), 'rotation changes the pixels');
+});
+
+t('media_regenerate_image() crops the ladder and removes stale files', function () {
+    $base = '2026/12/edit' . bin2hex(random_bytes(4));
+    $dir  = STORAGE_PATH . '/media/' . $base;
+
+    try {
+        @mkdir($dir . '/source', 0775, true);
+
+        $source = $dir . '/source/photo.png';
+        media_test_quadrant_png($source, 200, 100);
+        $sourceHash = md5_file($source);
+
+        file_put_contents($dir . '/photo-999.png', 'stale');
+
+        $media = [
+            'base_path'      => $base,
+            'original_name'  => 'photo.png',
+            'mime_type'      => 'image/png',
+            'source_path'    => $base . '/source/photo.png',
+            'formats_json'   => json_encode(['png' => [$base . '/photo-999.png']]),
+            'transform_json' => media_transform_encode([
+                'rotate' => 0,
+                'flip_h' => false,
+                'flip_v' => false,
+                'crop'   => ['x' => 0.25, 'y' => 0.25, 'width' => 0.5, 'height' => 0.5],
+                'focal'  => ['x' => 0.5, 'y' => 0.5],
+            ]),
+        ];
+
+        $result = media_regenerate_image($media, media_test_settings());
+
+        assert_eq(100, $result['width']);
+        assert_eq(50, $result['height']);
+        assert_eq(
+            [$base . '/photo.png', $base . '/photo-40.png', $base . '/photo-80.png'],
+            $result['formats']['png'] ?? []
+        );
+        assert_eq(['width' => 100, 'height' => 50], $result['sizes'][100] ?? null);
+        assert_eq(['width' => 40, 'height' => 20], $result['sizes'][40] ?? null);
+        assert_eq(['width' => 80, 'height' => 40], $result['sizes'][80] ?? null);
+        assert_true(str_starts_with((string) $result['lqip'], 'data:image/jpeg;base64,'));
+
+        assert_true(is_file(STORAGE_PATH . '/media/' . $base . '/photo.png'));
+        assert_true(is_file(STORAGE_PATH . '/media/' . $base . '/photo-40.png'));
+        assert_true(is_file(STORAGE_PATH . '/media/' . $base . '/photo-80.png'));
+        assert_false(is_file(STORAGE_PATH . '/media/' . $base . '/photo-999.png'), 'the stale file is removed');
+        assert_eq($sourceHash, md5_file($source), 'the source file is untouched');
+        assert_eq($base . '/source/photo.png', $result['source_path']);
+    } finally {
+        if (is_dir($dir)) {
+            delete_media_directory($dir);
+        }
+    }
+});
+
+t('media_regenerate_image() applies rotation and flip orientation', function () {
+    $cases = [
+        'rot90' => [90, false, false, 20, 40, ['B', 'R', 'Y', 'G']],
+        'rot180' => [180, false, false, 40, 20, ['Y', 'B', 'G', 'R']],
+        'rot270' => [270, false, false, 20, 40, ['G', 'Y', 'R', 'B']],
+        'flip-horizontal' => [0, true, false, 40, 20, ['G', 'R', 'Y', 'B']],
+        'flip-vertical' => [0, false, true, 40, 20, ['B', 'Y', 'R', 'G']],
+    ];
+
+    foreach ($cases as $name => [$rotate, $flipH, $flipV, $expectWidth, $expectHeight, $colours]) {
+        $base = '2026/12/' . preg_replace('/[^a-z0-9]/', '', $name) . bin2hex(random_bytes(3));
+        $dir  = STORAGE_PATH . '/media/' . $base;
+
+        try {
+            @mkdir($dir . '/source', 0775, true);
+
+            $source = $dir . '/source/quad.png';
+            media_test_quadrant_png($source, 40, 20);
+
+            $media = [
+                'base_path'      => $base,
+                'original_name'  => 'quad.png',
+                'mime_type'      => 'image/png',
+                'source_path'    => $base . '/source/quad.png',
+                'formats_json'   => '{}',
+                'transform_json' => media_transform_encode([
+                    'rotate' => $rotate,
+                    'flip_h' => $flipH,
+                    'flip_v' => $flipV,
+                    'crop'   => ['x' => 0, 'y' => 0, 'width' => 1, 'height' => 1],
+                    'focal'  => ['x' => 0.5, 'y' => 0.5],
+                ]),
+            ];
+
+            $result = media_regenerate_image($media, media_test_settings());
+            $path   = STORAGE_PATH . '/media/' . $result['formats']['png'][0];
+
+            assert_eq($expectWidth, $result['width'], "{$name} width");
+            assert_eq($expectHeight, $result['height'], "{$name} height");
+            assert_eq(
+                $colours,
+                [
+                    media_test_colour_at($path, 0.25, 0.25),
+                    media_test_colour_at($path, 0.75, 0.25),
+                    media_test_colour_at($path, 0.25, 0.75),
+                    media_test_colour_at($path, 0.75, 0.75),
+                ],
+                "{$name} orientation"
+            );
+        } finally {
+            if (is_dir($dir)) {
+                delete_media_directory($dir);
+            }
+        }
+    }
+});
+
+t('media_ensure_source() copies the largest existing file for a legacy row', function () {
+    $base = '2026/12/legacy' . bin2hex(random_bytes(4));
+    $dir  = STORAGE_PATH . '/media/' . $base;
+
+    try {
+        @mkdir($dir, 0775, true);
+
+        $largest = $dir . '/photo-640.png';
+        media_test_quadrant_png($largest, 80, 40);
+        $largestHash = md5_file($largest);
+
+        $media = [
+            'base_path'      => $base,
+            'original_name'  => 'photo.png',
+            'mime_type'      => 'image/png',
+            'width'          => 80,
+            'height'         => 40,
+            'formats_json'   => json_encode(['png' => [$base . '/photo-640.png']]),
+            'source_path'    => null,
+            'transform_json' => null,
+        ];
+
+        $source = media_ensure_source($media);
+
+        assert_true(is_array($source), 'a source is created');
+        assert_eq($base . '/source/photo.png', $source['relative']);
+        assert_true(is_file($source['absolute']));
+        assert_eq($largestHash, md5_file($source['absolute']), 'the largest file is the source');
+
+        $media['source_path']    = $source['relative'];
+        $media['transform_json'] = media_transform_encode([
+            'rotate' => 0,
+            'flip_h' => false,
+            'flip_v' => false,
+            'crop'   => ['x' => 0, 'y' => 0, 'width' => 0.5, 'height' => 0.5],
+            'focal'  => ['x' => 0.5, 'y' => 0.5],
+        ]);
+
+        $result = media_regenerate_image($media, media_test_settings());
+
+        assert_eq(40, $result['width']);
+        assert_eq(20, $result['height']);
+        assert_true(is_file($source['absolute']), 'the source survives the rebuild');
+    } finally {
+        if (is_dir($dir)) {
+            delete_media_directory($dir);
+        }
     }
 });
 

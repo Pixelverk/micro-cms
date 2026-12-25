@@ -3477,6 +3477,81 @@ button.sidebar-link {
     display: flex;
 }
 
+/* Image editor: the source with a crop frame and focal dot, above the details
+   form. The crop frame's large shadow dims everything outside the selection. */
+.media-preview-area {
+    display: block;
+}
+
+.media-edit {
+    display: block;
+}
+
+.media-edit[hidden] {
+    display: none;
+}
+
+.media-edit-stage {
+    position: relative;
+    max-width: 100%;
+    margin: 0 auto;
+    overflow: hidden;
+    border-radius: var(--radius-sm);
+    background: var(--surface-muted);
+}
+
+.media-edit-canvas {
+    display: block;
+}
+
+.media-crop-box {
+    position: absolute;
+    border: 2px solid #fff;
+    box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.45);
+    box-sizing: border-box;
+    cursor: move;
+    touch-action: none;
+}
+
+.media-crop-handle {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: 16px;
+    height: 16px;
+    background: #fff;
+    border: 1px solid var(--border-strong);
+    cursor: nwse-resize;
+    touch-action: none;
+}
+
+.media-focal-point {
+    position: absolute;
+    z-index: 1;
+    width: 18px;
+    height: 18px;
+    margin: -9px 0 0 -9px;
+    border: 2px solid #fff;
+    border-radius: 50%;
+    background: var(--primary);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+    cursor: grab;
+    touch-action: none;
+}
+
+.media-edit-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.75rem;
+}
+
+.media-edit-controls select {
+    width: auto;
+    min-width: 8rem;
+}
+
 /*   7.10 Image picker (moved out of admin/partials/image-picker.php) */
 
 /* Search box above the grid inside the picker modal. */

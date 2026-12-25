@@ -19,9 +19,23 @@ $settings = load_settings();
 $replaceId    = !empty($_POST['replace_id']) ? (int)$_POST['replace_id'] : null;
 $altText      = trim($_POST['alt_text'] ?? '');
 $description  = trim($_POST['description'] ?? '');
+$caption      = trim($_POST['caption'] ?? '');
 $translations = is_array($_POST['translations'] ?? null) ? $_POST['translations'] : [];
 $file         = $_FILES['file'] ?? null;
 $hasNewUpload = $file && $file['error'] === UPLOAD_ERR_OK;
+
+// The image editor posts its crop/rotation state as one JSON field. Its
+// absence means an older form that only edits alt text or replaces a file.
+$transformInput  = isset($_POST['transform']) && is_string($_POST['transform']) ? trim($_POST['transform']) : '';
+$postedTransform = null;
+
+if ($transformInput !== '') {
+    $postedTransform = media_transform_from_json($transformInput);
+
+    if ($postedTransform === null) {
+        redirect_with_toast('media', 'error', admin_trans('media_error_transform'));
+    }
+}
 
 // ----------------------------
 // Config from settings
@@ -43,20 +57,6 @@ $allowedMimeTypes = [
     'webm' => ['video/webm'],
 ];
 
-$imageQuality = (int)($settings['quality_webp'] ?? 80);
-$stripMeta    = (bool)($settings['strip_metadata'] ?? true);
-$generateWebp = (bool)($settings['generate_webp'] ?? true);
-
-$defaultWidths = [320, 640, 1280];
-$sizesSetting = $settings['media_sizes'] ?? null;
-if (is_string($sizesSetting) && trim($sizesSetting) !== '') {
-     $imageWidths = array_map('intval', array_filter(array_map('trim', explode(',', $sizesSetting))));
-} elseif (is_array($sizesSetting) && !empty($sizesSetting)) {
-    $imageWidths = array_map('intval', $sizesSetting);
-} else {
-    $imageWidths = $defaultWidths;
-}
-
 // ----------------------------
 // Initialize variables
 // ----------------------------
@@ -65,6 +65,8 @@ $originalSize = $width = $height = null;
 $formats = [];
 $sizes = [];
 $lqip = null;
+$sourcePath = null;
+$transformJson = null;
 
 // ----------------------------
 // Handle file upload
@@ -126,65 +128,43 @@ if ($hasNewUpload) {
     $isImage = str_starts_with($mimeType, 'image/');
 
     if ($isImage) {
-        $img = new Imagick($targetOriginal);
-        if (method_exists($img, 'autoOrient')) $img->autoOrient();
+        // The untouched upload becomes the source, separate from the generated
+        // variant ladder. The full-size variant still lands at the old path.
+        $sourceRelative = "{$relativeBasePath}/source/{$baseName}.{$extension}";
+        $sourceAbsolute = STORAGE_PATH . '/media/' . $sourceRelative;
+        $sourceFolder   = dirname($sourceAbsolute);
 
-        // CMYK → RGB
-        if ($img->getImageColorspace() === Imagick::COLORSPACE_CMYK) {
-            $img->transformImageColorspace(Imagick::COLORSPACE_RGB);
+        if (!is_dir($sourceFolder) && !mkdir($sourceFolder, 0775, true)) {
+            redirect_with_toast('media', 'error', admin_trans('media_error_move'));
         }
 
-        $origWidth = $img->getImageWidth();
-        $origHeight = $img->getImageHeight();
-        $maxOrigWidth = max($imageWidths);
-        if ($origWidth > $maxOrigWidth) {
-            $img->thumbnailImage($maxOrigWidth, 0);
-            $processedOriginal = "{$targetOriginal}.proc.jpg";
-            $img->setImageFormat('jpeg');
-            $img->writeImage($processedOriginal);
-        } else {
-            $processedOriginal = $targetOriginal;
+        if (!@rename($targetOriginal, $sourceAbsolute)) {
+            redirect_with_toast('media', 'error', admin_trans('media_error_move'));
         }
 
-        $width = $img->getImageWidth();
-        $height = $img->getImageHeight();
-        $img->clear();
-        $img->destroy();
+        $sourcePath = $sourceRelative;
 
-        $formats = [];
-        $sizes = [];
-        $formatsToGenerate = $generateWebp ? ['webp', $extension] : [$extension];
-
-        // A webp upload is already in the generated format: listing it twice
-        // would write the whole ladder twice and encode every variant again.
-        $formatsToGenerate = array_values(array_unique($formatsToGenerate));
-
-        foreach ($formatsToGenerate as $fmt) {
-            // Always create at least one file for this format
-            $dest = "{$targetDir}/{$baseName}.{$fmt}";
-            try {
-                $resized = save_resized_image($targetOriginal, $dest, $width, $fmt, $imageQuality, $stripMeta);
-                $formats[$fmt][] = "{$relativeBasePath}/{$baseName}.{$fmt}";
-                $sizes[$width] = ['width' => $resized['width'], 'height' => $resized['height']];
-            } catch (Exception $e) {
-                error_log("FORMAT FAILED: {$targetOriginal} | format {$fmt} | " . $e->getMessage());
-            }
-
-            // Then also generate additional widths if larger than 1px
-            foreach ($imageWidths as $w) {
-                if ($w >= $width) continue; // skip sizes larger than original (optional)
-                $destW = "{$targetDir}/{$baseName}-{$w}.{$fmt}";
-                try {
-                    $resized = save_resized_image($targetOriginal, $destW, $w, $fmt, $imageQuality, $stripMeta);
-                    $formats[$fmt][] = "{$relativeBasePath}/{$baseName}-{$w}.{$fmt}";
-                    $sizes[$w] = ['width' => $resized['width'], 'height' => $resized['height']];
-                } catch (Exception $e) {
-                    error_log("RESIZE FAILED: {$targetOriginal} | width {$w} | format {$fmt} | " . $e->getMessage());
-                }
-            }
+        try {
+            $generated = media_regenerate_image([
+                'base_path'      => $relativeBasePath,
+                'original_name'  => $originalName,
+                'mime_type'      => $mimeType,
+                'source_path'    => $sourcePath,
+                'formats_json'   => '{}',
+                'transform_json' => null,
+            ], $settings);
+        } catch (Throwable $exception) {
+            debug_log('media upload generation failed: ' . $exception->getMessage());
+            redirect_with_toast('media', 'error', admin_trans('media_error_image'));
         }
 
-        $lqip = generate_lqip($processedOriginal);
+        $width        = $generated['width'];
+        $height       = $generated['height'];
+        $formats      = $generated['formats'];
+        $sizes        = $generated['sizes'];
+        $lqip         = $generated['lqip'];
+        $sourcePath   = $generated['source_path'];
+        $transformJson = null;
     } else {
         // Non-images: just store original
         $formats = [$extension => ["{$relativeBasePath}/{$baseName}.{$extension}"]];
@@ -212,8 +192,38 @@ if ($replaceId) {
         $originalSize = $existing['original_size'];
         $width = $existing['width'];
         $height = $existing['height'];
-        $formats = json_decode($existing['formats_json'], true) ?? [];
+        $formats = json_decode((string) $existing['formats_json'], true) ?? [];
+        $sizes = json_decode((string) $existing['sizes_json'], true) ?? [];
         $lqip = $existing['lqip_base64'];
+        $sourcePath = $existing['source_path'] ?? null;
+        $transformJson = $existing['transform_json'] ?? null;
+
+        if ($postedTransform !== null && media_is_editable_image($existing)) {
+            $oldTransform = media_transform_decode($existing['transform_json'] ?? null);
+
+            if ($oldTransform !== $postedTransform) {
+                if (media_transform_pixels_differ($oldTransform, $postedTransform)) {
+                    $row = $existing;
+                    $row['transform_json'] = media_transform_encode($postedTransform);
+
+                    try {
+                        $generated = media_regenerate_image($row, $settings);
+                    } catch (Throwable $exception) {
+                        debug_log('media transform failed: ' . $exception->getMessage());
+                        redirect_with_toast('media', 'error', admin_trans('media_error_image'));
+                    }
+
+                    $sourcePath = $generated['source_path'];
+                    $width = $generated['width'];
+                    $height = $generated['height'];
+                    $formats = $generated['formats'];
+                    $sizes = $generated['sizes'];
+                    $lqip = $generated['lqip'];
+                }
+
+                $transformJson = media_transform_encode($postedTransform);
+            }
+        }
     } else {
         // Delete the old folder safely
         $oldFolder = realpath(STORAGE_PATH . '/media/' . $existing['base_path']);
@@ -231,9 +241,13 @@ if ($replaceId) {
             width         = ?,
             height        = ?,
             formats_json  = ?,
+            sizes_json    = ?,
             lqip_base64   = ?,
+            source_path   = ?,
+            transform_json = ?,
             alt_text      = ?,
             description   = ?,
+            caption       = ?,
             updated_at    = ?
         WHERE id = ?
     ");
@@ -246,9 +260,13 @@ if ($replaceId) {
         $width,
         $height,
         json_encode($formats, JSON_UNESCAPED_SLASHES),
+        json_encode($sizes, JSON_UNESCAPED_SLASHES),
         $lqip,
+        $sourcePath,
+        $transformJson,
         $altText,
         $description,
+        $caption,
         $now,
         $replaceId
     ]);
@@ -259,6 +277,8 @@ if ($replaceId) {
         INSERT INTO media (
             original_name,
             base_path,
+            source_path,
+            transform_json,
             mime_type,
             original_size,
             width,
@@ -268,14 +288,17 @@ if ($replaceId) {
             lqip_base64,
             alt_text,
             description,
+            caption,
             created_at,
             updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ");
 
     $stmt->execute([
         $originalName,
         $relativeBasePath,
+        $sourcePath,
+        $transformJson,
         $mimeType,
         $originalSize,
         $width,
@@ -285,6 +308,7 @@ if ($replaceId) {
         $lqip,
         $altText,
         $description,
+        $caption,
         $now,
         $now
     ]);

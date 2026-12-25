@@ -252,6 +252,327 @@ function media_url_from_row(array $media, ?int $width = null, ?string $format = 
     return $best ? url('media/' . $best) : '';
 }
 
+/**
+ * Absolute path to a file inside storage/media, or null when it is unsafe or
+ * missing.
+ */
+function media_absolute_path(string $relative): ?string
+{
+    $root = realpath(STORAGE_PATH . '/media');
+
+    if ($root === false) {
+        return null;
+    }
+
+    $relative = ltrim(str_replace('\\', '/', $relative), '/');
+
+    if ($relative === '' || str_contains($relative, '..')) {
+        return null;
+    }
+
+    $path = realpath($root . '/' . $relative);
+
+    return $path !== false && str_starts_with($path, $root . '/') && is_file($path) ? $path : null;
+}
+
+/**
+ * The absolute folder a media row's base_path names.
+ */
+function media_base_directory(string $basePath): ?string
+{
+    $root = realpath(STORAGE_PATH . '/media');
+
+    if ($root === false) {
+        return null;
+    }
+
+    $basePath = trim(str_replace('\\', '/', $basePath), '/');
+
+    if ($basePath === '' || str_contains($basePath, '..')) {
+        return null;
+    }
+
+    $directory = realpath($root . '/' . $basePath);
+
+    return $directory !== false && str_starts_with($directory, $root . '/') && is_dir($directory)
+        ? $directory
+        : null;
+}
+
+/**
+ * The largest generated file of a media row, relative to storage/media.
+ */
+function media_largest_variant_path(array $media): ?string
+{
+    $best      = null;
+    $bestWidth = -1;
+
+    foreach (media_formats($media) as $paths) {
+        foreach ((array) $paths as $path) {
+            if (!is_string($path) || $path === '') {
+                continue;
+            }
+
+            $width = preg_match('/-(\d+)\.[a-z0-9]+$/i', $path, $matches)
+                ? (int) $matches[1]
+                : (int) ($media['width'] ?? 0);
+
+            if ($width > $bestWidth) {
+                $best      = $path;
+                $bestWidth = $width;
+            }
+        }
+    }
+
+    if ($best !== null) {
+        return $best;
+    }
+
+    // Rows from before the variant ladder only have their uploaded file.
+    $original  = (string) ($media['original_name'] ?? '');
+    $basePath  = trim((string) ($media['base_path'] ?? ''), '/');
+    $baseName  = sanitize_slug(pathinfo($original, PATHINFO_FILENAME));
+    $extension = strtolower(pathinfo($original, PATHINFO_EXTENSION));
+
+    return $basePath !== '' && $baseName !== '' && $extension !== ''
+        ? "{$basePath}/{$baseName}.{$extension}"
+        : null;
+}
+
+/**
+ * The image the inspector edits: the untouched source, or the largest existing
+ * file when an older row has no source yet.
+ */
+function media_edit_source_url(array $media): string
+{
+    $source = trim((string) ($media['source_path'] ?? ''), '/');
+
+    if ($source !== '' && media_absolute_path($source) !== null) {
+        return url('media/' . $source);
+    }
+
+    $largest = media_largest_variant_path($media);
+
+    return $largest !== null && media_absolute_path($largest) !== null
+        ? url('media/' . $largest)
+        : '';
+}
+
+/**
+ * SVG stays an image for rendering, but it is not rasterized for editing.
+ */
+function media_is_editable_image(array $media): bool
+{
+    return media_is_image($media) && (string) ($media['mime_type'] ?? '') !== 'image/svg+xml';
+}
+
+/**
+ * The canonical transform values for an image with no edits.
+ *
+ * The crop rectangle and the focal point are normalised to 0..1. Rotation is
+ * clockwise in 90-degree steps, applied after the flips; the crop applies to
+ * that oriented image.
+ *
+ * @return array{rotate: int, flip_h: bool, flip_v: bool, crop: array{x: float, y: float, width: float, height: float}, focal: array{x: float, y: float}}
+ */
+function media_transform_defaults(): array
+{
+    return [
+        'rotate' => 0,
+        'flip_h' => false,
+        'flip_v' => false,
+        'crop'   => ['x' => 0.0, 'y' => 0.0, 'width' => 1.0, 'height' => 1.0],
+        'focal'  => ['x' => 0.5, 'y' => 0.5],
+    ];
+}
+
+function media_transform_clamp(float $value, float $min, float $max): float
+{
+    return max($min, min($max, $value));
+}
+
+function media_transform_round(float $value): float
+{
+    return round($value, 6);
+}
+
+/**
+ * Fill in defaults and bring stored transform values back into range.
+ */
+function media_transform_normalize(array $data): array
+{
+    $defaults = media_transform_defaults();
+
+    $rotate = is_numeric($data['rotate'] ?? null) ? ((int) $data['rotate'] % 360 + 360) % 360 : 0;
+
+    if (!in_array($rotate, [0, 90, 180, 270], true)) {
+        $rotate = 0;
+    }
+
+    $cropData = is_array($data['crop'] ?? null) ? $data['crop'] : [];
+    $x        = media_transform_clamp((float) ($cropData['x'] ?? 0), 0.0, 1.0);
+    $y        = media_transform_clamp((float) ($cropData['y'] ?? 0), 0.0, 1.0);
+    $width    = media_transform_clamp((float) ($cropData['width'] ?? 1), 0.0, 1.0);
+    $height   = media_transform_clamp((float) ($cropData['height'] ?? 1), 0.0, 1.0);
+
+    if ($width <= 0.0 || $height <= 0.0) {
+        $x = $y = 0.0;
+        $width = $height = 1.0;
+    } else {
+        $width  = min($width, 1.0 - $x);
+        $height = min($height, 1.0 - $y);
+    }
+
+    $focalData = is_array($data['focal'] ?? null) ? $data['focal'] : [];
+
+    return [
+        'rotate' => $rotate,
+        'flip_h' => !empty($data['flip_h']),
+        'flip_v' => !empty($data['flip_v']),
+        'crop'   => [
+            'x'      => media_transform_round($x),
+            'y'      => media_transform_round($y),
+            'width'  => media_transform_round($width),
+            'height' => media_transform_round($height),
+        ],
+        'focal' => [
+            'x' => media_transform_round(media_transform_clamp((float) ($focalData['x'] ?? $defaults['focal']['x']), 0.0, 1.0)),
+            'y' => media_transform_round(media_transform_clamp((float) ($focalData['y'] ?? $defaults['focal']['y']), 0.0, 1.0)),
+        ],
+    ];
+}
+
+/**
+ * Decode a stored transform, tolerating old or missing values.
+ */
+function media_transform_decode(?string $json): array
+{
+    if ($json === null || trim($json) === '') {
+        return media_transform_defaults();
+    }
+
+    $data = json_decode($json, true);
+
+    return is_array($data) ? media_transform_normalize($data) : media_transform_defaults();
+}
+
+/**
+ * Parse a transform posted by the editor, or null when it is malformed.
+ */
+function media_transform_from_json(string $json): ?array
+{
+    $data = json_decode($json, true);
+
+    if (!is_array($data)) {
+        return null;
+    }
+
+    if (array_key_exists('rotate', $data)) {
+        $raw = $data['rotate'];
+
+        if (!is_int($raw) && !(is_float($raw) && floor($raw) === $raw)) {
+            return null;
+        }
+
+        $rotate = ((int) $raw % 360 + 360) % 360;
+
+        if (!in_array($rotate, [0, 90, 180, 270], true)) {
+            return null;
+        }
+    }
+
+    foreach (['flip_h', 'flip_v'] as $flip) {
+        if (array_key_exists($flip, $data) && !is_bool($data[$flip])) {
+            return null;
+        }
+    }
+
+    if (array_key_exists('crop', $data)) {
+        if (!is_array($data['crop'])) {
+            return null;
+        }
+
+        foreach (['x', 'y', 'width', 'height'] as $key) {
+            if (!isset($data['crop'][$key]) || !is_numeric($data['crop'][$key])) {
+                return null;
+            }
+        }
+
+        $x = (float) $data['crop']['x'];
+        $y = (float) $data['crop']['y'];
+        $w = (float) $data['crop']['width'];
+        $h = (float) $data['crop']['height'];
+
+        if ($x < 0.0 || $y < 0.0 || $x > 1.0 || $y > 1.0 || $w <= 0.0 || $h <= 0.0
+            || $x + $w > 1.000001 || $y + $h > 1.000001
+        ) {
+            return null;
+        }
+    }
+
+    if (array_key_exists('focal', $data)) {
+        if (!is_array($data['focal'])) {
+            return null;
+        }
+
+        foreach (['x', 'y'] as $key) {
+            if (!isset($data['focal'][$key]) || !is_numeric($data['focal'][$key])) {
+                return null;
+            }
+
+            if ((float) $data['focal'][$key] < 0.0 || (float) $data['focal'][$key] > 1.0) {
+                return null;
+            }
+        }
+    }
+
+    return media_transform_normalize($data);
+}
+
+/**
+ * Store null for the untouched default so old rows and fresh images share one
+ * representation.
+ */
+function media_transform_encode(array $transform): ?string
+{
+    $normalized = media_transform_normalize($transform);
+
+    if (media_transform_is_default($normalized)) {
+        return null;
+    }
+
+    $json = json_encode($normalized, JSON_UNESCAPED_SLASHES);
+
+    return $json !== false ? $json : null;
+}
+
+function media_transform_is_default(array $transform): bool
+{
+    return $transform == media_transform_defaults();
+}
+
+/**
+ * Only pixel-affecting edits need the variant ladder rebuilt.
+ */
+function media_transform_pixels_differ(array $before, array $after): bool
+{
+    return (int) $before['rotate'] !== (int) $after['rotate']
+        || (bool) $before['flip_h'] !== (bool) $after['flip_h']
+        || (bool) $before['flip_v'] !== (bool) $after['flip_v']
+        || $before['crop'] != $after['crop'];
+}
+
+/**
+ * Does this transform do more than store a focal point?
+ */
+function media_transform_changes_image(array $transform): bool
+{
+    return (int) $transform['rotate'] !== 0
+        || !empty($transform['flip_h'])
+        || !empty($transform['flip_v'])
+        || $transform['crop'] != media_transform_defaults()['crop'];
+}
+
 
 /**
  * Is this media row renderable as an image?

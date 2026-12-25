@@ -204,22 +204,27 @@ from the **Trash** tab. Trashing a page also trashes the pages nested under it.
 ## 8. Media
 
 Upload images, PDFs or video in **Media**. Give each image **alt text** so it is
-accessible and searchable, and an optional description.
+accessible and searchable, plus an optional description and caption.
 
 * Uploads are resized into several widths and converted to WebP where possible,
-  with a JPEG or PNG fallback; the original is kept.
+  with a JPEG or PNG fallback. The untouched original is kept as the editable
+  source.
 * Selecting a file opens an inspector with the preview, name, size, upload date,
-  alt text, description and an optional replacement file. When more than one
-  language is enabled, language tabs (including the default language) switch
-  between the shared alt text/description and each translation; leave a
-  translation blank to use the shared value.
+  alt text, description, caption, crop/rotate/flip controls with a focal point,
+  and an optional replacement file. Saving an edit regenerates every width and
+  format and the placeholder; replacing the file resets the crop and rotation.
+  When more than one language is enabled, language tabs (including the default
+  language) switch between the shared alt text/description/caption and each
+  translation; leave a translation blank to use the shared value.
 * Rendered image alt text follows the page's language; a language without an
   override falls back to the shared alt text.
+* A caption is shown only where the theme opts in. The stock theme shows it
+  under the blog featured image and in the portfolio gallery.
 * **Choose size/format** lists every stored variant with its pixel dimensions,
   and **Copy URL** puts the chosen one on your clipboard.
 * Deleting a file that content still uses would break that content, so the
   confirmation names what uses it — content, settings and menus — first.
-* Media has a search box (name, alt text or description).
+* Media has a search box (name, alt text, description or caption).
 * **Authors** may pick from the library but cannot upload or delete.
 
 ---

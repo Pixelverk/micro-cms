@@ -38,7 +38,13 @@ if (!$images) {
             <?php if ($images): ?>
                 <div class="row gx-5">
                     <?php foreach ($images as $index => $image): ?>
-                        <div class="<?= $index === 0 ? 'col-12' : 'col-lg-6' ?>"><?= render_image($image, ['class' => 'img-fluid rounded-3 mb-5', 'alt' => $page['title'] ?? '']) ?></div>
+                        <div class="<?= $index === 0 ? 'col-12' : 'col-lg-6' ?>">
+                            <?php $caption = media_caption($image); ?>
+                            <figure class="mb-5">
+                                <?= render_image($image, ['class' => 'img-fluid rounded-3', 'alt' => $page['title'] ?? '']) ?>
+                                <?php if ($caption !== ''): ?><figcaption class="media-caption"><?= e($caption) ?></figcaption><?php endif; ?>
+                            </figure>
+                        </div>
                     <?php endforeach; ?>
                 </div>
             <?php endif; ?>

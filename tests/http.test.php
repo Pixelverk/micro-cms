@@ -729,6 +729,167 @@ t('the media inspector reads variant dimensions from the stored sizes', function
     assert_contains('&quot;width&quot;:641', $page, 'the stored size is used rather than the files on disk');
 });
 
+t('the media editor saves a transform, clears the cache and resets on replace', function () use ($base) {
+    $settings = load_settings();
+    $keys = ['media_sizes', 'generate_webp', 'quality_webp', 'strip_metadata'];
+    $old = [];
+
+    foreach ($keys as $key) {
+        $old[$key] = array_key_exists($key, $settings) ? $settings[$key] : null;
+    }
+
+    $first  = test_tmp_root() . '/media-edit-' . bin2hex(random_bytes(4)) . '.png';
+    $second = test_tmp_root() . '/media-edit-' . bin2hex(random_bytes(4)) . '.png';
+    $cache  = STORAGE_PATH . '/cache/media-edit-test-' . bin2hex(random_bytes(4)) . '.html';
+    $mediaId = 0;
+
+    try {
+        save_settings([
+            'media_sizes'    => [40, 80, 120],
+            'generate_webp'  => false,
+            'quality_webp'   => 80,
+            'strip_metadata' => true,
+        ]);
+
+        $makeImage = static function (string $path, int $width, int $height): void {
+            $image = new Imagick();
+            $image->newImage($width, $height, '#336699', 'png');
+            $image->setImageFormat('png');
+            $image->writeImage($path);
+            $image->clear();
+            $image->destroy();
+        };
+
+        $makeImage($first, 200, 100);
+        $makeImage($second, 80, 40);
+
+        $nameA = 'media-edit-' . bin2hex(random_bytes(3)) . '.png';
+        $nameB = 'media-edit-' . bin2hex(random_bytes(3)) . '.png';
+
+        http_login($base);
+        $token = http_csrf_token($base, '/admin/media');
+
+        [$status] = http('POST', $base . '/admin/media/save', true, [
+            '_token'      => $token,
+            'alt_text'    => 'Before edit',
+            'description' => 'Original description',
+            'file'        => new CURLFile($first, 'image/png', $nameA),
+        ]);
+
+        assert_eq(302, $status, 'the image uploads');
+
+        $find = db()->prepare('SELECT * FROM media WHERE original_name = ? ORDER BY id DESC LIMIT 1');
+        $find->execute([$nameA]);
+        $row = $find->fetch(PDO::FETCH_ASSOC);
+
+        assert_true(is_array($row), 'the media row is created');
+        $mediaId = (int) $row['id'];
+
+        assert_true(!empty($row['source_path']), 'the upload keeps a source');
+        $source = STORAGE_PATH . '/media/' . $row['source_path'];
+        assert_true(is_file($source), 'the source file exists');
+        assert_eq(md5_file($first), md5_file($source), 'the source is the untouched upload');
+        assert_eq(null, $row['transform_json']);
+        assert_eq(120, (int) $row['width'], 'the full-size variant is capped at the largest width');
+        assert_true(!empty($row['lqip_base64']), 'the upload has a placeholder');
+
+        [$status, $mediaPage] = http('GET', $base . '/admin/media?q=' . rawurlencode($nameA), true);
+        assert_eq(200, $status);
+        assert_contains('id="media-edit"', $mediaPage, 'the inspector carries the image editor');
+        assert_contains('name="transform"', $mediaPage, 'the transform field is present');
+        assert_contains('name="file"', $mediaPage, 'the replacement file field is present');
+
+        $sourceHash = md5_file($source);
+        $oldBase    = (string) $row['base_path'];
+        $transform  = [
+            'rotate' => 0,
+            'flip_h' => false,
+            'flip_v' => false,
+            'crop'   => ['x' => 0.25, 'y' => 0.25, 'width' => 0.5, 'height' => 0.5],
+            'focal'  => ['x' => 0.4, 'y' => 0.6],
+        ];
+
+        @mkdir(STORAGE_PATH . '/cache', 0777, true);
+        file_put_contents($cache, 'cached page');
+
+        $token = http_csrf_token($base, '/admin/media');
+        [$status] = http('POST', $base . '/admin/media/save', true, [
+            '_token'       => $token,
+            'replace_id'   => $mediaId,
+            'alt_text'     => 'After edit',
+            'description'  => 'Updated description',
+            'transform'    => json_encode($transform, JSON_THROW_ON_ERROR),
+        ]);
+
+        assert_eq(302, $status, 'the transform save redirects back');
+
+        $find->execute([$nameA]);
+        $row = $find->fetch(PDO::FETCH_ASSOC);
+
+        assert_eq(100, (int) $row['width']);
+        assert_eq(50, (int) $row['height']);
+        assert_true(!empty($row['transform_json']), 'the transform is stored');
+        assert_eq(['x' => 0.4, 'y' => 0.6], json_decode((string) $row['transform_json'], true)['focal'] ?? null);
+        assert_eq('After edit', $row['alt_text'], 'alt text is saved with the edit');
+        assert_eq('Updated description', $row['description'], 'so is the description');
+        assert_eq($sourceHash, md5_file($source), 'the source is still untouched');
+        assert_true(!empty($row['lqip_base64']), 'the edit regenerates the placeholder');
+        assert_false(is_file($cache), 'saving an edit clears the page cache');
+
+        $sizes = json_decode((string) $row['sizes_json'], true);
+        assert_eq(['width' => 100, 'height' => 50], $sizes[100] ?? null, 'the new full-size dimensions are stored');
+        assert_eq(['width' => 40, 'height' => 20], $sizes[40] ?? null, 'the smaller variants are regenerated');
+
+        $token = http_csrf_token($base, '/admin/media');
+        [$status] = http('POST', $base . '/admin/media/save', true, [
+            '_token'       => $token,
+            'replace_id'   => $mediaId,
+            'alt_text'     => 'Replaced',
+            'description'  => 'Replaced description',
+            'transform'    => $row['transform_json'],
+            'file'         => new CURLFile($second, 'image/png', $nameB),
+        ]);
+
+        assert_eq(302, $status, 'the replacement upload redirects back');
+
+        $find->execute([$nameB]);
+        $row = $find->fetch(PDO::FETCH_ASSOC);
+
+        assert_true(is_array($row), 'the replaced row is found');
+        assert_eq($mediaId, (int) $row['id'], 'the replacement keeps the media id');
+        assert_eq(null, $row['transform_json'], 'replacing the file resets the transform');
+        assert_eq(80, (int) $row['width']);
+        assert_eq(40, (int) $row['height']);
+        assert_true((string) $row['base_path'] !== $oldBase, 'the replacement gets a new folder');
+        assert_false(is_dir(STORAGE_PATH . '/media/' . $oldBase), 'the old folder is removed');
+        assert_true(is_file(STORAGE_PATH . '/media/' . $row['source_path']), 'the new source exists');
+        assert_eq(
+            md5_file($second),
+            md5_file(STORAGE_PATH . '/media/' . $row['source_path']),
+            'the new source is the replacement upload'
+        );
+        assert_eq('Replaced', $row['alt_text']);
+    } finally {
+        if ($mediaId > 0) {
+            media_delete($mediaId);
+        }
+
+        foreach ($keys as $key) {
+            if ($old[$key] === null) {
+                db()->prepare('DELETE FROM settings WHERE `key` = :key')->execute(['key' => $key]);
+            } else {
+                set_setting($key, $old[$key]);
+            }
+        }
+
+        load_settings(true);
+        test_clear_cache_files();
+        @unlink($first);
+        @unlink($second);
+        @unlink($cache);
+    }
+});
+
 t('HSTS is sent only over HTTPS', function () {
     unset($_SERVER['HTTPS'], $_SERVER['HTTP_X_FORWARDED_PROTO']);
     assert_false(array_key_exists('Strict-Transport-Security', security_headers()), 'plain HTTP gets no HSTS');
@@ -3796,7 +3957,7 @@ t('search result type labels follow theme language keys', function () use ($base
     }
 });
 
-t('the media editor saves localized alt text and description', function () use ($base) {
+t('the media editor saves localized alt text, description and caption', function () use ($base) {
     $oldLocales = get_setting('locales');
     $oldLocale  = current_locale();
     $mediaId    = 0;
@@ -3811,10 +3972,10 @@ t('the media editor saves localized alt text and description', function () use (
         $now = time();
         db()->prepare("
             INSERT INTO media (original_name, base_path, mime_type, original_size, width, height,
-                               sizes_json, formats_json, lqip_base64, alt_text, description,
+                               sizes_json, formats_json, lqip_base64, alt_text, description, caption,
                                created_at, updated_at)
             VALUES ('d11-localized.jpg', '2026/12/d11local', 'image/jpeg', 100, 10, 10,
-                    '{}', '{}', NULL, 'Shared alt', 'Shared description', ?, ?)
+                    '{}', '{}', NULL, 'Shared alt', 'Shared description', 'Shared caption', ?, ?)
         ")->execute([$now, $now]);
         $mediaId = (int) db()->lastInsertId();
 
@@ -3825,6 +3986,8 @@ t('the media editor saves localized alt text and description', function () use (
         assert_eq(200, $status);
         assert_contains('name="translations[sv][alt_text]"', $page, 'the localized alt field is rendered');
         assert_contains('name="translations[sv][description]"', $page, 'so is the localized description');
+        assert_contains('name="translations[sv][caption]"', $page, 'so is the localized caption');
+        assert_contains('name="caption"', $page, 'the shared caption field is rendered');
         assert_contains('data-language-tab="en"', $page, 'the default language is a tab');
         assert_contains('data-language-tab="sv"', $page, 'the translation language is a tab');
         assert_contains('media-language-panel-sv', $page, 'the translation panel is present');
@@ -3836,8 +3999,13 @@ t('the media editor saves localized alt text and description', function () use (
             'replace_id'  => $mediaId,
             'alt_text'    => 'Shared alt',
             'description' => 'Shared description',
+            'caption'     => 'Shared caption',
             'translations' => [
-                'sv' => ['alt_text' => 'Svensk alt', 'description' => 'Svensk beskrivning'],
+                'sv' => [
+                    'alt_text'    => 'Svensk alt',
+                    'description' => 'Svensk beskrivning',
+                    'caption'     => 'Svensk bildtext',
+                ],
             ],
         ]);
 
@@ -3845,10 +4013,23 @@ t('the media editor saves localized alt text and description', function () use (
         $localized = media_with_locale(media_by_id($mediaId), 'sv');
         assert_eq('Svensk alt', $localized['alt_text']);
         assert_eq('Svensk beskrivning', $localized['description']);
+        assert_eq('Svensk bildtext', $localized['caption']);
+
+        [$status, $mediaPage] = http('GET', $base . '/admin/media?q=d11-localized', true);
+        assert_eq(200, $status);
+        assert_contains('Svensk bildtext', $mediaPage, 'the saved caption reaches the inspector data');
 
         [$status, $searchPage] = http('GET', $base . '/admin/media?q=' . rawurlencode('Svensk alt'), true);
         assert_eq(200, $status);
         assert_contains('d11-localized.jpg', $searchPage, 'media search finds a localized alt text');
+
+        [$status, $searchPage] = http('GET', $base . '/admin/media?q=' . rawurlencode('Svensk bildtext'), true);
+        assert_eq(200, $status);
+        assert_contains('d11-localized.jpg', $searchPage, 'media search finds a localized caption');
+
+        [$status, $searchPage] = http('GET', $base . '/admin/media?q=' . rawurlencode('Shared caption'), true);
+        assert_eq(200, $status);
+        assert_contains('d11-localized.jpg', $searchPage, 'media search finds the shared caption');
 
         $token = http_csrf_token($base, '/admin/media');
 
@@ -3857,13 +4038,35 @@ t('the media editor saves localized alt text and description', function () use (
             'replace_id'  => $mediaId,
             'alt_text'    => 'Shared alt',
             'description' => 'Shared description',
+            'caption'     => 'Shared caption',
             'translations' => [
-                'sv' => ['alt_text' => '', 'description' => ''],
+                'sv' => ['alt_text' => '', 'description' => '', 'caption' => 'Svensk bildtext'],
             ],
         ]);
 
         assert_eq(302, $status);
-        assert_eq(null, media_translation($mediaId, 'sv'), 'clearing both translation fields removes the row');
+        assert_true(media_translation($mediaId, 'sv') !== null, 'a caption keeps the translation row alive');
+        assert_eq(
+            'Svensk bildtext',
+            media_with_locale(media_by_id($mediaId), 'sv')['caption'],
+            'alt and description fall back while the caption stays localized'
+        );
+
+        $token = http_csrf_token($base, '/admin/media');
+
+        [$status] = http('POST', $base . '/admin/media/save', true, [
+            '_token'      => $token,
+            'replace_id'  => $mediaId,
+            'alt_text'    => 'Shared alt',
+            'description' => 'Shared description',
+            'caption'     => 'Shared caption',
+            'translations' => [
+                'sv' => ['alt_text' => '', 'description' => '', 'caption' => ''],
+            ],
+        ]);
+
+        assert_eq(302, $status);
+        assert_eq(null, media_translation($mediaId, 'sv'), 'clearing all translation fields removes the row');
     } finally {
         if ($mediaId > 0) {
             db()->prepare("DELETE FROM media_translations WHERE media_id = ?")->execute([$mediaId]);

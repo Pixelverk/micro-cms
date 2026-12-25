@@ -338,6 +338,20 @@ function migrate_registry(): array
             migrate_add_column($pdo, 'form_submissions', 'notification_error', 'TEXT NULL');
         },
 
+        // Keep the untouched image source and the non-destructive edit state
+        // apart from the generated variants.
+        '2026_12_26_000026_media_source_transform' => function (PDO $pdo): void {
+            migrate_add_column($pdo, 'media', 'source_path', 'TEXT NULL');
+            migrate_add_column($pdo, 'media', 'transform_json', 'TEXT NULL');
+        },
+
+        // A caption artists can show under a media image, with the same
+        // per-locale override pattern as alt text and description.
+        '2026_12_26_000027_media_caption' => function (PDO $pdo): void {
+            migrate_add_column($pdo, 'media', 'caption', 'TEXT NULL');
+            migrate_add_column($pdo, 'media_translations', 'caption', 'TEXT NULL');
+        },
+
     ];
 }
 
