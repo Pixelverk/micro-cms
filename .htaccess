@@ -1,5 +1,6 @@
-# Apache half of the request contract. deploy/caddy/site.caddy is the Caddy
-# half; tests/router.php mirrors both. Keep the three lists in step.
+# Apache request contract. deploy/caddy/site.caddy and
+# deploy/nginx/micro-cms.nginx are the host-owned contracts; tests/router.php
+# mirrors all three. Keep the lists in step.
 Options -Indexes
 
 RewriteEngine On

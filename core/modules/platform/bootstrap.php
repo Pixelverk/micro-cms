@@ -38,12 +38,12 @@ function config_file_path(): string
 
 function config(string $key, mixed $default = null): mixed
 {
-    static $config = null;
-
-    if ($config === null) {
-        $config = require config_file_path();
+    if (!is_array($GLOBALS['cms_config_cache'] ?? null)) {
+        $loaded = require config_file_path();
+        $GLOBALS['cms_config_cache'] = is_array($loaded) ? $loaded : [];
     }
 
+    $config = $GLOBALS['cms_config_cache'];
     $segments = explode('.', $key);
     $value = $config;
 
@@ -55,6 +55,186 @@ function config(string $key, mixed $default = null): mixed
     }
 
     return $value;
+}
+
+/**
+ * Drop the memoised config after config.php is created or changed.
+ */
+function config_cache_clear(): void
+{
+    $GLOBALS['cms_config_cache'] = null;
+}
+
+
+/**
+ * Is the config file, or the directory that would hold it, writable?
+ */
+function config_file_writable(): bool
+{
+    $file = config_file_path();
+
+    if (is_file($file)) {
+        return is_writable($file);
+    }
+
+    $directory = dirname($file);
+
+    return is_dir($directory) && is_writable($directory);
+}
+
+
+/**
+ * The current config array, falling back to config.example.php before setup.
+ *
+ * @return array<string, mixed>
+ */
+function config_file_current(): array
+{
+    $file   = config_file_path();
+    $source = is_file($file) ? $file : CMS_PATH . '/config.example.php';
+    $config = require $source;
+
+    return is_array($config) ? $config : [];
+}
+
+
+/**
+ * Update the values setup and promotion own, creating config.php from the
+ * example when it does not exist yet.
+ *
+ * @param array{env?: string, setup_completed?: bool, force_secrets?: bool} $changes
+ * @return array<string, mixed> the config now on disk
+ */
+function config_file_update(array $changes = []): array
+{
+    $file = config_file_path();
+
+    if (!config_file_writable()) {
+        throw new RuntimeException('The config file is not writable: ' . $file);
+    }
+
+    $exists = is_file($file);
+    $source = $exists ? $file : CMS_PATH . '/config.example.php';
+    $text   = @file_get_contents($source);
+
+    if (!is_string($text)) {
+        throw new RuntimeException('The config template could not be read: ' . $source);
+    }
+
+    $config = config_file_current();
+    $env    = $changes['env'] ?? ($config['env'] ?? 'production');
+
+    if (!in_array($env, ['local', 'production'], true)) {
+        throw new RuntimeException('Unknown environment: ' . $env);
+    }
+
+    $config['env'] = $env;
+
+    if (array_key_exists('setup_completed', $changes)) {
+        $config['setup_completed'] = (bool) $changes['setup_completed'];
+    } else {
+        $config['setup_completed'] = ($config['setup_completed'] ?? false) === true;
+    }
+
+    $security = is_array($config['security'] ?? null) ? $config['security'] : [];
+    $force    = !empty($changes['force_secrets']);
+
+    foreach (['form_secret', 'sso_secret'] as $key) {
+        $value = $security[$key] ?? null;
+
+        if ($force || !is_string($value) || strlen($value) < 32) {
+            $security[$key] = bin2hex(random_bytes(32));
+        }
+    }
+
+    $config['security'] = $security;
+
+    $text = config_file_replace_scalar($text, 'env', $config['env']);
+    $text = config_file_replace_scalar($text, 'setup_completed', $config['setup_completed']);
+
+    $hasFormSecret = preg_match('/[\'"]form_secret[\'"]\s*=>/', $text) === 1;
+    $hasSsoSecret  = preg_match('/[\'"]sso_secret[\'"]\s*=>/', $text) === 1;
+
+    if ($hasFormSecret && $hasSsoSecret) {
+        // Keep the example's comments when both keys are already present.
+        $text = config_file_replace_scalar($text, 'form_secret', $security['form_secret']);
+        $text = config_file_replace_scalar($text, 'sso_secret', $security['sso_secret']);
+    } else {
+        $text = config_file_replace_security($text, $security);
+    }
+
+    if (@file_put_contents($file, $text, LOCK_EX) === false) {
+        throw new RuntimeException('The config file could not be written: ' . $file);
+    }
+
+    if (!$exists) {
+        @chmod($file, 0640);
+    }
+
+    if (function_exists('opcache_invalidate')) {
+        @opcache_invalidate($file, true);
+    }
+
+    config_cache_clear();
+    $GLOBALS['config'] = $config;
+
+    return $config;
+}
+
+
+/**
+ * Replace one scalar config value while keeping the file's comments and layout.
+ */
+function config_file_replace_scalar(string $text, string $key, string|bool $value): string
+{
+    $quoted  = preg_quote($key, '/');
+    $pattern = "/(['\"]{$quoted}['\"]\s*=>\s*)(?:'[^']*'|\"[^\"]*\"|true|false|null)/";
+    $updated = preg_replace_callback(
+        $pattern,
+        static fn(array $matches): string => $matches[1] . var_export($value, true),
+        $text,
+        1,
+        $count
+    );
+
+    if (!is_string($updated) || $count !== 1) {
+        throw new RuntimeException("config.php has no '{$key}' value to update.");
+    }
+
+    return $updated;
+}
+
+
+/**
+ * Replace the security array with the effective values.
+ *
+ * @param array<string, mixed> $security
+ */
+function config_file_replace_security(string $text, array $security): string
+{
+    $pattern = '/(?m)^([ \t]*)([\'\"]security[\'\"]\s*=>\s*)\[[^\]]*\]/';
+    $updated = preg_replace_callback(
+        $pattern,
+        static function (array $matches) use ($security): string {
+            $indent = $matches[1];
+            $lines  = [];
+
+            foreach ($security as $key => $value) {
+                $lines[] = $indent . '    ' . var_export((string) $key, true) . ' => ' . var_export($value, true) . ',';
+            }
+
+            return $indent . $matches[2] . "[\n" . implode("\n", $lines) . "\n" . $indent . ']';
+        },
+        $text,
+        1,
+        $count
+    );
+
+    if (!is_string($updated) || $count !== 1) {
+        throw new RuntimeException("config.php has no 'security' array to update.");
+    }
+
+    return $updated;
 }
 
 
@@ -274,6 +454,7 @@ function bootstrap_core(): void
     require_once CORE_PATH . '/modules/operations/backup.php';
     require_once CORE_PATH . '/modules/operations/restore.php';
     require_once CORE_PATH . '/modules/operations/update.php';
+    require_once CORE_PATH . '/modules/operations/promote.php';
     require_once CORE_PATH . '/modules/operations/content-package.php';
     require_once CORE_PATH . '/modules/operations/health.php';
 

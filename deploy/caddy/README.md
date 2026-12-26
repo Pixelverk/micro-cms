@@ -1,14 +1,15 @@
 # Caddy + PHP-FPM
 
-Caddy + PHP-FPM is supported; Apache with `.htaccess` remains supported. Your
-Caddy site block owns the host, TLS, `root`, access logs and reloads. This
-directory supplies the request contract imported into the site block.
+Caddy + PHP-FPM is supported; Apache with `.htaccess` and Nginx with
+`deploy/nginx/micro-cms.nginx` are also supported. Your Caddy site block owns
+the host, TLS, `root`, access logs and reloads. This directory supplies the
+request contract imported into the site block.
 
 ## Interface
 
 | Value | Owner | Meaning |
 | --- | --- | --- |
-| `root` | site block | The site release, e.g. `/srv/micro-cms/current` |
+| `root` | site block | The site directory, e.g. `/srv/micro-cms/current` |
 | `PHP_FPM_SOCKET` | Caddy environment | Full socket path, e.g. `/run/php/php8.3-fpm.sock` |
 
 Set `PHP_FPM_SOCKET` in the Caddy service environment, not in the site file.
@@ -25,7 +26,7 @@ example.com {
 ```
 
 If `current` is a symlink, the fragment's `resolve_root_symlink` makes PHP-FPM
-resolve the active release. Swap the symlink before a reload; the CMS never
+resolve the symlink target. Swap the symlink before a reload; the CMS never
 reloads Caddy or PHP-FPM.
 
 ## PHP-FPM contract
@@ -118,5 +119,7 @@ token in the request body, never the URL.
 Apache uses `/.htaccess`, not this fragment. Its blocked paths return 403
 instead of 404; assets and PHP routing must match. `/.well-known/` is allowed
 for Certbot on Apache. The same matrix applies, with 403 for the blocked rows;
-if Apache is not available in the build environment, run it as a release check.
-`tests/router.php` mirrors both for `php -S`.
+if Apache is not available in the development environment, run it as a
+deployment check.
+`tests/router.php` mirrors the Apache, Caddy and Nginx contracts for `php -S`.
+Nginx uses `deploy/nginx/micro-cms.nginx` and answers blocked paths with 404.

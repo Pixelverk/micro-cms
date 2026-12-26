@@ -2,11 +2,11 @@
 declare(strict_types=1);
 
 /*
- * Test configuration. Mirrors config.php with test-specific values.
- * Never edit the tracked config.php from tests.
+ * Test configuration. Mirrors config.example.php with test-specific values.
+ * Never edit the config files from tests.
  */
 
-$base = require dirname(__DIR__) . '/config.php';
+$base = require dirname(__DIR__) . '/config.example.php';
 
 return array_replace_recursive($base, [
     'env'              => 'local',

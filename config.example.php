@@ -6,9 +6,10 @@ declare(strict_types=1);
 | Config template
 |--------------------------------------------------------------------------
 |
-| Copy this file to config.php and fill in the values. It lists every key the
-| CMS reads: env, url, setup_completed, storage_path, the two secrets and the
-| runtime limits.
+| Setup creates config.php from this file when it is missing and fills in
+| missing signing secrets. It can also be copied by hand. It lists every key
+| the CMS reads: env, url, setup_completed, storage_path, the two secrets and
+| the runtime limits.
 |
 | Do not serve this file; the request contracts block every .php except
 | index.php.
@@ -31,7 +32,8 @@ return [
     // storage/logs/perf.log. Leave it off in production.
     'perf_logging' => false,
 
-    // The installer flips this to true once the database and config are ready.
+    // Setup and the installer flip this to true once the database and config
+    // are ready.
     'setup_completed' => false,
 
     // Optional: keep the database and uploads outside the release directory.
@@ -48,11 +50,11 @@ return [
         'password_min_length' => 10,
 
         // Signs the cache-safe tokens used by public forms (contact, newsletter).
-        // Generate a random value per site.
+        // Setup generates a random value per site when this is missing or short.
         'form_secret' => null,
 
-        // Signs the one-click login handoff. Generate a random value per site;
-        // see the SSO contract in DEVELOPERS.md.
+        // Signs the one-click login handoff. Setup generates a random value per
+        // site when this is missing or short; see the SSO contract in DEVELOPERS.md.
         'sso_secret' => null,
 
         // Login throttling

@@ -6,7 +6,7 @@ declare(strict_types=1);
 | Manual code updates
 |--------------------------------------------------------------------------
 |
-| A release is validated before anything live is touched. Applying one
+| An update archive is validated before anything live is touched. Applying one
 | replaces only the runtime paths, keeps config/theme/storage, writes a safety
 | backup, holds the restore lock and maintenance mode during the swap, and
 | rolls the old runtime back when a move fails.
@@ -106,17 +106,18 @@ function update_test_raw_zip(array $entries): string
 /**
  * @return array<string, string>
  */
-function update_test_release(string $prefix = '', string $version = '0.2.0'): array
+function update_test_archive(string $prefix = '', string $version = '0.2.0'): array
 {
     return [
         $prefix . 'index.php'                  => "<?php // new index\n",
         $prefix . 'core/runtime.php'           => "<?php // new core\n",
         $prefix . 'admin/runtime.php'          => "<?php // new admin\n",
-        $prefix . 'bin/upgrade.sh'             => "#!/bin/sh\necho new\n",
+        $prefix . 'bin/runner.php'             => "<?php // new runner\n",
         $prefix . 'config.example.php'         => "<?php return [];\n",
         $prefix . 'VERSION'                    => $version . "\n",
         $prefix . '.htaccess'                  => "RewriteEngine On\n",
         $prefix . 'deploy/caddy/site.caddy'    => "# new caddy\n",
+        $prefix . 'deploy/nginx/micro-cms.nginx' => "# new nginx\n",
     ];
 }
 
@@ -128,11 +129,12 @@ function update_test_site(string $name): string
         'index.php'               => "<?php // old index\n",
         'core/old.php'            => "<?php // old core\n",
         'admin/old.php'           => "<?php // old admin\n",
-        'bin/upgrade.sh'          => "#!/bin/sh\necho old\n",
+        'bin/runner.php'          => "<?php // old runner\n",
         'config.example.php'      => "<?php // old example\n",
         'VERSION'                 => "0.0.0\n",
         '.htaccess'               => "RewriteEngine On\n# old\n",
         'deploy/caddy/site.caddy' => "# old caddy\n",
+        'deploy/nginx/micro-cms.nginx' => "# old nginx\n",
         'theme/theme.php'         => "<?php // kept theme\n",
         'config.php'              => "<?php // kept config\n",
         'storage/marker.txt'      => "kept storage\n",
@@ -174,13 +176,13 @@ function update_test_cleanup(string $dir, array $files = []): void
     set_setting('maintenance_mode', false);
 }
 
-t('prepared and repository release archives validate and list the runtime paths', function () {
-    $rootFiles = update_test_release('');
+t('root and repository source archives validate and list the runtime paths', function () {
+    $rootFiles = update_test_archive('');
     $rootFiles['README.md'] = 'docs';
     $rootZip = update_test_zip($rootFiles);
 
     $folderFiles = array_merge(
-        update_test_release('micro-cms-0.2.0/'),
+        update_test_archive('micro-cms-0.2.0/'),
         [
             'micro-cms-0.2.0/README.md'              => 'docs',
             'micro-cms-0.2.0/tests/demo.test.php'    => "<?php\n",
@@ -190,19 +192,19 @@ t('prepared and repository release archives validate and list the runtime paths'
     );
     $folderZip = update_test_zip($folderFiles);
 
-    $noCaddy = update_test_release('');
-    unset($noCaddy['deploy/caddy/site.caddy']);
-    $noCaddyZip = update_test_zip($noCaddy);
+    $noDeploy = update_test_archive('');
+    unset($noDeploy['deploy/caddy/site.caddy'], $noDeploy['deploy/nginx/micro-cms.nginx']);
+    $noDeployZip = update_test_zip($noDeploy);
 
     try {
         $plan = update_archive_plan($rootZip);
         assert_eq('0.2.0', $plan['version']);
         assert_eq('', $plan['prefix']);
         assert_eq(
-            ['index.php', 'core', 'admin', 'bin', 'config.example.php', 'VERSION', '.htaccess', 'deploy/caddy'],
+            ['index.php', 'core', 'admin', 'bin', 'config.example.php', 'VERSION', '.htaccess', 'deploy/caddy', 'deploy/nginx'],
             $plan['replace']
         );
-        assert_true(isset($plan['entries']['index.php']), 'the release files are selected');
+        assert_true(isset($plan['entries']['index.php']), 'the runtime files are selected');
         assert_false(isset($plan['entries']['README.md']), 'repository extras are ignored');
 
         $plan = update_archive_plan($folderZip);
@@ -213,17 +215,18 @@ t('prepared and repository release archives validate and list the runtime paths'
         assert_false(isset($plan['entries']['theme/theme.php']));
         assert_false(isset($plan['entries']['.github/workflows/ci.yml']));
 
-        $plan = update_archive_plan($noCaddyZip);
+        $plan = update_archive_plan($noDeployZip);
         assert_false(in_array('deploy/caddy', $plan['replace'], true), 'Caddy files are replaced only when present');
+        assert_false(in_array('deploy/nginx', $plan['replace'], true), 'Nginx files are replaced only when present');
     } finally {
         @unlink($rootZip);
         @unlink($folderZip);
-        @unlink($noCaddyZip);
+        @unlink($noDeployZip);
     }
 });
 
-t('release archive validation refuses missing or invalid VERSION, unsafe paths, links, duplicates and conflicts', function () {
-    $files = update_test_release('');
+t('update archive validation refuses missing or invalid VERSION, unsafe paths, links, duplicates and conflicts', function () {
+    $files = update_test_archive('');
     $zips  = [];
 
     try {
@@ -243,7 +246,9 @@ t('release archive validation refuses missing or invalid VERSION, unsafe paths, 
         unset($missing['index.php']);
         $zip = update_test_zip($missing);
         $zips[] = $zip;
-        assert_contains('missing index.php', update_test_error(fn() => update_archive_plan($zip)));
+        $missingError = update_test_error(fn() => update_archive_plan($zip));
+        assert_contains('missing required files', $missingError);
+        assert_contains('index.php', $missingError);
 
         $zip = update_test_zip($files + ['../evil.php' => 'x']);
         $zips[] = $zip;
@@ -275,19 +280,19 @@ t('release archive validation refuses missing or invalid VERSION, unsafe paths, 
     }
 });
 
-t('a release update replaces only the runtime paths and records the outcome', function () {
+t('an update replaces only the runtime paths and records the outcome', function () {
     $site = update_test_site('apply');
     $now  = strtotime('2026-12-26 16:00:00 UTC');
     $zip  = update_test_zip(
         array_merge(
-            update_test_release('micro-cms-0.2.0/'),
+            update_test_archive('micro-cms-0.2.0/'),
             [
                 'micro-cms-0.2.0/README.md'       => 'docs',
                 'micro-cms-0.2.0/theme/theme.php' => "<?php // upstream theme\n",
             ]
         ),
         [],
-        ['micro-cms-0.2.0/bin/upgrade.sh' => 0755]
+        ['micro-cms-0.2.0/bin/runner.php' => 0755]
     );
 
     update_test_clean_backups();
@@ -317,8 +322,9 @@ t('a release update replaces only the runtime paths and records the outcome', fu
         assert_false(is_file($site . '/core/old.php'), 'the old core directory was replaced');
         assert_true(is_file($site . '/admin/runtime.php'));
         assert_false(is_file($site . '/admin/old.php'));
-        assert_true(is_executable($site . '/bin/upgrade.sh'), 'the new script keeps its executable bit');
+        assert_true(is_executable($site . '/bin/runner.php'), 'the new file keeps its executable bit');
         assert_eq("# new caddy\n", file_get_contents($site . '/deploy/caddy/site.caddy'));
+        assert_eq("# new nginx\n", file_get_contents($site . '/deploy/nginx/micro-cms.nginx'));
 
         assert_eq("<?php // kept config\n", file_get_contents($site . '/config.php'), 'config.php is kept');
         assert_eq("kept storage\n", file_get_contents($site . '/storage/marker.txt'), 'storage/ is kept');
@@ -350,7 +356,7 @@ t('a release update replaces only the runtime paths and records the outcome', fu
 t('a failed move puts the old runtime back', function () {
     $site = update_test_site('rollback');
     $now  = strtotime('2026-12-26 17:00:00 UTC');
-    $zip  = update_test_zip(update_test_release(''));
+    $zip  = update_test_zip(update_test_archive(''));
 
     update_test_clean_backups();
     set_setting('maintenance_mode', false);
@@ -367,13 +373,14 @@ t('a failed move puts the old runtime back', function () {
     };
 
     try {
-        $error = update_test_error(fn() => update_apply($zip, 'Uploaded release', $now, $site, $mover));
+        $error = update_test_error(fn() => update_apply($zip, 'Uploaded archive', $now, $site, $mover));
 
         assert_contains('could not be placed', $error);
         assert_contains('old index', file_get_contents($site . '/index.php'));
         assert_true(is_file($site . '/core/old.php'), 'the old core files are back');
         assert_false(is_file($site . '/core/runtime.php'), 'the new core files were removed');
         assert_contains('old caddy', file_get_contents($site . '/deploy/caddy/site.caddy'));
+        assert_contains('old nginx', file_get_contents($site . '/deploy/nginx/micro-cms.nginx'));
         assert_false(maintenance_mode_enabled(), 'maintenance mode is restored after a rollback');
         assert_true(backup_local_path(backup_local_filename($now)) !== null, 'the safety backup remains available');
         assert_eq([], glob($site . '/.update-*') ?: [], 'the workspace is cleaned after a successful rollback');
@@ -385,7 +392,7 @@ t('a failed move puts the old runtime back', function () {
 t('a failed rollback keeps the old files and names the recovery paths', function () {
     $site = update_test_site('rollback-fail');
     $now  = strtotime('2026-12-26 17:30:00 UTC');
-    $zip  = update_test_zip(update_test_release(''));
+    $zip  = update_test_zip(update_test_archive(''));
 
     update_test_clean_backups();
     set_setting('maintenance_mode', false);
@@ -402,7 +409,7 @@ t('a failed rollback keeps the old files and names the recovery paths', function
     };
 
     try {
-        $error = update_test_error(fn() => update_apply($zip, 'Uploaded release', $now, $site, $mover));
+        $error = update_test_error(fn() => update_apply($zip, 'Uploaded archive', $now, $site, $mover));
 
         assert_contains('could not be fully restored', $error);
         assert_contains('safety backup', $error);
@@ -412,7 +419,7 @@ t('a failed rollback keeps the old files and names the recovery paths', function
 
         $work = glob($site . '/.update-*') ?: [];
         assert_true($work !== [], 'the workspace with the old files is kept');
-        assert_true(is_file($work[0] . '/old/deploy/caddy/site.caddy'), 'an unrestored old path is still there');
+        assert_true(is_file($work[0] . '/old/deploy/nginx/micro-cms.nginx'), 'an unrestored Nginx path is still there');
     } finally {
         update_test_cleanup($site, [$zip]);
     }
@@ -421,7 +428,7 @@ t('a failed rollback keeps the old files and names the recovery paths', function
 t('an update cannot overlap a restore', function () {
     $site = update_test_site('locked');
     $now  = strtotime('2026-12-26 18:00:00 UTC');
-    $zip  = update_test_zip(update_test_release(''));
+    $zip  = update_test_zip(update_test_archive(''));
 
     update_test_clean_backups();
     set_setting('maintenance_mode', false);
@@ -431,7 +438,7 @@ t('an update cannot overlap a restore', function () {
     try {
         assert_true(is_resource($lock), 'the test holds the restore lock');
 
-        $error = update_test_error(fn() => update_apply($zip, 'Uploaded release', $now, $site));
+        $error = update_test_error(fn() => update_apply($zip, 'Uploaded archive', $now, $site));
 
         assert_contains('Another update or restore', $error);
         assert_contains('old index', file_get_contents($site . '/index.php'));
@@ -443,7 +450,7 @@ t('an update cannot overlap a restore', function () {
     }
 });
 
-t('an invalid release never touches the live site', function () {
+t('an invalid update archive never touches the live site', function () {
     $site = update_test_site('invalid');
     $now  = strtotime('2026-12-26 19:00:00 UTC');
     $zip  = update_test_zip(['VERSION' => "0.2.0\n"]);
@@ -452,9 +459,9 @@ t('an invalid release never touches the live site', function () {
     set_setting('maintenance_mode', false);
 
     try {
-        $error = update_test_error(fn() => update_apply($zip, 'Uploaded release', $now, $site));
+        $error = update_test_error(fn() => update_apply($zip, 'Uploaded archive', $now, $site));
 
-        assert_contains('not a complete release', $error);
+        assert_contains('missing required files', $error);
         assert_contains('old index', file_get_contents($site . '/index.php'));
         assert_true(is_file($site . '/core/old.php'));
         assert_false(maintenance_mode_enabled());
@@ -496,10 +503,10 @@ t('update upload tokens cannot escape the import stash', function () {
 
     try {
         file_put_contents($stash['dir'] . '/update.zip', 'not a zip');
-        update_stash_write_meta($stash['token'], ['source' => 'Demo release', 'tag' => '', 'version' => '0.2.0']);
+        update_stash_write_meta($stash['token'], ['source' => 'Demo archive', 'tag' => '', 'version' => '0.2.0']);
 
         assert_eq($stash['dir'] . '/update.zip', update_stash_path($stash['token']));
-        assert_eq('Demo release', update_stash_meta($stash['token'])['source']);
+        assert_eq('Demo archive', update_stash_meta($stash['token'])['source']);
     } finally {
         update_stash_forget($stash['token']);
     }

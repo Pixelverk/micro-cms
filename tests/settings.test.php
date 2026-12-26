@@ -21,7 +21,7 @@ t('config() parses the config file exactly once per request', function () {
 
     // A config file that records each time it is parsed.
     $configFile = STORAGE_PATH . '/config-counter.php';
-    $base = var_export(require CMS_PATH . '/config.php', true);
+    $base = var_export(require CMS_PATH . '/config.example.php', true);
 
     file_put_contents($configFile, "<?php\nfile_put_contents(" . var_export($marker, true) . ", 'x', FILE_APPEND);\nreturn {$base};\n");
 

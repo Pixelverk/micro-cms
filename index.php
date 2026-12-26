@@ -17,7 +17,8 @@ require_once CORE_PATH . '/modules/platform/bootstrap.php';
 // A config may also relocate storage, which keeps test runs out of the real
 // storage/ directory.
 $configFile = config_file_path();
-$config = require $configFile;
+$configMissing = !is_file($configFile);
+$config = config_file_current();
 
 define('STORAGE_PATH', $config['storage_path'] ?? CMS_PATH . '/storage');
 
@@ -165,33 +166,25 @@ $setupComplete = ($config['setup_completed'] ?? false) === true;
 $needsInstall  = in_array($dbState, ['missing', 'empty', 'partial'], true);
 $production    = ($config['env'] ?? 'production') === 'production';
 
-// A production request never installs, deletes or repairs the database. Run
-// bin/install.php to create it and flip setup_completed; until that has
-// happened (or when the file is missing/empty/partial), this is a 503. A stale
-// database continues below so migrate_before_read()/migrate_run() can upgrade
-// it or show the database-problem page.
-if ($production && (!$setupComplete || $needsInstall)) {
+// Setup is open until the first install completes. Once setup_completed is
+// true, a production site is locked: a missing database is a 503 until the
+// operator restores it. Local development may still reinstall a database that
+// is missing, empty or partial.
+$setupOpen = $configMissing || !$setupComplete || (!$production && $needsInstall);
+
+if ($setupOpen) {
+    require CORE_PATH . '/bootstrap/setup-web.php';
+    setup_web_dispatch($configFile, $dbState);
+    exit;
+}
+
+// A production request never repairs a database that was already installed.
+if ($production && $needsInstall) {
     http_response_code(503);
     header('Retry-After: 60');
     header('Content-Type: text/plain; charset=utf-8');
     echo 'Service temporarily unavailable.';
     exit;
-}
-
-// Local/demo: a failed or empty install can be replaced. A database with any
-// core table is never deleted; it belongs to the migration path.
-if (!$production && $needsInstall && is_file($dbPath)) {
-    foreach ([$dbPath, $dbPath . '-wal', $dbPath . '-shm'] as $file) {
-        if (is_file($file)) {
-            @unlink($file);
-        }
-    }
-}
-
-// check for first run setup
-if ($needsInstall || !$setupComplete) {
-    require CORE_PATH . '/bootstrap/setup.php';
-    setup_web_run();
 }
 
 // 2. Media

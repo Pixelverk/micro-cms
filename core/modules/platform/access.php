@@ -60,6 +60,7 @@ function admin_page_capabilities(): array
         'activity'    => 'activity.view',
         'utilities'   => 'settings.manage',
         'updates'     => 'settings.manage',
+        'promote'     => 'settings.manage',
         'health'      => 'settings.manage',
         'menu'        => 'menu.manage',
         'redirects'   => 'redirects.manage',

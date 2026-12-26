@@ -1,5 +1,8 @@
 # Micro CMS request contract for Caddy v2.
 #
+# The other host-owned contracts are .htaccess and
+# deploy/nginx/micro-cms.nginx; tests/router.php mirrors all three.
+#
 # Import inside your site block, after root is set:
 #
 #   example.com {

@@ -6,8 +6,8 @@ declare(strict_types=1);
 | Manual code updates
 |--------------------------------------------------------------------------
 |
-| An administrator replaces the CMS runtime from an uploaded release archive
-| or a version tag of the public repository. Only the release-owned paths are
+| An administrator replaces the CMS runtime from an uploaded source archive
+| or a version tag of the public repository. Only the update paths are
 | replaced; config.php, storage/, theme/ and unrelated root files stay. The
 | archive is validated and extracted before anything live changes, a safety
 | backup is written, the swap runs under the restore lock and a brief
@@ -53,7 +53,7 @@ function update_version_valid(string $version): bool
 
 
 /**
- * Is this a version tag that can name a release? Accepts v1.2.3 and 1.2.3.
+ * Is this a version tag? Accepts v1.2.3 and 1.2.3.
  */
 function update_version_tag_valid(string $tag): bool
 {
@@ -140,7 +140,7 @@ function update_http_fetch(string $url, ?string $destination = null): string
     $transport = update_https_transport();
 
     if ($transport === null) {
-        throw new RuntimeException('This host has no working HTTPS client. Upload a release file instead.');
+        throw new RuntimeException('This host has no working HTTPS client. Upload a source archive instead.');
     }
 
     return $transport === 'curl'
@@ -318,7 +318,7 @@ function update_github_tags(): array
 function update_github_download(string $tag, string $destination): void
 {
     if (!update_version_tag_valid($tag)) {
-        throw new RuntimeException('That release tag is not valid.');
+        throw new RuntimeException('That version tag is not valid.');
     }
 
     update_http_fetch(update_github_archive_url($tag), $destination);
@@ -326,7 +326,7 @@ function update_github_download(string $tag, string $destination): void
 
 
 /**
- * The root files every release must contain.
+ * The root files every update archive must contain.
  *
  * @return list<string>
  */
@@ -337,7 +337,7 @@ function update_runtime_files(): array
 
 
 /**
- * The directories every release must contain.
+ * The directories every update archive must contain.
  *
  * @return list<string>
  */
@@ -350,17 +350,31 @@ function update_runtime_directories(): array
 /**
  * The runtime paths replaced by an update, in the order they are moved.
  *
+ * @param list<string> $optional Deploy directories present in the update archive.
  * @return list<string>
  */
-function update_replacement_paths(bool $caddy): array
+function update_replacement_paths(array $optional = []): array
 {
     $paths = ['index.php', 'core', 'admin', 'bin', 'config.example.php', 'VERSION', '.htaccess'];
 
-    if ($caddy) {
-        $paths[] = 'deploy/caddy';
+    foreach (update_optional_deploy_paths() as $directory) {
+        if (in_array($directory, $optional, true)) {
+            $paths[] = $directory;
+        }
     }
 
     return $paths;
+}
+
+
+/**
+ * Host-owned request-contract directories that an update archive may include.
+ *
+ * @return list<string>
+ */
+function update_optional_deploy_paths(): array
+{
+    return ['deploy/caddy', 'deploy/nginx'];
 }
 
 
@@ -380,12 +394,12 @@ function update_temp_workspace(): string
 
 
 /**
- * Validate a release archive and describe what it would replace.
+ * Validate an update archive and describe what it would replace.
  *
- * Accepts a prepared release at the archive root or a repository archive
- * under one top-level folder. Repository-only extras are ignored; every entry
- * name is still checked for traversal, symlinks, duplicates and unsupported
- * types before extraction.
+ * Accepts the CMS source at the archive root or under one top-level folder.
+ * Repository extras such as tests and docs are ignored; every entry name is
+ * still checked for traversal, symlinks, duplicates and unsupported types
+ * before extraction.
  *
  * @return array{version: string, prefix: string, entries: array<string, array{name: string, mode: int}>, replace: list<string>}
  */
@@ -396,13 +410,13 @@ function update_archive_plan(string $archive): array
     }
 
     if (!is_file($archive) || !is_readable($archive)) {
-        throw new RuntimeException('The release archive could not be read.');
+        throw new RuntimeException('The update archive could not be read.');
     }
 
     try {
         $entries = restore_archive_entries($archive);
     } catch (Throwable $exception) {
-        throw new RuntimeException('The release archive could not be read.');
+        throw new RuntimeException('The update archive could not be read.');
     }
 
     $seen      = [];
@@ -412,35 +426,35 @@ function update_archive_plan(string $archive): array
         $name = (string) ($entry['name'] ?? '');
 
         if ($name === '' || isset($seen[$name])) {
-            throw new RuntimeException('The release archive contains duplicate or empty entries.');
+            throw new RuntimeException('The update archive contains duplicate or empty entries.');
         }
 
         $seen[$name] = true;
 
         if ($entry['is_link']) {
-            throw new RuntimeException('The release archive contains a symbolic link and was refused.');
+            throw new RuntimeException('The update archive contains a symbolic link and was refused.');
         }
 
         if (!$entry['is_regular'] && !$entry['is_dir']) {
-            throw new RuntimeException('The release archive contains an unsupported file type.');
+            throw new RuntimeException('The update archive contains an unsupported file type.');
         }
 
         if ($entry['encrypted']) {
-            throw new RuntimeException('The release archive contains an encrypted entry and was refused.');
+            throw new RuntimeException('The update archive contains an encrypted entry and was refused.');
         }
 
         if (!in_array((int) $entry['method'], [0, 8], true)) {
-            throw new RuntimeException('The release archive uses an unsupported compression method.');
+            throw new RuntimeException('The update archive uses an unsupported compression method.');
         }
 
         $isDir = false;
 
         if (!restore_safe_entry_name($name, $isDir)) {
-            throw new RuntimeException('The release archive contains an unsafe path and was refused.');
+            throw new RuntimeException('The update archive contains an unsafe path and was refused.');
         }
 
         if ($isDir !== (bool) $entry['is_dir']) {
-            throw new RuntimeException('The release archive contains an unsupported entry.');
+            throw new RuntimeException('The update archive contains an unsupported entry.');
         }
 
         if (!$isDir) {
@@ -460,14 +474,14 @@ function update_archive_plan(string $archive): array
         }
 
         if (count($folders) !== 1) {
-            throw new RuntimeException('The release archive has no VERSION at its root or under one top-level folder.');
+            throw new RuntimeException('The update archive has no VERSION at its root or under one top-level folder.');
         }
 
         $prefix = (string) array_key_first($folders) . '/';
     }
 
-    $files = [];
-    $caddy = false;
+        $files = [];
+        $optionalDeploy = [];
 
     foreach ($entries as $entry) {
         if ($entry['is_dir']) {
@@ -496,9 +510,11 @@ function update_archive_plan(string $archive): array
             }
         }
 
-        if (str_starts_with($name, 'deploy/caddy/')) {
-            $selected = true;
-            $caddy    = true;
+        foreach (update_optional_deploy_paths() as $directory) {
+            if (str_starts_with($name, $directory . '/')) {
+                $selected = true;
+                $optionalDeploy[$directory] = true;
+            }
         }
 
         if ($selected) {
@@ -533,7 +549,7 @@ function update_archive_plan(string $archive): array
     }
 
     if ($missing) {
-        throw new RuntimeException('The release archive is not a complete release: missing ' . implode(', ', $missing) . '.');
+        throw new RuntimeException('The update archive is missing required files: ' . implode(', ', $missing) . '.');
     }
 
     foreach (array_keys($files) as $relative) {
@@ -544,7 +560,7 @@ function update_archive_plan(string $archive): array
             $ancestor = implode('/', $parts);
 
             if (isset($files[$ancestor])) {
-                throw new RuntimeException('The release archive contains conflicting entries.');
+                throw new RuntimeException('The update archive contains conflicting entries.');
             }
 
             array_pop($parts);
@@ -555,7 +571,7 @@ function update_archive_plan(string $archive): array
         'version' => '',
         'prefix'  => $prefix,
         'entries' => $files,
-        'replace' => update_replacement_paths($caddy),
+            'replace' => update_replacement_paths(array_keys($optionalDeploy)),
     ];
 
     $work = update_temp_workspace();
@@ -565,7 +581,7 @@ function update_archive_plan(string $archive): array
         $version = trim((string) @file_get_contents($root . '/VERSION'));
 
         if (!update_version_valid($version)) {
-            throw new RuntimeException('The release archive has an invalid VERSION file.');
+            throw new RuntimeException('The update archive has an invalid VERSION file.');
         }
     } finally {
         restore_remove_path($work);
@@ -593,7 +609,7 @@ function update_extract_runtime(string $archive, array $plan, string $targetDire
     try {
         restore_extract_archive($archive, $entries, $targetDirectory);
     } catch (Throwable $exception) {
-        throw new RuntimeException('The release archive could not be extracted.');
+        throw new RuntimeException('The update archive could not be extracted.');
     }
 
     foreach ($plan['entries'] as $entry) {
@@ -611,7 +627,7 @@ function update_extract_runtime(string $archive, array $plan, string $targetDire
     }
 
     if (!is_dir($root)) {
-        throw new RuntimeException('The release archive could not be extracted.');
+        throw new RuntimeException('The update archive could not be extracted.');
     }
 
     return $root;
@@ -700,7 +716,7 @@ function update_swap_runtime(
             $source = $newRoot . '/' . $path;
 
             if (!file_exists($source) && !is_link($source)) {
-                throw new RuntimeException('The release is missing ' . $path . '.');
+                throw new RuntimeException('The update archive is missing ' . $path . '.');
             }
 
             $active = $live($path);
@@ -750,7 +766,7 @@ function update_swap_runtime(
 
 
 /**
- * Apply a validated release archive to a site.
+ * Apply a validated update archive to a site.
  *
  * @return array{old: string, new: string, safety: string, source: string}
  */
@@ -784,7 +800,7 @@ function update_apply(
         $new  = update_extract_runtime($archive, $plan, $work . '/extract');
 
         if (trim((string) @file_get_contents($new . '/VERSION')) !== $version) {
-            throw new RuntimeException('The release archive changed while it was being applied.');
+            throw new RuntimeException('The update archive changed while it was being applied.');
         }
 
         $safety = backup_local_create($now);
@@ -1038,7 +1054,7 @@ function update_stash_prune(int $olderThan = 3600): void
 
 
 /**
- * Store an uploaded release and validate it.
+ * Store an uploaded update archive and validate it.
  *
  * @param array<string, mixed> $upload one entry from $_FILES
  * @return array{token: string, source: string, tag: string, plan: array<string, mixed>}
@@ -1048,20 +1064,20 @@ function update_prepare_upload(array $upload): array
     $name = basename((string) ($upload['name'] ?? ''));
 
     if (strtolower((string) pathinfo($name, PATHINFO_EXTENSION)) !== 'zip') {
-        throw new RuntimeException('Upload a .zip release file.');
+        throw new RuntimeException('Upload a .zip source archive.');
     }
 
     if (($upload['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK
         || !is_uploaded_file((string) ($upload['tmp_name'] ?? ''))
     ) {
-        throw new RuntimeException('The release file upload failed.');
+        throw new RuntimeException('The update archive upload failed.');
     }
 
     $stash = update_stash_new();
 
     try {
         if (!move_uploaded_file((string) $upload['tmp_name'], $stash['dir'] . '/update.zip')) {
-            throw new RuntimeException('The release file could not be stored.');
+            throw new RuntimeException('The update archive could not be stored.');
         }
 
         $plan = update_archive_plan($stash['dir'] . '/update.zip');
@@ -1084,7 +1100,7 @@ function update_prepare_upload(array $upload): array
 function update_prepare_github(string $tag): array
 {
     if (!update_version_tag_valid($tag)) {
-        throw new RuntimeException('That release tag is not valid.');
+        throw new RuntimeException('That version tag is not valid.');
     }
 
     $stash = update_stash_new();

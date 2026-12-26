@@ -1,0 +1,90 @@
+# Micro CMS request contract for nginx.
+#
+# Include inside your server block, after root is set:
+#
+#   upstream micro_cms_php {
+#       server unix:/run/php/php8.3-fpm.sock;
+#   }
+#
+#   server {
+#       listen 443 ssl;
+#       server_name example.com;
+#       root /srv/micro-cms/current;
+#       include /etc/nginx/snippets/micro-cms.nginx;
+#   }
+#
+# The enclosing server block owns listen, TLS, server_name, root and logs.
+# This snippet owns only the request contract. It expects an upstream named
+# micro_cms_php and the standard fastcgi_params file.
+#
+# Do not add a generic PHP location or another catch-all location / in the
+# same server block: this snippet is the PHP entry point contract.
+#
+# /admin/sso is POST-only and the token travels in the body, never the URL;
+# keep request bodies out of access logs as defence in depth.
+
+# PHP under public asset directories is never executable. The asset locations
+# below are deliberately not ^~, so these regex rules can still match them.
+location ~ ^/(?:theme|admin)/assets/.*\.php$ {
+    return 404;
+}
+
+# Never serve these, even if a deploy leaves a file behind.
+location ~ ^/(?:core|storage|bin|deploy|tests)(?:/|$) {
+    return 404;
+}
+
+location = /config.php {
+    return 404;
+}
+
+location = /config.example.php {
+    return 404;
+}
+
+# Dotfiles, including .git and .env. ACME belongs to the host's server block.
+# If HTTP-01 uses a webroot, add a more specific location there, for example:
+#
+#   location ^~ /.well-known/acme-challenge/ {
+#       root /var/www/certbot;
+#   }
+location ~ /\. {
+    return 404;
+}
+
+# Only /index.php is an executable PHP entry point.
+location ~ \.php$ {
+    return 404;
+}
+
+# Public assets only; autoindex is off, so there are no listings.
+location /theme/assets/ {
+    autoindex off;
+    try_files $uri =404;
+}
+
+location /admin/assets/ {
+    autoindex off;
+    try_files $uri =404;
+}
+
+location = /favicon.ico {
+    try_files $uri =404;
+}
+
+# Every other path is the front controller. fastcgi_params passes the original
+# $request_uri, so the CMS still sees the real path.
+location / {
+    rewrite ^ /index.php last;
+}
+
+location = /index.php {
+    try_files $uri =404;
+    include fastcgi_params;
+    fastcgi_param SCRIPT_FILENAME $realpath_root/index.php;
+
+    # If TLS terminates before nginx, uncomment and use:
+    # fastcgi_param HTTPS on;
+
+    fastcgi_pass micro_cms_php;
+}

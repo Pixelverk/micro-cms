@@ -10,7 +10,11 @@ declare(strict_types=1);
 |
 | Default: the active theme's demo + an editor and an administrator account.
 | --empty: no demo, no homepage.
-| --demo: the demo + the three local demo users.
+| --demo: the demo + the three local demo users, always env local.
+|
+| The config file is created from config.example.php when it is missing, and
+| missing or short signing secrets are generated. A new config defaults to
+| production unless --env is passed.
 |
 | Success prints one JSON object to stdout. Errors go to stderr with a
 | non-zero exit: 2 usage, 3 existing database, 4 config/write, 5 database,
@@ -39,6 +43,7 @@ Usage:
 Options:
   --site-url=URL          Canonical origin, e.g. https://example.com
   --site-title=TITLE      Site title
+  --env=local|production  Environment (default: production; --demo is local)
   --language=CODE         Site language (default sv)
   --timezone=ZONE         IANA timezone (default Europe/Stockholm)
   --contact-email=EMAIL   Contact address (default: the administrator email)
@@ -50,7 +55,7 @@ Options:
   --admin-email=EMAIL
   --empty                 No theme demo; no homepage until one is set
   --demo                  Local demo: theme demo + admin/editor/author demo
-                          users, with the local defaults
+                          users, env local and the local defaults
   --help                  This text
 
 CMS_CONFIG_FILE must point at the install's config file (absolute).
@@ -67,7 +72,7 @@ $options = [];
 $flags   = [];
 
 $valueOptions = [
-    'site-url', 'site-title', 'language', 'timezone', 'contact-email',
+    'site-url', 'site-title', 'env', 'language', 'timezone', 'contact-email',
     'editor-user', 'editor-email', 'admin-user', 'admin-email', 'admin-language',
 ];
 $flagOptions = ['empty', 'demo', 'help'];
@@ -148,12 +153,14 @@ try {
     install_fail($exception->getMessage(), 4);
 }
 
-if (!is_file($configFile) || !is_writable($configFile)) {
-    install_fail("the config file is missing or not writable: {$configFile}", 4);
+if (!config_file_writable()) {
+    install_fail("the config file or its directory is not writable: {$configFile}", 4);
 }
 
+$configExists = is_file($configFile);
+
 try {
-    $config = require $configFile;
+    $config = config_file_current();
 } catch (Throwable $exception) {
     install_fail('the config file could not be loaded: ' . $exception->getMessage(), 4);
 }
@@ -250,6 +257,28 @@ if ($demo) {
     ];
 }
 
+$envOption = isset($options['env']) ? trim((string) $options['env']) : '';
+
+if ($envOption !== '' && !in_array($envOption, ['local', 'production'], true)) {
+    install_fail('--env must be local or production');
+}
+
+if ($envOption !== '') {
+    $targetEnv = $envOption;
+} elseif ($demo) {
+    $targetEnv = 'local';
+} elseif (!$configExists) {
+    $targetEnv = 'production';
+} else {
+    $targetEnv = ($config['env'] ?? 'production') === 'local' ? 'local' : 'production';
+}
+
+try {
+    config_file_update(['env' => $targetEnv]);
+} catch (Throwable $exception) {
+    install_fail($exception->getMessage(), 4);
+}
+
 // ------------------------------------------------------------------ storage
 
 if (!is_dir(STORAGE_PATH) && !is_writable(dirname(STORAGE_PATH))) {
@@ -275,6 +304,8 @@ try {
 } catch (Throwable $exception) {
     install_fail('install failed: ' . $exception->getMessage(), 5);
 }
+
+$result['env'] = $targetEnv;
 
 echo json_encode(
     $result,

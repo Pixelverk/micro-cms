@@ -6,9 +6,9 @@ declare(strict_types=1);
 | Installer
 |--------------------------------------------------------------------------
 |
-| The web first-run path and bin/install.php share these functions. They do no
-| output: setup_web_run() owns the browser response and the CLI owns stdout.
-| setup.php is the schema source of truth for fresh installs.
+| The browser setup (setup-web.php) and bin/install.php share these functions.
+| They do no output: the browser setup owns the response and the CLI owns
+| stdout. setup.php is the schema source of truth for fresh installs.
 |
 */
 
@@ -619,7 +619,7 @@ function setup_import_demo(): array
  */
 function setup_mark_completed(string $configFile): bool
 {
-    // Test runs must never rewrite the tracked config file.
+    // Test runs must never rewrite the config they load.
     if (defined('CMS_SETUP_READONLY') && CMS_SETUP_READONLY) {
         return false;
     }
@@ -773,29 +773,4 @@ function setup_install(array $profile): array
 
         throw new RuntimeException($exception->getMessage(), 5, $exception);
     }
-}
-
-/**
- * The browser first-run path. Local/demo only; index.php never calls this in
- * production.
- */
-function setup_web_run(): void
-{
-    try {
-        setup_install(setup_demo_profile());
-    } catch (RuntimeException $exception) {
-        if ($exception->getCode() === 3) {
-            echo 'First setup tried to run, but there is already a file at /storage/data.sqlite <br>';
-            echo 'Either remove the file or set the value of "setup_completed" in config.php to "true" <br>';
-            exit;
-        }
-
-        http_response_code(500);
-        echo 'Setup failed: ' . htmlspecialchars($exception->getMessage(), ENT_QUOTES, 'UTF-8');
-        exit;
-    }
-
-    header('Refresh: 3');
-    echo('Initial setup completed, the page will now refresh.');
-    exit;
 }

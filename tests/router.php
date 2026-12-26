@@ -8,9 +8,9 @@ declare(strict_types=1);
 |
 |   php -S 127.0.0.1:8080 tests/router.php
 |
-| Mirrors .htaccess and deploy/caddy/site.caddy: PHP under assets is blocked,
-| sensitive paths and dotfiles are blocked, public assets are served directly,
-| and everything else goes through index.php.
+| Mirrors .htaccess, deploy/caddy/site.caddy and deploy/nginx/micro-cms.nginx:
+| PHP under assets is blocked, sensitive paths and dotfiles are blocked, public
+| assets are served directly, and everything else goes through index.php.
 |
 */
 

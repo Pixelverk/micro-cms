@@ -4757,7 +4757,7 @@ t('language tabs are omitted on a single-language site', function () use ($base)
     }
 });
 
-t('the updates page shows the installed version and previews an uploaded release', function () use ($base) {
+t('the updates page shows the installed version and previews an uploaded source archive', function () use ($base) {
     http_login($base);
 
     $versionBefore = trim((string) file_get_contents(CMS_PATH . '/VERSION'));
@@ -4765,7 +4765,7 @@ t('the updates page shows the installed version and previews an uploaded release
 
     assert_eq(200, $status);
     assert_contains($versionBefore, $page, 'the installed version is shown');
-    assert_contains('name="update_file"', $page, 'the release file source is offered');
+    assert_contains('name="update_file"', $page, 'the source archive is offered');
     assert_contains('name="update_action" value="file_preview"', $page);
     assert_contains('name="_token"', $page, 'the forms carry the CSRF token');
 
@@ -4779,14 +4779,14 @@ t('the updates page shows the installed version and previews an uploaded release
     $zip     = new ZipArchive();
 
     if ($zip->open($zipPath, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
-        throw new RuntimeException('could not create the update test release');
+        throw new RuntimeException('could not create the update test archive');
     }
 
     foreach ([
         'index.php'           => "<?php\n",
         'core/runtime.php'    => "<?php\n",
         'admin/runtime.php'   => "<?php\n",
-        'bin/upgrade.sh'      => "#!/bin/sh\n",
+        'bin/install.php'     => "<?php\n",
         'config.example.php'  => "<?php return [];\n",
         'VERSION'             => "9.9.9\n",
         '.htaccess'           => "RewriteEngine On\n",
@@ -4800,13 +4800,13 @@ t('the updates page shows the installed version and previews an uploaded release
         [$status, $preview] = http('POST', $base . '/admin/updates', true, [
             '_token'        => http_csrf_token($base, '/admin/updates'),
             'update_action' => 'file_preview',
-            'update_file'   => new CURLFile($zipPath, 'application/zip', 'release.zip'),
+            'update_file'   => new CURLFile($zipPath, 'application/zip', 'source.zip'),
         ]);
 
         assert_eq(200, $status);
         assert_contains(admin_trans('updates_confirm_title'), $preview, 'the confirmation is shown');
         assert_contains('9.9.9', $preview, 'the target version is named');
-        assert_contains('release.zip', $preview, 'the uploaded file is named');
+        assert_contains('source.zip', $preview, 'the uploaded file is named');
         assert_contains('name="update_action" value="apply"', $preview);
         assert_contains('name="token" value="', $preview);
 

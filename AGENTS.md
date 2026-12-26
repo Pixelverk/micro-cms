@@ -6,11 +6,12 @@ this file only records what is true *here*.
 ## What this is
 
 A procedural PHP CMS. No classes, no composer, no framework, no build step, no
-bundler, no CDN, no ORM. Apache `.htaccess` and Caddy
-`deploy/caddy/site.caddy` route everything through `index.php`; the front end
-renders database content through theme components and layouts, and `admin/` is
-a separate server-rendered admin area. Caddy + PHP-FPM is a supported target;
-Apache remains supported.
+bundler, no CDN, no ORM. Apache `.htaccess`, Caddy
+`deploy/caddy/site.caddy` and Nginx `deploy/nginx/micro-cms.nginx` route
+everything through `index.php`; the front end renders database content through
+theme components and layouts, and `admin/` is a separate server-rendered admin
+area. Caddy + PHP-FPM and Nginx + PHP-FPM are supported targets; Apache remains
+supported.
 
 Editors manage content. Design and structure live in `theme/`.
 
@@ -31,30 +32,32 @@ php tests/run.php content
 php tests/run.php csrf
 
 # Local site, using the built-in server (php -S ignores .htaccess)
-CMS_CONFIG_FILE="$PWD/tests/config.server.php" \
-  php -S 127.0.0.1:8080 tests/router.php
+php -S 127.0.0.1:8080 tests/router.php
 
-# Install, release and upgrade (CMS_CONFIG_FILE is absolute)
+# Install, promote and site URL (CMS_CONFIG_FILE is absolute)
 CMS_CONFIG_FILE=/srv/site/config.php php bin/install.php --site-url=... ...
+CMS_CONFIG_FILE=/srv/site/config.php php bin/promote.php --site-url=... ...
 CMS_CONFIG_FILE=/srv/site/config.php php bin/set-site-url.php https://example.com
-CMS_TEMPLATE_DIR=/srv/release ./deploy/build-release.sh
-CMS_TEMPLATE_DIR=/srv/release bin/upgrade.sh /srv/site
 ```
 
 There is no linter, formatter, or asset build. Do not introduce one.
 
-Target runtime is PHP 8.0+. Apache shared hosting and Caddy + PHP-FPM are
-supported. Local dev currently runs PHP 8.5 with `pdo_sqlite` and
+Target runtime is PHP 8.0+. Apache shared hosting, Caddy + PHP-FPM and Nginx +
+PHP-FPM are supported. Local dev currently runs PHP 8.5 with `pdo_sqlite` and
 `imagick`; `zip` is **not** installed.
 `pdo_sqlite` and `imagick` are real requirements — image variants and LQIP
 generation depend on Imagick.
 
-First run: a site can be installed from the CLI with `bin/install.php` (theme
-demo + editor and administrator accounts; `--empty` for no content; `--demo`
-for the three local demo users). The local web installer still runs when
-`config.php` has `setup_completed => false`; it imports the theme demo and the
-three demo users `admin`/`admin`, `editor`/`editor`, `author`/`author`.
-Never use those demo passwords on a public site.
+First run: a browser wizard is available while the site is not set up. It
+offers local development (theme demo and the three demo users `admin`/`admin`,
+`editor`/`editor`, `author`/`author`) or production (real editor and
+administrator accounts with generated passwords). It creates `config.php` from
+`config.example.php` when missing, generates both signing secrets, creates the
+database and marks setup complete. Setup is open until that first install
+finishes; after completion it locks. Never use the demo passwords on a public
+site. The CLI equivalent is `bin/install.php` (theme demo + editor and
+administrator accounts; `--empty` for no content; `--demo` for local-only demo
+users; `--env=local|production`).
 
 ## Where things are
 
@@ -62,10 +65,11 @@ Never use those demo passwords on a public site.
 | --- | --- |
 | `index.php` | Single front controller: installer check, then media / admin / front |
 | `config.example.php` | Full config template |
-| `VERSION` | Release version |
-| `.htaccess` / `deploy/caddy/site.caddy` | Apache and Caddy request contracts |
-| `bin/` | `install.php`, `set-site-url.php`, `upgrade.sh` |
+| `VERSION` | Installed version marker |
+| `.htaccess` / `deploy/caddy/site.caddy` / `deploy/nginx/micro-cms.nginx` | Apache, Caddy and Nginx request contracts |
+| `bin/` | `install.php`, `promote.php`, `set-site-url.php` |
 | `deploy/caddy/` | Caddy fragment + the PHP-FPM/manual-matrix notes |
+| `deploy/nginx/` | Nginx server-block snippet + assumptions and matrix notes |
 | `core/modules/platform/` | Foundation: config, HTTP, sessions, db, cache, settings, auth, SSO, access, i18n, migrations, validation |
 | `core/modules/media/` | Media rows, URLs, image value resolution, upload processing |
 | `core/modules/seo/` | Head metadata, manifest, sitemap, robots |
@@ -73,10 +77,10 @@ Never use those demo passwords on a public site.
 | `core/modules/render/` | Layout + component rendering, `<head>` assembly, images, icons |
 | `core/modules/forms/` | Form definition registry and validation, public submissions, and the `/form-submit` / `/form-token` endpoints |
 | `core/modules/admin/` | The admin shell: asset stamping, the 403 page, nav state, media-usage scan |
-| `core/modules/operations/` | Static export, backup, restore, content package, manual updates, Health |
+| `core/modules/operations/` | Static export, backup, restore, content package, manual updates, local-to-production promotion, Health |
 | `core/modules/platform/bootstrap.php` | `bootstrap_core()` — the one loader for every module file |
 | `core/router.php` | Front-end routing, admin dispatch |
-| `core/bootstrap/` | Per-entry-point bootstraps (`front`, `admin`, `media`) and the installer (`setup.php`) |
+| `core/bootstrap/` | Per-entry-point bootstraps (`front`, `admin`, `media`), the installer (`setup.php`) and the browser setup (`setup-web.php`) |
 | `core/components/` | Fallback components; `sample-component.php` documents the contract |
 | `admin/` | One file per page, or `<dir>/index.php`; wrapped by `admin/partials/layout.php` |
 | `theme/theme.php` | Manifest: layouts, headers/footers, content types, form seed defaults, styles, scripts |
@@ -94,10 +98,13 @@ operations`); `tests/design.test.php` enforces that, so do not reach back up.
 1. `index.php` defines `CMS_PATH`, `CORE_PATH`, `STORAGE_PATH` and loads config
    through `config_file_path()` (`CMS_CONFIG_FILE` must be absolute when set).
    `database_file_state()` distinguishes missing/empty/partial/stale/ready.
-2. An incomplete install is 503 in production and never deleted. Locally the
-   web installer (`setup_web_run()`) creates the demo; a database with core
-   tables goes through migrations instead. `bin/install.php` installs a fresh
-   site from the CLI.
+2. Setup is open while `config.php` is missing, `setup_completed` is false, or
+   a local site has a missing, empty or partial database. The browser wizard
+   creates config/secrets, installs the chosen profile and locks itself. Once
+   `setup_completed` is true, a production site with a missing/empty/partial
+   database is 503 and nothing is deleted; a local site may still reopen setup.
+   A database with core tables goes through migrations instead.
+   `bin/install.php` installs a fresh site from the CLI.
 3. `/media`, `/admin`, and front-end requests take their own bootstrap.
 4. The front path boots the session, runs `migrate_before_read()`, checks the
    HTML cache, then renders fresh.
@@ -232,15 +239,17 @@ block before including the layout.
   inline component script and its own header. Public pages deliberately have no
   CSP because cached HTML and the raw header/footer snippets cannot use
   per-request nonces; do not add one there without solving that.
-* **The request contract is three files**: `.htaccess`,
-  `deploy/caddy/site.caddy` and `tests/router.php`. Keep them in step. They
-  block `core/`, `storage/`, `bin/`, `deploy/`, `tests/`, `config.php`,
-  `config.example.php`, dotfiles and `.php` under `theme/assets/` or
-  `admin/assets/`; serve `theme/assets/`, `admin/assets/` and `/favicon.ico`
-  directly; and send everything else through `index.php`. Caddy returns 404 for
-  blocked paths, Apache 403; Apache allows `/.well-known/` for Certbot. The
-  Caddy site block owns host, TLS and `root`; the imported CMS fragment owns
-  the request contract.
+* **The request contract is four files**: `.htaccess`,
+  `deploy/caddy/site.caddy`, `deploy/nginx/micro-cms.nginx` and
+  `tests/router.php`. Keep them in step. They block `core/`, `storage/`,
+  `bin/`, `deploy/`, `tests/`, `config.php`, `config.example.php`, dotfiles and
+  `.php` under `theme/assets/` or `admin/assets/`; serve `theme/assets/`,
+  `admin/assets/` and `/favicon.ico` directly; and send everything else through
+  `index.php`. Caddy and Nginx return 404 for blocked paths, Apache 403; Apache
+  allows `/.well-known/` for Certbot. The Caddy site block and Nginx server
+  block own host, TLS, `root`, logs and reloads; the imported/included contract
+  owns only the request contract. Nginx expects an upstream named
+  `micro_cms_php`; Caddy's `PHP_FPM_SOCKET` is an environment value.
 * **A new file under the web root must be world-readable (`644`).** Apache runs
   as `www-data`, which is not the developer's user, so a file created `600`
   cannot be read and a request touching it dies with a *blank 500* — no message,
@@ -290,21 +299,31 @@ block before including the layout.
 
 ## Deployment notes
 
-* Write `config.php` from `config.example.php`, including both signing secrets,
-  and keep `CMS_CONFIG_FILE` absolute. The installer only flips
-  `setup_completed`; it does not rewrite the rest of the config.
+* Setup and the installer create site-specific, gitignored `config.php` from
+  `config.example.php` when it is missing and generate missing or short signing
+  secrets. Keep `CMS_CONFIG_FILE` absolute. They update `env`,
+  `setup_completed` and the security array; other config values stay as
+  written. The browser setup is open until the first install completes, so
+  complete it promptly; production is locked once `setup_completed` is true.
 * The default CLI install is the theme demo + editor and administrator
-  accounts. `--empty` is a deliberate headless start; `--demo` is local-only. A
-  broken theme demo fails the install; no theme demo is a warning and installs
-  empty.
-* `deploy/build-release.sh` copies only the runtime manifest and writes
-  `VERSION`; `bin/upgrade.sh` preserves `config.php`, `storage/` and `theme/`
-  and does not reload Caddy/PHP-FPM.
-* System → Updates is the admin code-update path. It replaces only the
-  release-owned runtime paths, backs up and rolls back with the restore lock,
-  and never runs migrations or reloads. Publish a `vX.Y.Z` tag for each release;
-  the GitHub source lists tags, not the default branch. The PHP-FPM user needs
-  write access to the site root and the release-owned paths; an update that
+  accounts. `--empty` is a deliberate headless start; `--demo` is local-only and
+  always sets `env => local`; `--env=local|production` chooses the environment
+  (a new config defaults to production). A broken theme demo fails the install;
+  no theme demo is a warning and installs empty.
+* System → Go live (only offered while `env => local`) and `bin/promote.php`
+  convert a local site in place. Promotion writes a safety backup, switches to
+  production, sets `site_url`, regenerates both signing secrets, creates real
+  editor and administrator accounts, removes demo accounts still using their
+  default passwords, reassigns their content to the new administrator, clears
+  the HTML cache and refreshes the sitemap and search index. The admin page signs
+  out; existing non-demo accounts are kept.
+* There is no build step. Put the source in the site root (clone or source
+  archive) and run setup. System → Updates is the admin code-update path: it
+  takes a GitHub tag or uploaded source archive, replaces the runtime paths,
+  preserves config/storage/theme, backs up and rolls back with the restore
+  lock, and never runs migrations or reloads. Publish a `vX.Y.Z` tag for each
+  version; the GitHub source lists tags, not the default branch. The PHP-FPM
+  user needs write access to the site root and the update paths; an update that
   cannot write must leave the runtime unchanged.
 * `site_url` is the canonical origin; `config.url` is only a path prefix.
   `bin/set-site-url.php` and Settings update the setting, clear the cache and
@@ -315,8 +334,9 @@ block before including the layout.
   `security.sso_secret` disables it.
 * PHP-FPM needs `UMask=0002` and setgid site directories; the installer marks
   the database `0664`, and Health reports the database/WAL/SHM group bits and
-  the journal mode. The Caddy site block owns host/TLS/root/logs and reloads;
-  the imported `deploy/caddy/site.caddy` owns only the request contract.
+  the journal mode. The Caddy site block and Nginx server block own
+  host/TLS/root/logs and reloads; the imported `deploy/caddy/site.caddy` and
+  included `deploy/nginx/micro-cms.nginx` own only the request contract.
 * No multi-site, theme switching or CMS API.
 
 ## Verification bar

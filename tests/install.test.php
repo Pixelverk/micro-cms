@@ -114,7 +114,7 @@ function install_setting(PDO $pdo, string $key): ?string
 }
 
 t('the default install seeds the theme demo and the two accounts', function () {
-    $repoConfig = CMS_PATH . '/config.php';
+    $repoConfig = CMS_PATH . '/config.example.php';
     $before     = hash_file('sha256', $repoConfig);
     $dir        = install_dir('standard');
     $configFile = install_config($dir);
@@ -139,7 +139,8 @@ t('the default install seeds the theme demo and the two accounts', function () {
     assert_true(strlen((string) $byUser['admin']['password']) >= 16, 'the administrator password is generated');
 
     assert_eq(true, install_config_array($configFile)['setup_completed'] ?? null, 'the loaded config is marked complete');
-    assert_eq($before, hash_file('sha256', $repoConfig), 'the repo config was not touched');
+    assert_eq('production', install_config_array($configFile)['env'] ?? null, 'the existing production environment is kept');
+    assert_eq($before, hash_file('sha256', $repoConfig), 'the example config was not touched');
 
     $pdo = install_db($dir);
     assert_eq(2, (int) $pdo->query('SELECT COUNT(*) FROM users')->fetchColumn(), 'exactly two users');
@@ -244,6 +245,17 @@ t('--demo installs the local demo and its three users', function () {
     assert_eq('Awesome site', install_setting($pdo, 'site_title'));
     assert_true((int) install_setting($pdo, 'homepage_id') > 0);
     assert_eq(true, install_config_array($configFile)['setup_completed'] ?? null);
+    assert_eq('local', install_config_array($configFile)['env'] ?? null, 'the demo install is local');
+});
+
+t('--env chooses the environment of a CLI install', function () {
+    $dir        = install_dir('env');
+    $configFile = install_config($dir);
+
+    $run = install_run($configFile, array_merge(install_args(), ['--env=local']));
+
+    assert_eq(0, $run['code'], 'the install exits 0');
+    assert_eq('local', install_config_array($configFile)['env'] ?? null);
 });
 
 t('usage and account errors exit 2 without creating a database', function () {
@@ -280,6 +292,9 @@ t('usage and account errors exit 2 without creating a database', function () {
     $assertNoDatabase();
 
     assert_eq(2, install_run($configFile, ['--demo', '--site-url=https://example.test'])['code'], '--demo rejects site options');
+    $assertNoDatabase();
+
+    assert_eq(2, install_run($configFile, array_merge(install_args(), ['--env=staging']))['code'], 'an invalid environment exits 2');
     $assertNoDatabase();
 
     assert_eq(0, install_run($configFile, ['--help'])['code'], '--help exits 0');

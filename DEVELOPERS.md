@@ -14,9 +14,10 @@ The constraints are deliberate and are not an invitation to modernise:
 
 * **PHP 8.0+**, no classes, no namespaces, no autoloader, no composer.
 * **SQLite** through PDO. No ORM.
-* **Apache** with `.htaccess` and **Caddy** with
-  `deploy/caddy/site.caddy`; every request routes through `index.php`. Caddy +
-  PHP-FPM is a supported target; Apache remains supported.
+* **Apache** with `.htaccess`, **Caddy** with `deploy/caddy/site.caddy`, and
+  **Nginx** with `deploy/nginx/micro-cms.nginx`; every request routes through
+  `index.php`. Caddy + PHP-FPM and Nginx + PHP-FPM are supported targets;
+  Apache remains supported.
 * **No build step, no bundler, no CDN.** Assets are plain files shipped in the
   repo.
 * All functions are **global** and grouped by area. A new helper gets a
@@ -24,9 +25,8 @@ The constraints are deliberate and are not an invitation to modernise:
 * **Imagick** is a real requirement (image variants and LQIP placeholders).
   The `zip` extension is optional; a Phar fallback covers it.
 
-Target runtime is PHP 8.0+. Apache shared hosting and Caddy + PHP-FPM are
-supported; a prepared release can be deployed with `bin/upgrade.sh`. The suite
-is still `php tests/run.php`.
+Target runtime is PHP 8.0+. Apache shared hosting, Caddy + PHP-FPM and Nginx +
+PHP-FPM are supported. The suite is still `php tests/run.php`.
 
 ---
 
@@ -34,7 +34,7 @@ is still `php tests/run.php`.
 
 ```
 request
-  └─ .htaccess / deploy/caddy/site.caddy ────► index.php
+  └─ .htaccess / deploy/caddy/site.caddy / deploy/nginx/micro-cms.nginx ────► index.php
        index.php: installer? cache hit? media? admin? front?
          front: route_request()  builds a $page array
                 render_page($page) → render_layout() → component()…
@@ -56,11 +56,13 @@ Two ideas carry most of the design:
 ```text
 index.php                 front controller (installer, cache firebreak, dispatch)
 config.php                env, url, session/security, cache lifetime, retention
+                          (created by setup; site-specific, gitignored)
 config.example.php        full config template
-VERSION                   release version
+VERSION                   installed version marker
 .htaccess                 Apache request contract (see §4)
-bin/                      install.php, set-site-url.php, upgrade.sh
+bin/                      install.php, promote.php, set-site-url.php
 deploy/caddy/             Caddy request contract + notes
+deploy/nginx/             Nginx request contract + notes
 
 core/
   router.php              route_request(), route_admin_request(), 404 fallback
@@ -69,6 +71,7 @@ core/
     admin.php             serve_admin(): session, CSRF, dispatch
     media.php             serve_media(): files under storage/media
     setup.php             first-run schema + demo import (source of truth)
+    setup-web.php         browser first-run wizard
   components/             fallback components (404, quill-editor, sample)
   modules/
     platform/             foundation: bootstrap, http, db, settings, cache, consent, auth,
@@ -88,7 +91,7 @@ core/
                           submit.php, token.php (endpoints)
     admin/                admin.php (asset stamping, 403), nav.php, media-usage.php
     operations/           export.php, backup.php, restore.php, update.php,
-                          content-package.php, health.php
+                          promote.php, content-package.php, health.php
 
 admin/                    server-rendered admin area (see §8)
   partials/               layout.php, header.php, sidebar.php, pickers, templates
@@ -130,42 +133,54 @@ there are no manifests, discovery or autoloading, so **every new file needs a
 
 ## 4. Request lifecycle
 
-### Routing contract (`.htaccess` and `deploy/caddy/site.caddy`)
+### Routing contract (`.htaccess`, Caddy and Nginx)
 
-`.htaccess`, `deploy/caddy/site.caddy` and `tests/router.php` express one
-contract:
+`.htaccess`, `deploy/caddy/site.caddy`, `deploy/nginx/micro-cms.nginx` and
+`tests/router.php` express one contract:
 
 * `theme/assets/`, `admin/assets/` and `/favicon.ico` are served directly, with
   no directory listing.
 * `core/`, `storage/`, `bin/`, `deploy/`, `tests/`, `config.php`,
   `config.example.php` and dotfiles are blocked.
-* `.php` files under the asset directories are blocked. Caddy blocks every
-  `.php` except `/index.php`; Apache rewrites the rest through `index.php`.
+* `.php` files under the asset directories are blocked. Caddy and Nginx block
+  every `.php` except `/index.php`; Apache rewrites the rest through `index.php`.
 * A real file under `theme/` or `admin/` is blocked (only assets are public).
 * Everything else goes to `index.php`, preserving the query string.
 
-Caddy answers blocked paths with 404, Apache with 403, and `tests/router.php`
-with 403. Apache allows `/.well-known/` for Certbot; Caddy's TLS is configured
-in the site block. The site block owns the host, TLS, `root`, logs and reloads;
-the imported CMS fragment owns only this contract. It sets `HTTPS` for PHP,
-keeps `REMOTE_ADDR` as Caddy provides it, and uses `resolve_root_symlink` for a
-`current` symlink. `PHP_FPM_SOCKET` is a Caddy environment value.
+Caddy and Nginx answer blocked paths with 404, Apache with 403, and
+`tests/router.php` with 403. Apache allows `/.well-known/` for Certbot; Caddy's
+TLS is configured in the site block. The Nginx snippet blocks dotfiles and
+expects the server block to own ACME if HTTP-01 is used.
+
+The Caddy site block and Nginx server block own the host, TLS, `root`, access
+logs and reloads; the imported Caddy fragment and included Nginx snippet own
+only this contract. Caddy's fragment sets `HTTPS` for PHP, keeps `REMOTE_ADDR`
+as provided, and uses `resolve_root_symlink` for a `current` symlink;
+`PHP_FPM_SOCKET` is a Caddy environment value. The Nginx snippet relies on the
+standard `fastcgi_params` for `HTTPS` and expects an upstream named
+`micro_cms_php`. It deliberately uses plain asset prefixes rather than `^~`, so
+the PHP-under-assets regex can still block PHP inside them.
 
 `php -S` ignores `.htaccess`, so local development uses `tests/router.php`,
-which mirrors both production contracts.
+which mirrors the Apache, Caddy and Nginx contracts.
 
 ### `index.php`
 
 1. Defines `CMS_PATH`, `CORE_PATH`; loads config through `config_file_path()`
-   (`CMS_CONFIG_FILE` must be absolute when set); defines `STORAGE_PATH`; loads
-   the platform bootstrap and sends security headers.
+   (`CMS_CONFIG_FILE` must be absolute when set), falling back to
+   `config.example.php` while setup has not created `config.php` yet; defines
+   `STORAGE_PATH`; loads the platform bootstrap and sends security headers.
 2. **Installer / readiness.** `database_file_state()` classifies the DB as
-   `missing`, `empty`, `partial`, `stale` or `ready`. In production an
-   incomplete install is a 503 and nothing is deleted. Locally the web installer
-   (`setup_web_run()`) replaces only `missing`/`empty`/`partial` (including
-   `-wal`/`-shm`) and installs the demo; a database with core tables is `stale`
-   and goes through `migrate_before_read()` instead. The web installer is
-   local-only; `bin/install.php` installs a fresh site from the CLI.
+   `missing`, `empty`, `partial`, `stale` or `ready`. Setup is open while
+   `config.php` is missing, `setup_completed` is false, or a local site has a
+   missing, empty or partial database. The browser wizard
+   (`core/bootstrap/setup-web.php`)
+   creates config and secrets, offers local demo or production, installs the
+   chosen profile and marks setup complete. Once complete, a production site
+   with a missing/empty/partial database is 503 and nothing is deleted; a local
+   site can still reopen setup. A database with core tables is `stale` and goes
+   through `migrate_before_read()` instead. `bin/install.php` installs a fresh
+   site from the CLI.
 3. **Cache firebreak.** An anonymous `GET` with no session cookie, no
    `?preview`, not `/admin` or `/media`, not search, page ≤ 1, and no publish
    check due is served straight from `storage/cache/<path>.html` if it is
@@ -204,7 +219,10 @@ drift. `perf.php` is the one file loaded on demand (only when
 `core/bootstrap/setup.php` is both the schema source for fresh installs and the
 implementation behind the web and CLI entry points. The shared functions are
 `setup_schema()`, `setup_settings()`, `setup_users()`, `setup_import_demo()`,
-`setup_mark_completed()`, `setup_install()` and `setup_web_run()`.
+`setup_mark_completed()` and `setup_install()`. The browser wizard lives in
+`core/bootstrap/setup-web.php`; `config_file_update()` in
+`core/modules/platform/bootstrap.php` owns config creation and secret
+generation.
 
 * `setup_install()` takes a profile:
   * `standard` — the active theme's demo, then the CLI environment settings last
@@ -222,6 +240,18 @@ implementation behind the web and CLI entry points. The shared functions are
   usernames/emails, and `last_login = NULL` for the standard profile. The demo
   profile uses the username as the password and marks them
   `last_login = now`.
+* The browser wizard offers the demo profile (`env => local`) or a production
+  profile (`standard`/`empty` with generated editor and administrator
+  passwords). It writes config before installing, replaces only
+  `missing`/`empty`/`partial` databases, and renders the generated passwords
+  once on the success page. A completed install locks the wizard behind
+  `setup_completed`.
+* `config_file_update()` creates `config.php` from `config.example.php` when it
+  is missing, generates missing or short `form_secret`/`sso_secret`, updates
+  `env` and `setup_completed`, and keeps other config values. When both secret
+  keys are present it updates them in place, keeping the example's comments;
+  otherwise it rewrites the security array to add the missing keys.
+  `config_file_current()` falls back to the example while config is absent.
 * `setup_mark_completed()` uses the loaded config path, rewrites only the
   `setup_completed` value, invalidates OPcache and verifies the value by
   `require`-ing the file again. It uses `CMS_SETUP_READONLY` for the test seed.
@@ -233,34 +263,28 @@ implementation behind the web and CLI entry points. The shared functions are
   handle, removes `data.sqlite`, `-wal` and `-shm`, and rethrows. Exit codes:
   2 usage/validation, 3 existing database, 4 config/permissions, 5
   database/schema, 6 theme demo.
-* `bin/install.php` requires an absolute `CMS_CONFIG_FILE`, reads the existing
-  writable config, generates the passwords, calls `setup_install()`, and prints
-  one JSON object. The operator supplies `config.php` and its secrets; the
-  installer only flips `setup_completed`.
+* `bin/install.php` requires an absolute `CMS_CONFIG_FILE`; it can create a
+  missing config from the example, generate both secrets, choose/keep the
+  environment (`--env=local|production`; `--demo` is always local), generate
+  the passwords, call `setup_install()`, and print one JSON object. It refuses
+  an existing database. `bin/promote.php` uses the same config lookup path and
+  the shared promotion core in `core/modules/operations/promote.php`.
 
-### Release and upgrade
+### Deployment and updates
 
-`deploy/build-release.sh` takes an empty/new `CMS_TEMPLATE_DIR` and copies the
-explicit manifest: `index.php`, `admin/`, `core/`, `theme/`, `bin/`,
-`config.example.php`, `VERSION`, `.htaccess` and `deploy/caddy/`. It never
-copies `tests/`, `storage/`, `config.php`, docs, references or `.git`, and
-fails if a required path is missing. `CMS_RELEASE_VERSION` may stamp the staged
-`VERSION`.
+There is no build step. Deploy the CMS source itself (a clone or an extracted
+source archive) into the site root and run setup.
 
-`bin/upgrade.sh` rsyncs the prepared release into the site with `--delete`,
-preserving `config.php`, `storage/` and `theme/`, prints the old/new VERSION and
-does not reload Caddy/PHP-FPM. Reload them yourself after upgrading.
-
-The **System → Updates** page (`admin/updates.php`) uses the same
-release-owned paths from an uploaded archive or a version tag of the public
-GitHub repository. `update_archive_plan()` validates the archive, accepts the
-release at the archive root or under one top-level folder, and ignores
-repository-only extras. `update_apply()` writes a local safety backup, shares
-`storage/.restore.lock` with Restore Data, briefly turns maintenance mode on,
-swaps the runtime paths with rollback on failure, clears the HTML cache and
+The **System → Updates** page (`admin/updates.php`) updates the runtime paths
+from an uploaded source archive or a version tag of the public GitHub
+repository. `update_archive_plan()` validates the archive, accepts the source
+at the archive root or under one top-level folder, and ignores repository-only
+extras such as tests and docs. `update_apply()` writes a local safety backup,
+shares `storage/.restore.lock` with Restore Data, briefly turns maintenance mode
+on, swaps the runtime paths with rollback on failure, clears the HTML cache and
 records the old and new `VERSION` in the activity log. It never touches the
 database, runs migrations or calls a shell. Publish a version tag for each
-release so the GitHub source can list it.
+version so the GitHub source can list it.
 
 The canonical origin is `site_url`; `config.url` remains the path prefix for a
 subfolder install. `bin/set-site-url.php` validates the origin, saves the
@@ -712,10 +736,10 @@ mode and returns `no-store`, `noindex` HTML.
   marker with rollback on failure. It clears the page cache and session files;
   the Utilities action then signs the administrator out. Uploaded restore
   archives are stashed under `storage/imports/<token>/restore.zip`.
-* **Updates** (`operations/update.php`) — `update_archive_plan()` validates a
-  release (required runtime paths, `VERSION`, safe entry names, no symlinks or
-  duplicates) and extracts it to a temporary workspace before reporting what
-  it would replace. `update_github_tags()` resolves version tags from the
+* **Updates** (`operations/update.php`) — `update_archive_plan()` validates an
+  update archive (required runtime paths, `VERSION`, safe entry names, no
+  symlinks or duplicates) and extracts it to a temporary workspace before
+  reporting what it would replace. `update_github_tags()` resolves version tags from the
   public repository; nothing calls GitHub on a page load. `update_prepare_upload()`
   and `update_prepare_github()` stash the archive under
   `storage/imports/<token>/update.zip` between preview and confirmation.
@@ -723,7 +747,17 @@ mode and returns `no-store`, `noindex` HTML.
   maintenance mode for the swap, rolls back on a failed move, restores the
   previous maintenance state, clears the cache and audits the installed and
   target versions. Only `index.php`, `core/`, `admin/`, `bin/`,
-  `config.example.php`, `VERSION`, `.htaccess` and `deploy/caddy/` are replaced.
+  `config.example.php`, `VERSION`, `.htaccess` and the `deploy/caddy/` and
+  `deploy/nginx/` contracts are replaced (the deploy contracts only when present
+  in the archive).
+* **Promotion** (`operations/promote.php`) — `promote_site()` converts an
+  `env => local` install in place. Under the restore lock it writes a safety
+  local backup, removes demo accounts that still use their default passwords,
+  creates real editor and administrator accounts, reassigns content and version
+  ownership to the new administrator, sets `site_url`, regenerates both signing
+  secrets and switches config to production. It clears the cache and refreshes
+  the sitemap and search index. The admin page (`admin/promote.php`) signs out
+  after the change; `bin/promote.php` prints the generated passwords.
 
 ### Security model
 
@@ -780,15 +814,15 @@ Add a suite for new behaviour. Anything the suite cannot see — theme CSS/JS,
 admin layout, rendered markup — check through the local server:
 
 ```bash
-CMS_CONFIG_FILE="$PWD/tests/config.server.php" \
-  php -S 127.0.0.1:8080 tests/router.php
+php -S 127.0.0.1:8080 tests/router.php
 ```
 
-First run: a site can be installed from the CLI with `bin/install.php` and an
-absolute `CMS_CONFIG_FILE` (theme demo + editor and administrator accounts;
-`--empty` for no content; `--demo` for local work). The local web installer
-still runs when `setup_completed => false` and uses the three demo logins
-`admin`/`admin`, `editor`/`editor`, `author`/`author`.
+First run: on an uninstalled site, open the browser and choose **Local
+development** or **Production** in the setup wizard. The wizard creates
+`config.php` and secrets when missing, installs the chosen profile and marks
+setup complete. The CLI equivalent is `bin/install.php` with an absolute
+`CMS_CONFIG_FILE` (theme demo + editor and administrator accounts; `--empty`
+for no content; `--demo` for the three local demo logins; `--env=local|production`).
 
 ---
 

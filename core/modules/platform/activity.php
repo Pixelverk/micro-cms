@@ -88,7 +88,7 @@ function log_activity(
  */
 function activity_groups(): array
 {
-    return ['user', 'content', 'media', 'taxonomy', 'menu', 'form', 'settings', 'security', 'utility', 'update'];
+    return ['user', 'content', 'media', 'taxonomy', 'menu', 'form', 'settings', 'security', 'utility', 'update', 'site'];
 }
 
 /**
@@ -137,6 +137,7 @@ function activity_action_label(string $action): string
         'utility.migrations'  => 'Ran migrations',
         'utility.media_clean' => 'Cleaned up media',
         'update.applied'      => 'Updated the CMS',
+        'site.promoted'       => 'Promoted the site to production',
         'security.csrf_failed' => 'Rejected a bad token',
     ];
 

@@ -36,6 +36,8 @@ We want to present the user with html whenever they visit an url, it's not rocke
   `content`, `render`, `forms`, `admin` and `operations`
 * `core/bootstrap/` – Per-entry-point bootstraps and the installer
 * `core/router.php` – Front-end and admin dispatch
+* `bin/` – CLI install, promote and site URL commands
+* `deploy/` – Caddy and Nginx request-contract files
 
 ---
 
@@ -91,77 +93,90 @@ The componentName.php basically decides:
 * PDO module (for using SQLite)
 * Imagick module (for image conversions)
 * Zip support for the static export and backups: the `zip` extension (preferred) or `phar`
-* File write permissions for `storage/`
-* Apache 2.4 with `.htaccess`, or Caddy 2 + PHP-FPM. The Caddy request contract
-  is `deploy/caddy/site.caddy`. In a Caddy deployment the site block owns the
-  host, TLS and `root`; the imported fragment owns only the request contract.
+* File write permissions for `storage/`, and for the site root or `config.php`
+  while setup creates or updates it
+* Apache 2.4 with `.htaccess`, Caddy 2 + PHP-FPM, or Nginx + PHP-FPM. The Caddy
+  request contract is `deploy/caddy/site.caddy`; the Nginx contract is
+  `deploy/nginx/micro-cms.nginx`. In Caddy or Nginx the enclosing site/server
+  block owns the host, TLS, `root` and reloads; the imported/included contract
+  owns only the request contract.
 
 ---
 
 ## Local Development
 
-Download the repo, have php installed, and use Apache/XAMPP, Caddy, or the
-built-in server with `tests/router.php`:
+Download the repo, have php installed, and use Apache/XAMPP, Caddy, Nginx, or
+the built-in server with `tests/router.php`:
 
 ```bash
-CMS_CONFIG_FILE="$PWD/tests/config.server.php" \
-  php -S 127.0.0.1:8080 tests/router.php
+php -S 127.0.0.1:8080 tests/router.php
 ```
 
-All requests go through `index.php`; `.htaccess`, `deploy/caddy/site.caddy` and
-`tests/router.php` are the three matching request contracts.
+All requests go through `index.php`; `.htaccess`, `deploy/caddy/site.caddy`,
+`deploy/nginx/micro-cms.nginx` and `tests/router.php` are the four matching
+request contracts.
 
-Make sure there are sufficient permissions to write files in `storage`.
-
-The storage folder will be created automatically if no `storage/data.sqlite` file exists.
-
-When logged in, you can run one of the utility tools to fill the site with demo-data from the default theme.
-
-Check the config.php file to make sure `setup_completed` is set to `false` for the first visit.
-
-Access the editor at `/admin/` to manage content and users.
-
-Demo accounts, one per role. The password is the username:
+Open http://127.0.0.1:8080. A fresh site, or a local site whose
+`storage/data.sqlite` was removed, shows the setup wizard. Choose **Local
+development** to install the theme demo and these demo accounts (the password
+is the username):
 
 * `admin`  / `admin`  — administrator
 * `editor` / `editor` — editor
 * `author` / `author` — author
 
-These three belong to `--demo` and the local web installer. The default CLI
-install (`bin/install.php` without `--demo`) creates an editor and an
-administrator account instead.
+The wizard creates `config.php` from `config.example.php` when it is missing,
+generates both signing secrets and marks setup complete. Setup is open until
+the first install finishes, so complete it promptly on a public server.
+`config.php` is site-specific and ignored by git; the checkout does not ship a
+site config.
+
+The same local profile is available from the command line:
+
+```bash
+CMS_CONFIG_FILE="$PWD/config.php" php bin/install.php --demo
+```
+
+The default CLI install without `--demo` creates an editor and an
+administrator account instead. To reinstall a local site, remove
+`storage/data.sqlite` (and its `-wal`/`-shm` sidecars); setup opens again. A
+production site with `setup_completed => true` does not reopen and returns 503
+if its database goes missing.
+
+Use **System → Go live** or `bin/promote.php` before publishing a site that
+started locally. Access the editor at `/admin/` to manage content and users.
 
 ---
 
 ## Install and deploy
 
-For server installs, `bin/install.php` performs a headless install from a
-prepared release. Your web server owns the host block, TLS, `root` and
+There is no build step. Put the CMS files in the site root by cloning the
+repository or extracting a source archive, then install from the browser or the
+CLI. Make the repository root the web server's `root`; `index.php` must be
+directly inside it. Your web server owns the host block, TLS, `root` and
 reloads; the CMS ships the request contract.
 
-### Build a release
+If you clone the repository, `.git`, `tests/` and docs are present too. They are
+not needed at runtime; the request contracts block or route them, and System →
+Updates ignores them. A source archive (for example a GitHub tag zip) is a
+smaller starting point.
 
-```bash
-CMS_TEMPLATE_DIR=/srv/micro-cms/templates/0.1.0 \
-  ./deploy/build-release.sh
-```
+Give published versions a tag (for example `v0.2.0`). **System → Updates** lists
+those tags from the public repository; untagged commits and the default branch
+are never offered.
 
-The output must be empty or new. `CMS_RELEASE_VERSION` can stamp a different
-`VERSION`; otherwise the repo's `VERSION` is copied. The manifest is
-`index.php`, `admin/`, `core/`, `theme/`, `bin/`, `config.example.php`,
-`VERSION`, `.htaccess` and `deploy/caddy/`. Tests, `storage/`, `config.php`,
-docs, references, `.git` and the build script never enter the release.
+Open the site and choose **Production** in the setup wizard. The wizard creates
+`config.php` from `config.example.php` when it is missing, generates both
+signing secrets, writes a production site with real editor and administrator
+accounts, and then locks itself. The wizard is open to anyone who can reach
+the site until setup completes, so complete it promptly.
 
-Tag every published release with its version (for example `v0.2.0`). The
-**System → Updates** page lists those tags from the public repository; untagged
-commits and the default branch are never offered.
-
-Write the site's `config.php` from `config.example.php` and set both signing
-secrets, then run the installer with an absolute `CMS_CONFIG_FILE`:
+For a headless install, run the installer with an absolute `CMS_CONFIG_FILE`:
 
 ```bash
 CMS_CONFIG_FILE=/srv/micro-cms/site/config.php \
 php /srv/micro-cms/site/bin/install.php \
+  --env=production \
   --site-url=https://example.com \
   --site-title='Example site' \
   --language=sv \
@@ -170,6 +185,11 @@ php /srv/micro-cms/site/bin/install.php \
   --editor-user=editor --editor-email=editor@example.com \
   --admin-user=admin   --admin-email=admin@example.com
 ```
+
+If `config.php` is missing, the installer creates it from
+`config.example.php`; it never overwrites an existing file wholesale. It fills
+missing or short signing secrets, uses or sets the environment and marks setup
+complete.
 
 The default profile imports the active theme's demo, sets the CLI environment
 settings last, and creates an editor account (role editor) and an
@@ -180,7 +200,9 @@ over.
 * `--empty` installs the baseline with no demo and no homepage. `/` remains the
   404 fallback until the first page is published and set in Settings.
 * `--demo` is the local profile: the theme demo plus the three demo users.
-  Do not use it on a public site.
+  It always uses `env => local`. Do not use it on a public site.
+* `--env=local|production` sets the environment. A new config defaults to
+  production; an existing config keeps its environment unless this is passed.
 * A theme with no demo installs empty with a warning; a broken demo fails the
   install and leaves no half-installed database.
 * The installer refuses an existing database (exit 3) and leaves no database
@@ -194,37 +216,52 @@ database, cache, sessions and WAL files stay group-writable. Health reports the
 modes it can see. Keep `config.php` readable only by the web server user (for
 example `0640`).
 
-### Upgrade
+### Promote a local site
+
+A local site can be converted to production in place, without moving files to
+another host:
+
+* **System → Go live** in the admin. The page is only offered while
+  `config.php` has `env => local`.
+* `bin/promote.php` from the command line:
 
 ```bash
-CMS_TEMPLATE_DIR=/srv/micro-cms/templates/0.2.0 \
-  bin/upgrade.sh /srv/micro-cms/site
+CMS_CONFIG_FILE=/srv/micro-cms/site/config.php \
+php /srv/micro-cms/site/bin/promote.php \
+  --site-url=https://example.com \
+  --editor-user=editor --editor-email=editor@example.com \
+  --admin-user=admin   --admin-email=admin@example.com
 ```
 
-The script rsyncs the prepared release into the site with `--delete`, keeping
-`config.php`, `storage/` and `theme/`, prints the old and new VERSION, and does
-**not** reload Caddy or PHP-FPM. Reload them yourself. If OPcache has
-`validate_timestamps=0`, reload FPM after writing config as well.
+Promotion switches the same install to `env => production`, sets the
+canonical `site_url`, generates fresh signing secrets, creates real editor and
+administrator accounts, removes demo accounts that still use their default
+passwords, reassigns their content to the new administrator, clears the HTML
+cache, refreshes the search index and sitemap, and writes a safety backup.
+Existing non-demo accounts are kept. The admin page shows the new passwords and
+signs you out; the CLI prints them. Moving the converted site to another host
+remains a separate backup/deployment step.
 
 ### Admin updates
 
-An administrator can install a release from **System → Updates** in the admin:
-upload a release zip (built by `deploy/build-release.sh`, or a tagged
-repository archive) or choose a version tag from the public GitHub repository.
-Every check, download and install is an explicit POST.
+An administrator can update the CMS code from **System → Updates** in the
+admin: upload a source archive (for example a GitHub tag zip) or choose a
+version tag from the public GitHub repository. Every check, download and
+install is an explicit POST.
 
 The updater replaces only `index.php`, `core/`, `admin/`, `bin/`,
-`config.example.php`, `VERSION`, `.htaccess` and `deploy/caddy/` when present.
+`config.example.php`, `VERSION`, `.htaccess` and the `deploy/caddy/` and
+`deploy/nginx/` contracts when present.
 It keeps `config.php`, `storage/` (including the database and media), `theme/`
 and unrelated root files, writes a full safety backup to Local backups, takes
 the restore lock, and puts the site into maintenance mode for the swap. It
 never touches the database, runs migrations or executes a shell command.
-Reload Caddy and PHP-FPM yourself; migrations run on the next admin request or
-from Utilities.
+Reload Caddy, Nginx or PHP-FPM yourself; migrations run on the next admin
+request or from Utilities.
 
 This path needs the PHP `zip` or `phar` extension; the GitHub source also needs
 a working HTTPS client. The PHP user must be able to write the site root and
-the release-owned paths; if it cannot, the update fails before swapping.
+the update paths; if it cannot, the update fails before swapping.
 
 ### Canonical origin
 
@@ -248,7 +285,17 @@ site-block example, the PHP-FPM contract and the curl matrix.
 `root` and that `PHP_FPM_SOCKET` is in Caddy's environment. It blocks `core/`,
 `storage/`, `bin/`, `deploy/`, `tests/`, both config files, dotfiles and asset
 PHP, serves only the public assets and routes everything else to `index.php`.
-Apache with `.htaccess` remains supported.
+Apache with `.htaccess` and Nginx with `deploy/nginx/micro-cms.nginx` remain
+supported.
+
+### Nginx + PHP-FPM
+
+[`deploy/nginx/README.md`](deploy/nginx/README.md) has the interface, an
+example server block, the Nginx/PHP-FPM assumptions and the curl matrix.
+[`deploy/nginx/micro-cms.nginx`](deploy/nginx/micro-cms.nginx) is a server-block
+include. It expects an upstream named `micro_cms_php`, blocks `core/`,
+`storage/`, `bin/`, `deploy/`, `tests/`, both config files, dotfiles and asset
+PHP, serves only the public assets and routes everything else to `index.php`.
 
 ### SSO
 
@@ -266,17 +313,19 @@ the normal password login remains the fallback. The exact token format is in
 
 ### First-run and launch checklist
 
-1. Build the release, write `config.php` from `config.example.php`, and install
-   with the theme demo (default) or `--empty`.
-2. Sign in and replace the demo Home/pages, media, menus and taxonomies with the
-   site's content. Publish the homepage and confirm it in Settings.
+1. Deploy the CMS files (clone or source archive), then install from the
+   browser wizard (choose **Production**) or the CLI. The theme demo is optional
+   with either.
+2. Sign in and set up the site's Home/pages, media, menus and taxonomies,
+   replacing or extending the theme demo if it was installed. Publish the
+   homepage and confirm it in Settings.
 3. Check `/`, `/admin/login`, the menus, forms, `/sitemap.xml` and
    `/robots.txt` on the staging origin.
 4. Run `bin/set-site-url.php https://public.example` while still on staging.
-5. Point DNS and TLS at the site; reload Caddy/PHP-FPM; re-run the Caddy or
-   Apache matrix from `deploy/caddy/README.md`.
-6. Remove any `--demo` users, change the two generated account passwords after
-   handover, and take a backup.
+5. Point DNS and TLS at the site; reload Caddy, Nginx or PHP-FPM; re-run the
+   manual matrix for your server (`deploy/caddy/README.md` also covers Apache
+   parity; `deploy/nginx/README.md` covers Nginx).
+6. Change the generated account passwords after handover and take a backup.
 
 ---
 
@@ -319,17 +368,19 @@ the normal password login remains the fallback. The exact token format is in
 * HTML page cache, minified in production
 * Consent-gated header/footer scripts with an editable Accept/Decline bar, a footer Cookie settings link, and consent-aware page cache variants
 * Admin-managed forms with typed fields, help text, options, per-form notification toggles and recipients, per-form auto-replies, a searchable submissions inbox, and notification delivery state with resend
-* Manual in-admin updates from a release file or a tagged GitHub release, with archive validation, a safety backup, a shared restore lock, maintenance mode and rollback
+* Manual in-admin updates from an uploaded source archive or a GitHub version tag, with archive validation, a safety backup, a shared restore lock, maintenance mode and rollback
 * Bulk actions on the content list
 * Utilities page: clear or warm the cache, reset analytics, regenerate sitemap, publish due content, run migrations, restore data
 * Static-site export: download the cached pages, theme assets and media as a zip
 * Full backup download: the whole site — code, database, media library and sitemap — as a zip, for moving it to another server
 * Scheduled local backups with retention, listed under Utilities with download and delete, plus Health reporting of the last attempt
 * Restore Data from a local backup or uploaded archive, with archive validation, a safety backup, a restore lock and a forced sign-out
+* Browser first-run setup with local development and production profiles; creates `config.php`, signing secrets and the database when missing
 * Headless CLI installer with the theme-demo, `--empty` and `--demo` profiles, plus editor and administrator accounts
-* Prepared releases, `bin/upgrade.sh` and the `site_url` command
+* Local-to-production promotion in the admin or from the CLI, with a safety backup, fresh signing secrets and demo-account replacement
+* The `site_url` command
 * Optional POST SSO for existing accounts, with a single-use HMAC token and local passwords as the fallback
-* Caddy + PHP-FPM request contract, with Apache `.htaccess` parity
+* Caddy and Nginx + PHP-FPM request contracts, with Apache `.htaccess` parity
 * In-app documentation for editors and theme developers
 * Admin interface in English and Swedish
 

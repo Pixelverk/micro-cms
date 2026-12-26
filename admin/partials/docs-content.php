@@ -26,7 +26,7 @@ function docs_content(): array
             'intro' => 'Everything you need to publish content, without touching code.',
             'sections' => [
                 'Getting around' => [
-                    ['p' => 'The sidebar is the map of the admin: Welcome, Content, Collections (your taxonomies — Categories and Tags by default), Forms, Site (media, menus, redirects), Reports (analytics, activity, health), System (settings, users, utilities, updates) and Help (documentation). Anything your role cannot use is hidden, and a group disappears when it has nothing left to show.'],
+                    ['p' => 'The sidebar is the map of the admin: Welcome, Content, Collections (your taxonomies — Categories and Tags by default), Forms, Site (media, menus, redirects), Reports (analytics, activity, health), System (settings, users, utilities, updates, and Go live while the site is local) and Help (documentation). Anything your role cannot use is hidden, and a group disappears when it has nothing left to show.'],
                     ['p' => 'The top bar names the page you are on. On the right are a link to the live site, the help button, the light/dark switch, and your account. In the content editor, Preview and Save sit at the top right of the canvas, above the preview.'],
                     ['p' => 'On a narrow screen the sidebar becomes a drawer: press Edit page above the canvas to open it. Device and zoom controls sit in the canvas bar.'],
                 ],
@@ -341,7 +341,7 @@ function docs_content(): array
                         'Author' => 'Their own content only. Can draft and preview, cannot publish or delete.',
                     ]],
                     ['p' => 'The last remaining administrator cannot be demoted or deleted.'],
-                    ['p' => 'A fresh install ships one account per role, so the difference between them can be seen side by side; README.md lists the demo logins.'],
+                    ['p' => 'A local development install ships one account per role, so the difference between them can be seen side by side; README.md lists the demo logins. Production installs create editor and administrator accounts.'],
                 ],
                 'Form submissions' => [
                     ['p' => 'Forms are managed under Forms → Manage forms and their submissions appear under each form in the Forms section of the admin. Notifications only send when the form\'s email notifications are on; when on, they go to the form\'s recipients, falling back to the contact email in Settings. The inbox and CSV use the saved field labels.'],
@@ -409,14 +409,21 @@ function docs_content(): array
                     ['p' => 'Utilities → Restore Data restores data from a local backup or uploaded archive, but deliberately keeps code, theme and config.php with the deployment path. To move an installation, still unzip the backup and update config.php as above. To move content rather than an installation, use the content package.'],
                 ],
                 'Upgrading' => [
-                    ['p' => 'System → Updates replaces the CMS code from a release file or a version tag of the public GitHub repository.'],
+                    ['p' => 'System → Updates replaces the CMS code from an uploaded source archive or a version tag of the public GitHub repository.'],
                     ['ul' => [
-                        'Check release file uploads a release zip built by deploy/build-release.sh, or a tagged repository archive. Check GitHub lists the repository\'s version tags. Both show a confirmation with the source, installed and target VERSION, and exactly what is replaced and kept.',
-                        'Only index.php, core/, admin/, bin/, config.example.php, VERSION, .htaccess and deploy/caddy/ are replaced. config.php, storage/ (database and media), theme/ and unrelated root files stay. The database is not replaced and migrations do not run during the update.',
+                        'Source archive uploads a zip of the CMS source, such as a GitHub tag download. Check GitHub lists the repository\'s version tags. Both show a confirmation with the source, installed and target VERSION, and exactly what is replaced and kept.',
+                        'Only index.php, core/, admin/, bin/, config.example.php, VERSION, .htaccess, deploy/caddy/ and deploy/nginx/ are replaced when present. config.php, storage/ (database and media), theme/ and unrelated root files stay. The database is not replaced and migrations do not run during the update.',
                         'A full safety backup is written to Local backups first, the site is briefly in maintenance mode, and Restore Data cannot run at the same time. A failed swap restores the old code.',
-                        'Reload Caddy and PHP-FPM yourself; then run migrations from Utilities or let the next admin request do it.',
+                        'Reload Caddy, Nginx or PHP-FPM yourself; then run migrations from Utilities or let the next admin request do it.',
                     ]],
-                    ['p' => 'A release needs a version tag (for example v0.2.0) to appear in the GitHub list. The updater needs PHP zip or Phar; GitHub needs a working HTTPS client.'],
+                    ['p' => 'A version tag (for example v0.2.0) is needed to appear in the GitHub list. The updater needs PHP zip or Phar; GitHub needs a working HTTPS client.'],
+                ],
+                'Setting up and going live' => [
+                    ['p' => 'A site that is not set up shows the setup page instead of the public site. Local development installs the theme demo and the three demo accounts. Production asks for the site title, URL, language, timezone and contact email, and creates real editor and administrator accounts with generated passwords. The setup page is open until the first install finishes, so complete it promptly; after that it is locked.'],
+                    ['p' => 'Setup creates config.php from config.example.php when it is missing, generates both signing secrets and marks setup complete. The CLI equivalent is bin/install.php.'],
+                    ['h' => 'Going live'],
+                    ['p' => 'System → Go live is offered while config.php has env set to local. It converts the same install to production: it switches env, sets the site URL, regenerates both signing secrets, replaces the demo accounts with real editor and administrator accounts, reassigns their content, clears the cache and refreshes the sitemap and search index. A safety backup is written first and you are signed out.'],
+                    ['p' => 'Demo accounts are only removed while they still use their default passwords. Other existing accounts are kept. The CLI equivalent is bin/promote.php; README.md has the command.'],
                 ],
             ],
         ],

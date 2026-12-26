@@ -52,7 +52,7 @@ t('production minification does not rewrite injected code', function () {
     $snippet = "<!--\n  keep this spacing\n-->";
 
     $configFile = test_tmp_root() . '/config-scripts-production.php';
-    $config = require CMS_PATH . '/config.php';
+    $config = require CMS_PATH . '/config.example.php';
     $config['env'] = 'production';
     file_put_contents($configFile, "<?php\nreturn " . var_export($config, true) . ";\n");
 

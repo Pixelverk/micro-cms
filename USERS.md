@@ -14,12 +14,14 @@ Open `/admin/`. An administrator creates your account under **Users** and tells
 you the username and password; change the password from your account menu the
 first time.
 
-A standard CLI install creates two accounts: the **editor** account (role
-editor, for the site owner) and the **administrator** account (role
-administrator, for the operator). The installer reports their generated
-passwords once; change them when the site is handed over. A `--demo` install or
-the local web installer instead ships the three demo users `admin`/`admin`,
-`editor`/`editor` and `author`/`author`; never keep those on a public site.
+A production setup, a standard CLI install and promotion all create two
+accounts: the **editor** account (role editor, for the site owner) and the
+**administrator** account (role administrator, for the operator). The setup
+page, installer or promotion result reports their generated passwords once;
+change them when the site is handed over. A local development setup (the
+browser wizard's Local development option or `--demo`) instead ships the three
+demo users `admin`/`admin`, `editor`/`editor` and `author`/`author`; never keep
+those on a public site.
 
 If the site offers SSO, use the provider's sign-in link. It signs you into your
 **existing** CMS account, and your CMS role stays what it is — the provider
@@ -37,9 +39,9 @@ never creates a session; use the normal login or ask the operator.
 
 | Role | Can do |
 | --- | --- |
-| **Administrator** | Everything: content, media, taxonomies, menus, forms, users, settings, activity. The standard CLI install's administrator account. |
-| **Editor** | All content including publishing and deletion, plus media, taxonomies, menus, form management and the forms inbox. The standard CLI install's editor account. |
-| **Author** | Their own content: write, save drafts and preview. Cannot publish, delete, or manage media. |
+| **Administrator** | Everything: content, media, taxonomies, menus, forms, users, settings, activity. Created by production setup, the standard CLI install and promotion. |
+| **Editor** | All content including publishing and deletion, plus media, taxonomies, menus, form management and the forms inbox. Created by production setup, the standard CLI install and promotion. |
+| **Author** | Their own content: write, save drafts and preview. Cannot publish, delete, or manage media. Part of the local demo profile. |
 
 The last remaining administrator cannot be demoted or deleted. An SSO login
 does not change any of this: the CMS account's stored role is used unchanged.
@@ -51,7 +53,8 @@ does not change any of this: the CMS account's stored role is used unchanged.
 The sidebar is the map of the admin: **Welcome**, **Content**, **Collections**
 (your taxonomies — Categories and Tags by default), **Forms**, **Site** (media,
 menus, redirects), **Reports** (analytics, activity, health), **System**
-(settings, users, utilities, updates) and **Help** (documentation). Anything your role
+(settings, users, utilities, updates, and Go live while the site is local) and
+**Help** (documentation). Anything your role
 cannot use is hidden, and a group disappears when it has nothing to show.
 
 The top bar names the page you are on. On the right: a link to the live site,
@@ -448,33 +451,33 @@ the Save button at the top right. Saving settings clears the page cache.
 
 ## 17. Updates
 
-**System → Updates** replaces the CMS code itself from a prepared release file
-or a version tag of the public GitHub repository.
+**System → Updates** replaces the CMS code itself from an uploaded source
+archive or a version tag of the public GitHub repository.
 
-* **Release file** — upload a release zip built by `deploy/build-release.sh`,
-  or a tagged repository archive. The release may sit at the archive root or
-  under one top-level folder.
-* **GitHub release** — **Check GitHub** lists the public repository's version
+* **Source archive** — upload a zip of the CMS source, such as a GitHub tag
+  download. The code may sit at the archive root or under one top-level folder;
+  tests and docs are ignored.
+* **GitHub tags** — **Check GitHub** lists the public repository's version
   tags; choose one and download it for the same confirmation. Only version tags
   are listed, the default branch is never followed, and no GitHub token is
   used. If the host has no working HTTPS client, file updates still work.
 * The confirmation names the source, the installed and target `VERSION`, and
   what is replaced and kept. Only `index.php`, `core/`, `admin/`, `bin/`,
-  `config.example.php`, `VERSION`, `.htaccess` and `deploy/caddy/` (when
-  present) are replaced. `config.php`, `storage/` (including the database and
-  media), `theme/` and unrelated root files stay. The database is not replaced
+  `config.example.php`, `VERSION`, `.htaccess`, `deploy/caddy/` and
+  `deploy/nginx/` (when present) are replaced. `config.php`, `storage/`
+  (including the database and media), `theme/` and unrelated root files stay.
+  The database is not replaced
   and migrations do not run during the update.
 * A full safety backup is written to **Utilities → Local backups** before the
   swap. The site is briefly in maintenance mode while the code is replaced, and
   **Restore Data** cannot run at the same time. A failed swap puts the old code
   back.
-* Reload Caddy and PHP-FPM yourself when the update is done. Migrations run on
+* Reload Caddy, Nginx or PHP-FPM yourself when the update is done. Migrations run on
   the next admin request or from **Utilities → Run Migrations**.
-* Each release must have a version tag (for example `v0.2.0`) to appear in the
-  GitHub list. The updater needs the PHP `zip` or `phar` extension; the GitHub
-  source also needs a working HTTPS client. The PHP user must be able to write
-  the site root and the release-owned paths; otherwise the update stops before
-  swapping.
+* A version tag (for example `v0.2.0`) is needed to appear in the GitHub list.
+  The updater needs the PHP `zip` or `phar` extension; the GitHub source also
+  needs a working HTTPS client. The PHP user must be able to write the site root
+  and the update paths; otherwise the update stops before swapping.
 
 ---
 
@@ -524,6 +527,17 @@ Export and system actions need the PHP `zip` extension; without it the CMS
 falls back to Phar, and if neither is available those buttons are disabled.
 Scheduled backups and Restore Data need the same support; Health reports a
 failed scheduled attempt.
+
+### Going live from local development
+
+If you started with local development, **System → Go live** converts the same
+install to production. It is offered only while the site is local
+(`env => local` in `config.php`). It writes a full safety backup, switches to
+production, sets the site URL, regenerates the signing secrets, creates real
+editor and administrator accounts, removes demo accounts that still use their
+default passwords, reassigns their content and signs you out. Save the new
+passwords, sign in again and take a backup. The CLI equivalent is
+`bin/promote.php`; `README.md` has the command.
 
 ### Moving the site to another server
 

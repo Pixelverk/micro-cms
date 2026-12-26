@@ -1,3 +1,6 @@
+# Site-specific configuration; setup creates it from config.example.php
+/config.php
+
 # Ignore the very safe json storage
 /storage/**
 
@@ -5,7 +8,7 @@
 notes*
 reference*
 
-# Build outputs or temp files
+# Temp files and generated logs
 *.log
 *.tmp
 *.cache
