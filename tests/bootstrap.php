@@ -16,7 +16,7 @@ declare(strict_types=1);
 define('CMS_PATH', dirname(__DIR__));
 define('CORE_PATH', CMS_PATH . '/core');
 
-// The gitignored scratch space for tests (config.test.php points here too).
+// The gitignored scratch space for tests (config.testing.php points here too).
 $testRoot    = CMS_PATH . '/tests/.tmp';
 $testStorage = getenv('CMS_TEST_STORAGE') ?: $testRoot . '/storage';
 
@@ -39,7 +39,7 @@ foreach (['', '/cache', '/media', '/logs', '/sessions', '/imports', '/backups'] 
 }
 
 // config() reads CMS_CONFIG_FILE, which repoints storage at the test directory.
-putenv('CMS_CONFIG_FILE=' . CMS_PATH . '/tests/config.test.php');
+putenv('CMS_CONFIG_FILE=' . CMS_PATH . '/tests/config.testing.php');
 
 // Sessions must not touch the system session directory (often read-only).
 define('CMS_SESSION_PATH', STORAGE_PATH . '/sessions');

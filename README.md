@@ -29,7 +29,7 @@ We want to present the user with html whenever they visit an url, it's not rocke
 * `theme/partials/` – Shared includes, such as the public form renderer
 * `theme/demo/` – The demo content package a fresh install imports
 * `theme/assets/` – Global CSS, JavaScript, and images
-* `storage/` – Cache, logs, media uploads, SQLlite file, sitemap.xml.
+* `storage/` – Cache, logs, media uploads, SQLite file, sitemap.xml.
 * `admin/` – Admin panel for creating/editing content and managing users
 * `core/modules/` – The engine, one folder per module: `platform` (config, db,
   auth, access, cache, settings, migrations, validation), `media`, `seo`,

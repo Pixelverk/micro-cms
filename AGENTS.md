@@ -43,8 +43,8 @@ CMS_CONFIG_FILE=/srv/site/config.php php bin/set-site-url.php https://example.co
 There is no linter, formatter, or asset build. Do not introduce one.
 
 Target runtime is PHP 8.0+. Apache shared hosting, Caddy + PHP-FPM and Nginx +
-PHP-FPM are supported. Local dev currently runs PHP 8.5 with `pdo_sqlite` and
-`imagick`; `zip` is **not** installed.
+PHP-FPM are supported. Local dev currently runs PHP 8.5 with `pdo_sqlite`,
+`imagick` and `zip`.
 `pdo_sqlite` and `imagick` are real requirements — image variants and LQIP
 generation depend on Imagick.
 

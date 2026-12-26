@@ -1,7 +1,7 @@
 # Site-specific configuration; setup creates it from config.example.php
 /config.php
 
-# Ignore the very safe json storage
+# Database, cache, logs, media and other site state
 /storage/**
 
 # Ignore local notes and reference files

@@ -18,7 +18,7 @@ t('the seeded administrator can log in', function () {
     assert_eq('admin', current_user()['username']);
 });
 
-t('a fresh install ships one account per role', function () {
+t('the local demo accounts cover all three roles', function () {
     $roles = [];
 
     foreach (['admin', 'editor', 'author'] as $username) {

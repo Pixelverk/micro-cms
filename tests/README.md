@@ -22,12 +22,12 @@ The suite name is the area under test; `php tests/run.php <name>` runs one.
 
 | Area | Suites |
 | --- | --- |
-| Auth and access | `auth`, `admin`, `csrf`, `sso`, `sso-http`, `validate`, `settings`, `config` |
-| Content | `content`, `trash`, `duplicate`, `versions`, `menus`, `redirects`, `search`, `pagination`, `pagination-http` |
-| Media and SEO | `media`, `seo`, `scripts` |
+| Auth and access | `auth`, `admin`, `csrf`, `sso`, `sso-http`, `validate`, `settings` |
+| Content | `content`, `editor`, `editor-http`, `trash`, `duplicate`, `versions`, `menus`, `redirects`, `search`, `pagination`, `pagination-http`, `taxonomy` |
+| Media and SEO | `media`, `seo` |
 | Forms and mail | `forms`, `forms-definitions`, `forms-http`, `mail` |
-| Site and rendering | `theme`, `design`, `http`, `guard` |
-| Operations | `activity`, `analytics`, `backup`, `export`, `health`, `install`, `migrate`, `setup`, `site-url` |
+| Site and rendering | `theme`, `design`, `http`, `guard`, `consent`, `scripts` |
+| Operations | `activity`, `analytics`, `backup`, `export`, `health`, `install`, `migrate`, `restore`, `setup`, `site-url`, `update` |
 
 ## How isolation works
 
@@ -41,7 +41,7 @@ The suite name is the area under test; `php tests/run.php <name>` runs one.
   it starts, so two concurrent runs would delete the database out from under each
   other (the symptom is spurious `database is locked` / `attempt to write a
   readonly database` failures). A second run waits its turn instead.
-* `tests/config.test.php` points `storage_path` at `tests/.tmp/storage` and
+* `tests/config.testing.php` points `storage_path` at `tests/.tmp/storage` and
   `tests/bootstrap.php` puts everything else in place. `CMS_CONFIG_FILE` and the
   optional `storage_path` config key are the only production hooks this needs.
 
