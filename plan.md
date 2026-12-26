@@ -24,7 +24,7 @@ framework.
 | 4 | The media library has no crop, rotate, flip, focal point or caption. | O |
 | 5 | Restore is manual and there are no scheduled backups. | P |
 | 6 | Header/footer scripts load unconditionally; there is no consent choice. | Q |
-| 7 | No form auto-reply, newsletter opt-in/unsubscribe, in-admin update or WordPress import. | R |
+| 7 | No form auto-reply, newsletter opt-in/unsubscribe, manual CMS update from a file or the public repo, or WordPress import. | R |
 
 ## Document map
 
@@ -45,8 +45,9 @@ These are not up for renegotiation inside a phase:
   with a Phar fallback. Apache shared hosting stays supported; the fleet target
   is Caddy + PHP-FPM.
 * No composer, framework, ORM, build step, bundler, CDN dependency or test
-  framework. No new dependency for SMTP, the consent bar, image editing or a
-  WordPress import; use PHP and the extensions the CMS already needs.
+  framework. No new dependency for SMTP, the consent bar, image editing, CMS
+  updates or a WordPress import; use PHP and the extensions the CMS already
+  needs.
 * One install per client site. No multisite, no theme switching, no plugin
   system.
 * Developers own structure and design in `theme/`; editors own content.
@@ -132,7 +133,7 @@ either.
 | Q | Q2 | Consent preferences link, docs and Health | S |
 | R | R1 | Per-form auto-reply | S |
 | R | R2 | Newsletter subscribers, double opt-in and unsubscribe | L |
-| R | R3 | Admin-side release update | L |
+| R | R3 | Manual CMS updates from a file or GitHub | L |
 | R | R4 | WordPress WXR import | L |
 
 ---
@@ -713,10 +714,11 @@ says accepted. No optional snippet is ever present in the HTML before consent.
 
 The review also found lower-priority expectations: a contact form that never
 confirms receipt, a newsletter form that stores addresses without opt-in or
-unsubscribe, no in-admin update path for self-hosted installs, and no way to
-bring a WordPress site's content across. These are the questions a migrating
-WordPress user asks first. R3 and R4 are larger than the rest of the round;
-confirm each scope before starting it.
+unsubscribe, no manual in-admin update path for self-hosted installs from a
+file or the public repository, and no way to bring a WordPress site's content
+across. These are the questions a migrating WordPress user asks first. R3 and
+R4 are larger than the rest of the round; confirm each scope before starting
+it.
 
 ## R1 — Per-form auto-reply
 
@@ -755,28 +757,65 @@ confirm each scope before starting it.
   unsubscribe, re-subscribe, locale messages, admin permission, CSV export,
   and cache/route behavior. Manual browser flow with the log transport.
 
-## R3 — Admin-side release update
+## R3 — Manual CMS updates
 
 **Changes**
 
-* Add a System → **Updates** page showing the installed `VERSION` and a safe
-  in-admin update from a release archive produced by `deploy/build-release.sh`
-  (uploaded or placed in the existing import storage). Only a release with the
-  expected runtime paths and a valid `VERSION` is accepted.
-* Validate every archive entry (no absolute paths, `..`, symlinks or files
-  outside the release manifest). Build a full safety backup, extract to a temp
-  directory, and replace the runtime paths the release owns while preserving
-  `config.php`, `storage/`, and `theme/`, as `bin/upgrade.sh` does. On failure,
-  restore the previous files. Do not replace the database or run a shell
-  command from the request.
-* Do not reload Caddy or PHP-FPM from PHP; tell the operator what to reload and
-  leave migrations to the normal next request/Utilities. Fleet installs keep
-  using the control-plane release path; this page is for self-hosted installs
-  that have no developer to run `bin/upgrade.sh`.
-* Verify: release fixture tests for accepted/rejected archives, traversal,
-  preserve rules, rollback, safety backup and VERSION display; manual update of
-  a temp install and an installed-site smoke check. `tests/release.test.php`
-  stays the owner of the build/upgrade manifest checks.
+* Add an administrator-only System → **Updates** page showing the installed
+  `VERSION` and two explicit sources: a release file or the public GitHub
+  repository. Every check, download and install is an explicit CSRF-checked
+  POST. Nothing checks GitHub, downloads a release or installs anything on page
+  load, on a schedule or without an administrator's confirmation. Fleet
+  installs keep the control-plane release path; this page is for self-hosted
+  sites.
+* File source: upload a release zip or choose one already in the import stash.
+  Accept a prepared release (a zip of the runtime template from
+  `deploy/build-release.sh`) or a tagged repository archive. GitHub source: on
+  an explicit **Check GitHub** action, list the public repository's version
+  tags and download the selected tag's source archive. Do not track the default
+  branch or arbitrary commits; no GitHub token is used. The release process
+  must publish a version tag for each release. If the host has no working
+  HTTPS client, say so and keep file updates available. Accept the release at
+  the archive root or under one top-level GitHub-style folder, stripped before
+  validation.
+* Only the release-owned runtime paths are replaced: `index.php`, `core/`,
+  `admin/`, `bin/`, `config.example.php`, `VERSION`, `.htaccess` and
+  `deploy/caddy/` when present. Directories are replaced as a set so files
+  removed upstream do not linger. `config.php`, `storage/`, `theme/` and
+  unrelated root files are kept. Repository-only extras (tests, docs, `.github`
+  and the like) are never written. The confirmation names the source, installed
+  and target `VERSION`, and exactly what is replaced and kept.
+* Validate before any live write: expected runtime paths and a valid `VERSION`,
+  allowed paths only, no absolute paths, `..`, symlinks or duplicate entries.
+  Use the existing zip/Phar support and extract to a temporary workspace.
+  Download, upload or validation failures delete the workspace and leave the
+  live site untouched.
+* Build a full safety backup in Local backups and take an update lock shared
+  with the restore flow, so an update and a data restore cannot overlap. After
+  validation and backup, briefly put the site into maintenance mode for the
+  swap and restore its previous state after success or rollback, so new public
+  requests do not enter while the swap is in progress. Move the current runtime
+  files to a temporary old directory and the validated new files into place.
+  Any swap failure restores the old runtime; if rollback itself fails, stop,
+  keep the backup and old files, and show manual recovery steps. On success,
+  clear the HTML cache and record the old and new `VERSION` in the activity log.
+* Do not replace the database, run migrations during the update or execute a
+  shell command from the request. Tell the operator to reload Caddy or
+  PHP-FPM when needed and leave migrations to the normal next request or
+  Utilities. The guarantee is that the update operation fails safely; a release
+  that installs but is functionally broken is recovered from the safety backup
+  or the deploy path.
+
+**Verify**
+
+* Update fixture tests for both source types and the GitHub tag resolver: valid
+  update, missing/invalid `VERSION`, traversal, symlinks, duplicates, repository
+  extras ignored, preserve rules, safety backup, lock, rollback after an
+  injected move failure, no live write after download or validation failure,
+  maintenance state restored, cache cleared, and no GitHub request on page
+  load. Manual update of a temp site from a file and from a GitHub tag, plus a
+  failed-update check. `tests/release.test.php` stays the owner of the
+  build/upgrade manifest checks.
 
 ## R4 — WordPress WXR import
 
@@ -808,16 +847,28 @@ confirm each scope before starting it.
 * No built-in newsletter campaign sender or provider-specific integration.
 * No full WordPress feature parity: no shortcodes, Gutenberg block fidelity,
   comments, plugins, wp-json, users/passwords or theme/widget restoration.
-* No forced update check or network calls for updates; no shell execution from
-  admin.
+* No automatic update checks, background downloads, scheduled installs or
+  update notifications. GitHub is contacted only by an explicit administrator
+  action, and no shell command runs from the request. No private-repository
+  authentication, GitHub tokens, arbitrary remote archive URLs or updates from
+  an untagged branch. No release signing or trust store in this round;
+  provenance is the supplied file or the public repository.
 
 ## Decisions to confirm
 
 * R2 is a subscriber list with double opt-in, unsubscribe and CSV export, not a
   campaign sender. Recommended: yes.
-* R3 ships an in-admin release step for self-hosted sites while the fleet path
-  remains the control plane. Recommended: yes, with the safety rules above; if
-  it is not wanted, skip R3 and keep the documented deploy path.
+* R3 ships a manual System → Updates page for self-hosted sites while the fleet
+  control plane remains the path for fleet installs. Recommended: yes, with the
+  safety rules above; if it is not wanted, skip R3 and keep the documented
+  deploy path.
+* The GitHub source uses version tags from the public repository, not the
+  default branch. Recommended: yes; file uploads cover untagged builds, and the
+  release process publishes a tag per version.
+* The apply step briefly switches maintenance mode on for the swap and restores
+  the previous state afterward. Recommended: yes; tag checks and downloads
+  never change maintenance mode. The updater replaces only release-owned runtime
+  paths and leaves unrelated root files in place.
 * R4 starts with content/taxonomy import and reports media/menus as not imported.
   Recommended: yes, followed by a media/menu phase if sites need it.
 
