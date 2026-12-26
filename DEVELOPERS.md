@@ -715,15 +715,18 @@ mode and returns `no-store`, `noindex` HTML.
 * **Sitemap / robots / manifest** (`seo/`) — `sitemap.xml` is generated into
   storage; `robots.txt` and `site.webmanifest` are virtual routes.
 * **Migrations** (`platform/migrate.php`) — see §5.
-* **Backups** (`operations/backup.php`) — `backup_build()` writes the whole-site
-  zip to the manual download path by default, or to a supplied path.
+* **Backups** (`operations/backup.php`) — `backup_build()` writes the site
+  backup zip to the manual download path by default, or to a supplied path.
   `backup_schedule_check()` runs after public requests (at most once a minute
   via `storage/.backup-check`) and creates a timestamped archive under
   `storage/backups/` when `backup_schedule` is `daily` or `weekly` and the last
   attempt is old enough. `backup_keep` bounds the retained files;
   `storage/backups/.last-attempt.json` records success or failure for Health.
   Utilities resolves download/delete requests by generated basename only, via
-  `backup_local_path()`. Local backups are excluded from a full backup.
+  `backup_local_path()`. The archive includes the runtime code, database,
+  media, sitemap and a `config.php` without the signing secrets; it omits
+  `bin/`, `deploy/`, `config.example.php` and `VERSION`. Local backups are
+  excluded.
 * **Restore** (`operations/restore.php`) — `restore_archive_entries()` reads the
   zip central directory itself, so traversal, symlinks, encrypted entries and
   unsupported compression are refused before extraction. Extracted entries are
@@ -816,13 +819,6 @@ admin layout, rendered markup — check through the local server:
 ```bash
 php -S 127.0.0.1:8080 tests/router.php
 ```
-
-First run: on an uninstalled site, open the browser and choose **Local
-development** or **Production** in the setup wizard. The wizard creates
-`config.php` and secrets when missing, installs the chosen profile and marks
-setup complete. The CLI equivalent is `bin/install.php` with an absolute
-`CMS_CONFIG_FILE` (theme demo + editor and administrator accounts; `--empty`
-for no content; `--demo` for the three local demo logins; `--env=local|production`).
 
 ---
 

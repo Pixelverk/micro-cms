@@ -16,7 +16,7 @@ This CMS is built in a procedural style, without any classes or objects.
 
 Effort has been made to avoid the complexity of the modern web ecosystems.
 
-There is no build-step, no asset bundling, no ORM, no framework, not even composer packages. 
+There is no build step, no asset bundling, no ORM, no framework, not even composer packages.
 
 We want to present the user with html whenever they visit an url, it's not rocket surgery.
 
@@ -27,7 +27,7 @@ We want to present the user with html whenever they visit an url, it's not rocke
 * `theme/components/` – Custom PHP components for your pages
 * `theme/layouts/` – Page wrappers (default, landing, blog, portfolio, policy, archives)
 * `theme/partials/` – Shared includes, such as the public form renderer
-* `theme/demo/` – The demo content package a fresh install imports
+* `theme/demo/` – The demo content package a new install can import
 * `theme/assets/` – Global CSS, JavaScript, and images
 * `storage/` – Cache, logs, media uploads, SQLite file, sitemap.xml.
 * `admin/` – Admin panel for creating/editing content and managing users
@@ -46,15 +46,15 @@ We want to present the user with html whenever they visit an url, it's not rocke
 This file is the overview. Each audience has its own guide with the detail:
 
 * [`USERS.md`](USERS.md) – for editors and administrators: publishing, media,
-  menus, forms, taxonomies, settings and the utilities.
+  menus, forms, taxonomies, settings, updates, going live and the utilities.
 * [`THEME_DEVELOPERS.md`](THEME_DEVELOPERS.md) – for building a theme: the
   manifest, components, layouts, taxonomies, forms, menus, images and styling.
 * [`DEVELOPERS.md`](DEVELOPERS.md) – for working on the CMS itself: the request
   lifecycle, modules, data model, admin and testing.
 * [`AGENTS.md`](AGENTS.md) – the rules and conventions a change must respect.
 
-The same editor and theme-developer material is available inside the CMS at
-**Help → Documentation** (`/admin/docs`).
+The editor and theme-developer guides, plus the Reference tab, are available
+inside the CMS at **Help → Documentation** (`/admin/docs`).
 
 ---
 
@@ -73,13 +73,13 @@ The same editor and theme-developer material is available inside the CMS at
 
 A component is a single file with a render function and specific css, js and editable fields.
 
-These parts files will be parsed and combined when a page renders.
+Component files are parsed and combined when a page renders.
 
 The CSS ends up in a style tag within the page head.
 
 The JS ends up in a script tag that runs after DOMContentLoaded.
 
-The componentName.php basically decides:
+A component file decides:
 * how the component html is rendered
 * which attributes are editable in the CMS
 * which child elements are allowed (if any)
@@ -105,8 +105,8 @@ The componentName.php basically decides:
 
 ## Local Development
 
-Download the repo, have php installed, and use Apache/XAMPP, Caddy, Nginx, or
-the built-in server with `tests/router.php`:
+Clone or download the repo, ensure PHP 8 is installed, and use Apache/XAMPP,
+Caddy, Nginx, or the built-in server with `tests/router.php`:
 
 ```bash
 php -S 127.0.0.1:8080 tests/router.php
@@ -156,12 +156,12 @@ CLI. Make the repository root the web server's `root`; `index.php` must be
 directly inside it. Your web server owns the host block, TLS, `root` and
 reloads; the CMS ships the request contract.
 
-If you clone the repository, `.git`, `tests/` and docs are present too. They are
-not needed at runtime; the request contracts block or route them, and System →
-Updates ignores them. A source archive (for example a GitHub tag zip) is a
-smaller starting point.
+If you clone the repository, `.git`, `tests/` and docs are present too. A
+GitHub tag zip avoids `.git` but still contains tests and docs. None of these
+are needed at runtime; the request contracts block or route them, and System →
+Updates ignores them.
 
-Give published versions a tag (for example `v0.2.0`). **System → Updates** lists
+Give published versions a tag (for example `v1.2.3`). **System → Updates** lists
 those tags from the public repository; untagged commits and the default branch
 are never offered.
 
@@ -321,7 +321,13 @@ the normal password login remains the fallback. The exact token format is in
    homepage and confirm it in Settings.
 3. Check `/`, `/admin/login`, the menus, forms, `/sitemap.xml` and
    `/robots.txt` on the staging origin.
-4. Run `bin/set-site-url.php https://public.example` while still on staging.
+4. While still on staging, set the canonical origin with:
+
+   ```bash
+   CMS_CONFIG_FILE=/srv/micro-cms/site/config.php \
+     php /srv/micro-cms/site/bin/set-site-url.php https://public.example
+   ```
+
 5. Point DNS and TLS at the site; reload Caddy, Nginx or PHP-FPM; re-run the
    manual matrix for your server (`deploy/caddy/README.md` also covers Apache
    parity; `deploy/nginx/README.md` covers Nginx).
@@ -372,7 +378,7 @@ the normal password login remains the fallback. The exact token format is in
 * Bulk actions on the content list
 * Utilities page: clear or warm the cache, reset analytics, regenerate sitemap, publish due content, run migrations, restore data
 * Static-site export: download the cached pages, theme assets and media as a zip
-* Full backup download: the whole site — code, database, media library and sitemap — as a zip, for moving it to another server
+* Full backup download: runtime code, database, media library, sitemap and a config with signing secrets removed, as a zip; the CLI scripts, deploy contracts, `VERSION` and `config.example.php` are not included
 * Scheduled local backups with retention, listed under Utilities with download and delete, plus Health reporting of the last attempt
 * Restore Data from a local backup or uploaded archive, with archive validation, a safety backup, a restore lock and a forced sign-out
 * Browser first-run setup with local development and production profiles; creates `config.php`, signing secrets and the database when missing

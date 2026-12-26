@@ -34,7 +34,7 @@ theme/
   assets/            css, js, images, vendored libraries
     icons/           SVG icons the icon field and theme_icon() use
     previews/        one image per component for the Add section dialog
-  demo/              content.json + settings.json a fresh install imports
+  demo/              content.json + settings.json a new install can import
 ```
 
 Content, users and settings live in SQLite under `storage/`; the engine is
@@ -566,11 +566,12 @@ Rendered pages are cached as HTML under `storage/cache/`, keyed by path.
 
 ## 13. Demo content
 
-`theme/demo/content.json` and `theme/demo/settings.json` are imported on a
-fresh install, and **Utilities → Import** puts them back after experimenting.
-Both files are written by the package exporter, so a demo can never contain
-something an import could not reproduce. A theme with no `demo/` folder
-installs empty.
+`theme/demo/content.json` and `theme/demo/settings.json` are imported when the
+install includes demo content, and **Utilities → Import** puts them back after
+experimenting. Both files are written by the package exporter, so a demo can
+never contain something an import could not reproduce. A theme with no
+`demo/` folder installs empty; a production install can also choose not to
+import the demo.
 
 ---
 

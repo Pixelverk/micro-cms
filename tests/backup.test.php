@@ -6,9 +6,9 @@ declare(strict_types=1);
 | Backup
 |--------------------------------------------------------------------------
 |
-| backup_build() zips the whole site — the code, the database, the media
+| backup_build() zips the site — the code, the database, the media
 | library, the sitemap and the migration marker — laid out the way the install
-| is, with config.php's form secret removed and the regenerable cache, the
+| is, with config.php's signing secrets removed and the regenerable cache, the
 | logs, the sessions, the import stash and the test suite left out. The backend
 | is ZipArchive when present, otherwise the PharData fallback; neither exists on
 | some hosts. Scheduled local backups reuse the builder and keep a bounded set
@@ -83,7 +83,7 @@ t('the entry list is the install, without the host state', function () {
             assert_true(in_array($expected, $names, true), "{$expected} is in the archive");
         }
 
-        assert_contains('Micro CMS - whole-site backup', (string) end($entries)['content'], 'the readme travels with it');
+        assert_contains('Micro CMS - site backup', (string) end($entries)['content'], 'the readme travels with it');
 
         // Nothing that belongs to the host it came from.
         foreach (['tests/', '.git/', 'storage/cache/', 'storage/logs/', 'storage/sessions/', 'storage/imports/', 'storage/backups/'] as $absent) {

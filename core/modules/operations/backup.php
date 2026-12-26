@@ -8,13 +8,16 @@ declare(strict_types=1);
 | Backup
 |--------------------------------------------------------------------------
 |
-| A zip of the whole site, laid out the way the install is, so the archive can
-| be unzipped into a new web root and run: the code, the consistent database
-| snapshot, the media library, the sitemap and the migration marker. The cache
-| is excluded because it is regenerable; logs, sessions, the import stash, the
-| test suite and the planning documents are not needed on a new host. config.php
-| travels with both signing secrets removed, and BACKUP-README.txt explains the
-| restore. Utilities → Restore Data can restore the data into a running site.
+| A zip of the site's runtime code and data, laid out the way the install is,
+| so the archive can be unzipped into a new web root and run: the code, the
+| consistent database snapshot, the media library, the sitemap and the
+| migration marker. The cache is excluded because it is regenerable; logs,
+| sessions, the import stash, the test suite and docs are not included. The CLI
+| scripts, the Caddy/Nginx server contracts, config.example.php and VERSION are
+| also kept outside this archive; keep a source tree alongside it when those
+| are needed. config.php travels with both signing secrets removed, and
+| BACKUP-README.txt explains the restore. Utilities → Restore Data can restore
+| the data into a running site.
 |
 | Scheduled local backups reuse the same builder and write timestamped archives
 | under storage/backups/, keeping only the newest configured number.
@@ -22,7 +25,7 @@ declare(strict_types=1);
 */
 
 /**
- * The files a whole-site backup contains.
+ * The files a site backup contains.
  *
  * Split from backup_build() so the list can be verified without the zip
  * extension, the way static_export_entries() is.
@@ -151,7 +154,7 @@ function backup_readme(): string
     $when  = format_date(time(), 'Y-m-d H:i');
 
     return <<<TXT
-Micro CMS - whole-site backup
+Micro CMS - site backup
 
 Site:     {$title}
 Address:  {$url}
@@ -165,20 +168,30 @@ What is in here
 
 Putting it back
   To restore only the data into an existing site, use Utilities -> Restore Data
-  in the running CMS. The steps below are how to move the whole installation.
+  in the running CMS. The steps below are how to move the installation to a
+  new host.
 
   1. Unzip the archive into the web root, so index.php and core/ land where the
      site should run.
   2. Make storage/ writable by the web server user.
-  3. In config.php set "url" to the site's address (or leave it empty for a
-     domain root) and "env" to "production"; keep "setup_completed" true.
-  4. Point the virtual host at the folder and make sure .htaccess is honoured
-     (AllowOverride All).
+  3. In config.php leave "url" empty on a domain root (or set the subfolder
+     path), set "env" to "production" and keep "setup_completed" true.
+  4. Set the canonical site URL in Settings -> Site URL (or with
+     bin/set-site-url.php and an absolute CMS_CONFIG_FILE when the CLI scripts
+     are present).
+  5. Set new security.form_secret and security.sso_secret values if forms or
+     SSO are used; see below.
+  6. Point the virtual host at the folder using the request contract for that
+     host: .htaccess with AllowOverride All for Apache, or the Caddy/Nginx
+     files from the source.
 
 What is not in here
-  The page cache, the logs, the sessions, the import stash, the local scheduled
-  backups and the test suite. The cache rebuilds on the next visit; the rest
-  belongs to the old host or is a copy kept separately on purpose.
+  The page cache, logs, sessions, the import stash and the local scheduled
+  backups. The test suite, docs, CLI scripts (bin/), Caddy/Nginx server
+  contracts (deploy/), config.example.php and VERSION are also outside this
+  archive; keep a source tree alongside it when you need a complete one. The
+  cache rebuilds on the next visit; the rest belongs to the old host or is a
+  copy kept separately on purpose.
 
 The signing secrets
   security.form_secret and security.sso_secret were removed. Public form tokens
@@ -190,7 +203,7 @@ TXT;
 
 
 /**
- * Build a whole-site backup zip. Returns its path.
+ * Build a site backup zip. Returns its path.
  *
  * The manual download path is the default. Scheduled local backups pass their
  * timestamped destination, so both outputs use the same builder.

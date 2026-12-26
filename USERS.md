@@ -2,9 +2,9 @@
 
 For the people who run the site: editors, authors and administrators. It covers
 signing in, writing and publishing content, media, menus, forms, taxonomies,
-settings and the utilities — the same material as the in-app **Editor guide**
-(`/admin/docs`), with the operator pages added. For building a theme, see
-`THEME_DEVELOPERS.md`.
+settings, updates, going live, moving the site and the utilities — the same
+material as the in-app **Editor guide** (`/admin/docs`), with the operator
+pages added. For building a theme, see `THEME_DEVELOPERS.md`.
 
 ---
 
@@ -474,14 +474,54 @@ archive or a version tag of the public GitHub repository.
   back.
 * Reload Caddy, Nginx or PHP-FPM yourself when the update is done. Migrations run on
   the next admin request or from **Utilities → Run Migrations**.
-* A version tag (for example `v0.2.0`) is needed to appear in the GitHub list.
+* A version tag (for example `v1.2.3`) is needed to appear in the GitHub list.
   The updater needs the PHP `zip` or `phar` extension; the GitHub source also
   needs a working HTTPS client. The PHP user must be able to write the site root
   and the update paths; otherwise the update stops before swapping.
 
 ---
 
-## 18. Utilities
+## 18. Going live and moving the site
+
+### Going live from local development
+
+If you started with local development, **System → Go live** converts the same
+install to production. It is offered only while the site is local
+(`env => local` in `config.php`). It writes a full safety backup, switches to
+production, sets the canonical site URL, regenerates the signing secrets,
+creates real editor and administrator accounts, removes demo accounts that
+still use their default passwords, reassigns their content and signs you out.
+Save the new passwords, sign in again and take a backup. The CLI equivalent is
+`bin/promote.php`; `README.md` has the command.
+
+### Moving the site to another server
+
+A backup archive contains the runtime code, database, media library, sitemap
+and a `config.php` with the signing secrets removed. It does not contain the
+CLI scripts, the `deploy/` server contracts, `VERSION` or
+`config.example.php`; keep a source archive alongside it for a complete tree.
+
+Unzip the backup into the new host's web root, make `storage/` writable by the
+web server user, leave `config.php`'s `url` empty on a domain root (or set the
+subfolder path), set `env` to `production` and leave `setup_completed` true.
+Set new `security.form_secret` and `security.sso_secret` values if forms or SSO
+are used. Point the virtual host at the folder using the request contract for
+that host: `.htaccess` for Apache, or the Caddy/Nginx files from the source.
+Then set **Settings → Site URL** to the new origin (or run
+`bin/set-site-url.php` with an absolute `CMS_CONFIG_FILE` set, if the CLI
+scripts are present).
+
+The archive's `BACKUP-README.txt` repeats these steps. Local backups under
+`storage/backups/` are not included; download any you want to keep separately.
+Utilities → Restore Data can restore the data from a local backup or an
+uploaded backup archive. It replaces only the database, media, sitemap and
+migration marker; code, theme and `config.php` stay on the site, and the
+current administrator is signed out after the safety backup is made. To
+move content rather than an installation, use the content package.
+
+---
+
+## 19. Utilities
 
 Utilities groups its actions by what they touch. Red buttons act on data that
 cannot be brought back.
@@ -506,16 +546,19 @@ cannot be brought back.
 
 * *Export Static Site* — downloads the cached pages, theme assets and media as a
   zip, for static hosting.
-* *Download Full Backup* — downloads the whole site (code, database, media
-  library, sitemap) as a zip, for moving to another server.
+* *Download Full Backup* — downloads the runtime code, database, media library,
+  sitemap and a `config.php` with the signing secrets removed as a zip. It does
+  not include the CLI scripts, the `deploy/` server contracts, `VERSION` or
+  `config.example.php`; keep a source archive with it for a complete tree.
 * *Local backups* — scheduled copies saved on this server, listed with their
   date and size. Download one to keep it off-site, or delete it from this
   server. Configure the schedule and retention in Settings → Backups.
 * *Restore Data* — restores the database, media library, sitemap and migration
   marker from a local backup or an uploaded backup archive. Code, theme and
   `config.php` are never replaced. The archive is validated first, a full
-  safety backup is created, and you are signed out afterwards. If code or
-  config must change, use the deployment path.
+  safety backup is created, and you are signed out afterwards. For code updates
+  use **System → Updates** or deploy a new source tree; edit `config.php` on
+  the server when configuration must change.
 * *Run Migrations* — applies schema updates after upgrading the code.
 * *Content package → Export/Import* — moves content between sites: a
   `content.json` (pages, posts, portfolio items, taxonomy terms, menus and
@@ -523,38 +566,14 @@ cannot be brought back.
   exactly what would change before you confirm, and can load the theme's demo
   content.
 
-Export and system actions need the PHP `zip` extension; without it the CMS
-falls back to Phar, and if neither is available those buttons are disabled.
-Scheduled backups and Restore Data need the same support; Health reports a
-failed scheduled attempt.
-
-### Going live from local development
-
-If you started with local development, **System → Go live** converts the same
-install to production. It is offered only while the site is local
-(`env => local` in `config.php`). It writes a full safety backup, switches to
-production, sets the site URL, regenerates the signing secrets, creates real
-editor and administrator accounts, removes demo accounts that still use their
-default passwords, reassigns their content and signs you out. Save the new
-passwords, sign in again and take a backup. The CLI equivalent is
-`bin/promote.php`; `README.md` has the command.
-
-### Moving the site to another server
-
-Unzip the backup into the new host's web root, make `storage/` writable by the
-web server user, then in `config.php` set `url` to the site's address (empty for
-a domain root), `env` to `production`, and leave `setup_completed` true. The
-archive's `BACKUP-README.txt` repeats these steps. Local backups under
-`storage/backups/` are not included; download any you want to keep separately.
-Utilities → Restore Data can restore the data from a local backup or an
-uploaded backup archive. It replaces only the database, media, sitemap and
-migration marker; code, theme and `config.php` stay with the deployment, and
-the current administrator is signed out after the safety backup is made. To
-move content rather than an installation, use the content package.
+Actions that create or read archives need the PHP `zip` extension; without it
+the CMS falls back to Phar, and if neither is available those buttons are
+disabled. Scheduled backups and Restore Data need the same support; Health
+reports a failed scheduled attempt.
 
 ---
 
-## 19. Reports
+## 20. Reports
 
 * **Analytics** shows page views, unique visitors and the share served from the
   HTML cache, each compared with the period before it. Switch the range between
@@ -570,7 +589,7 @@ move content rather than an installation, use the content package.
 
 ---
 
-## 20. Documentation
+## 21. Documentation
 
 **Help → Documentation** is the in-app guide, split into an **Editor guide**, a
 **Theme developer guide** and a **Reference** of statuses, roles and
@@ -580,7 +599,7 @@ theme) and this file.
 
 ---
 
-## 21. Things worth knowing
+## 22. Things worth knowing
 
 * **Nothing is public until it is Published** (or Scheduled and due).
 * **Delete means trash**, not gone — until you empty the trash.
