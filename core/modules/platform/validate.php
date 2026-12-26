@@ -40,6 +40,100 @@ function validate_throw(array $errors, string $redirectPath = 'dashboard'): void
     redirect_with_toast($redirectPath, 'error', $message);
 }
 
+/**
+ * Store a failed admin form submission.
+ *
+ * The values live in the session under a one-time token carried in the redirect
+ * query. That keeps the form usable after a validation failure without showing
+ * old input again on a later, unrelated visit to the page.
+ *
+ * @param array<string, string> $errors
+ * @param array<string, mixed>  $values
+ * @return string the one-time token carried in the redirect query
+ */
+function admin_form_state_store(array $errors, array $values): string
+{
+    $token = bin2hex(random_bytes(16));
+    $now   = time();
+    $states = is_array($_SESSION['admin_form_states'] ?? null) ? $_SESSION['admin_form_states'] : [];
+
+    foreach ($states as $key => $state) {
+        if (!is_array($state) || (int) ($state['at'] ?? 0) < $now - 600) {
+            unset($states[$key]);
+        }
+    }
+
+    // Never keep credentials in the flash state. The password fields cannot be
+    // refilled anyway and are expected to be entered again after a failure.
+    unset(
+        $values['_token'],
+        $values['csp_nonce'],
+        $values['password'],
+        $values['password_confirm'],
+        $values['mail_password']
+    );
+
+    $states[$token] = [
+        'errors' => $errors,
+        'values' => $values,
+        'at'     => $now,
+    ];
+
+    $_SESSION['admin_form_states'] = $states;
+
+    return $token;
+}
+
+/**
+ * Take the form state named by the redirect token, if it is still fresh.
+ */
+function admin_form_state_take(?string $token): array
+{
+    $empty = ['errors' => [], 'values' => []];
+
+    if (!is_string($token) || $token === '' || !is_array($_SESSION['admin_form_states'] ?? null)) {
+        return $empty;
+    }
+
+    $state = $_SESSION['admin_form_states'][$token] ?? null;
+    unset($_SESSION['admin_form_states'][$token]);
+
+    if (!is_array($state) || (int) ($state['at'] ?? 0) < time() - 600) {
+        return $empty;
+    }
+
+    return [
+        'errors' => is_array($state['errors'] ?? null) ? $state['errors'] : [],
+        'values' => is_array($state['values'] ?? null) ? $state['values'] : [],
+    ];
+}
+
+/**
+ * The failed form state carried by the current request, if any.
+ */
+function admin_form_state_from_request(): array
+{
+    return admin_form_state_take(
+        isset($_GET['_form_state']) && is_string($_GET['_form_state']) ? $_GET['_form_state'] : null
+    );
+}
+
+/**
+ * Redirect an invalid admin form back to its page with its values preserved.
+ *
+ * @param array<string, string> $errors
+ * @param array<string, mixed>  $values
+ */
+function admin_form_fail(array $errors, array $values, string $path, array $query = []): void
+{
+    if (request_wants_json()) {
+        validate_throw($errors);
+    }
+
+    $query['_form_state'] = admin_form_state_store($errors, $values);
+    redirect($path, $query);
+}
+
 /*
 |--------------------------------------------------------------------------
 | Individual rules

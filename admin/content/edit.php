@@ -75,6 +75,19 @@ if ($isTranslationEditor) {
     $slug = (string) $contentData['slug'];
 }
 
+$formState       = admin_form_state_from_request();
+$editorErrors    = $formState['errors'];
+$postedContent   = $formState['values']['content'] ?? null;
+$postedTaxonomies = $formState['values']['taxonomies'] ?? null;
+$editorTitleError = (string) ($editorErrors['title'] ?? '');
+$editorSlugError = (string) ($editorErrors['slug'] ?? '');
+$editorScheduleError = (string) ($editorErrors['scheduled_at'] ?? '');
+
+if (is_array($postedContent)) {
+    $contentData = $postedContent;
+    $slug        = (string) ($contentData['slug'] ?? $slug);
+}
+
 $prefix = content_url_prefix($type, $editorLocale);
 $url = '/' . ($editorLocale === $defaultLocale ? '' : $editorLocale . '/')
     . ($prefix !== '' ? $prefix . '/' : '')
@@ -226,7 +239,9 @@ foreach (content_type_taxonomies($type) as $taxonomyName) {
 
     $selected = [];
 
-    if ($isEdit && !empty($contentData['id'])) {
+    if (is_array($postedTaxonomies)) {
+        $selected = array_map('intval', (array) ($postedTaxonomies[$taxonomyName] ?? []));
+    } elseif ($isEdit && !empty($contentData['id'])) {
         $stmt = $pdo->prepare("
             SELECT ttr.taxonomy_id
             FROM taxonomy_term_relationships ttr
@@ -483,6 +498,7 @@ ob_start();
      data-editor-root
      data-editor-mode="<?= e($editorMode) ?>"
      data-preview-url="<?= e(url('admin/content/preview')) ?>"
+     <?= $editorErrors ? 'data-editor-has-errors="1"' : '' ?>
      data-save-state-saved="<?= e(admin_trans('editor_save_state_saved')) ?>"
      data-save-state-dirty="<?= e(admin_trans('editor_save_state_dirty')) ?>">
     <aside class="editor-panel" id="editor-sidebar" aria-label="<?= e(admin_trans('editor_panel_nav')) ?>">
@@ -906,12 +922,18 @@ $seoPreviewAttrs = 'data-seo-preview'
 
             <label>
                 <?= e(admin_trans('content_title')) ?>:
-                <input type="text" id="title" name="title" value="<?= e($title) ?>" required>
+                <input type="text" id="title" name="title" value="<?= e($title) ?>" required<?= $editorTitleError !== '' ? ' aria-invalid="true"' : '' ?>>
+                <?php if ($editorTitleError !== ''): ?>
+                    <span class="field-error"><?= e($editorTitleError) ?></span>
+                <?php endif; ?>
             </label>
 
             <label>
                 <?= e(admin_trans('common_slug')) ?>:
-                <input type="text" id="slug" name="slug" value="<?= e($slug) ?>">
+                <input type="text" id="slug" name="slug" value="<?= e($slug) ?>"<?= $editorSlugError !== '' ? ' aria-invalid="true"' : '' ?>>
+                <?php if ($editorSlugError !== ''): ?>
+                    <span class="field-error"><?= e($editorSlugError) ?></span>
+                <?php endif; ?>
             </label>
 
             <?php if ($showSharedFields): ?>
@@ -988,8 +1010,12 @@ $seoPreviewAttrs = 'data-seo-preview'
                     type="datetime-local" 
                     name="scheduled_at" 
                     value="<?= $scheduledDate ?>"
+                    <?= $editorScheduleError !== '' ? 'aria-invalid="true"' : '' ?>
                 >
                 <small><?= e(admin_trans('editor_schedule_help')) ?></small>
+                <?php if ($editorScheduleError !== ''): ?>
+                    <span class="field-error"><?= e($editorScheduleError) ?></span>
+                <?php endif; ?>
             </label>
             <?php endif; ?>
 
@@ -1107,6 +1133,15 @@ $seoPreviewAttrs = 'data-seo-preview'
     <div class="editor-drawer-backdrop" data-editor-drawer-close hidden></div>
 
     <section class="editor-canvas" aria-label="<?= e(admin_trans('editor_canvas_title')) ?>">
+        <?php if ($editorErrors): ?>
+            <div class="editor-validation-errors">
+                <?php
+                $formErrors = $editorErrors;
+                include CMS_PATH . '/admin/partials/form-errors.php';
+                ?>
+            </div>
+        <?php endif; ?>
+
         <div class="editor-canvas-bar">
             <button type="button" class="editor-drawer-toggle" data-editor-drawer-toggle aria-controls="editor-sidebar" aria-expanded="false">
                 <?= icon('menu', 16) ?>

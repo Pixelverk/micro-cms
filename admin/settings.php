@@ -1095,7 +1095,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if ($errors) {
-        validate_throw($errors, 'settings');
+        admin_form_fail($errors, $_POST, 'settings');
     }
 
     // The form posts every field, so compare against the stored values and
@@ -1221,6 +1221,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 // ----------------------------
 // Render page
 // ----------------------------
+$formState  = admin_form_state_from_request();
+$formErrors = $formState['errors'];
+$formValues = $formState['values'];
+
 ob_start();
 ?>
 
@@ -1233,22 +1237,39 @@ ob_start();
     </div>
 </div>
 
+<?php include CMS_PATH . '/admin/partials/form-errors.php'; ?>
+
 <?php
-$renderSettingField = static function (string $key, array $meta) use ($settings, $settingSpanFields): void {
-    if ($key === 'locales') {
-        $value = locale_lines(locale_setting_entries($settings));
-    } elseif ($key === 'homepage_id') {
-        $value = $settings['homepage_id'] ?? $meta['default'] ?? '';
-    } elseif (str_starts_with($key, 'prefix_')) {
-        $type  = substr($key, strlen('prefix_'));
-        $value = $settings['content_prefixes'][$type] ?? $meta['default'] ?? '';
-    } elseif (isset($meta['content_type'], $meta['locale'])) {
-        $stored = $settings['localized_content_prefixes'][$meta['content_type']][$meta['locale']] ?? null;
-        $value  = is_scalar($stored) ? (string) $stored : ($meta['default'] ?? '');
-    } elseif ($meta['type'] === 'password') {
-        $value = '';
-    } else {
-        $value = $settings[$key] ?? $meta['default'] ?? '';
+$renderSettingField = static function (string $key, array $meta) use ($settings, $settingSpanFields, $formValues, $formErrors): void {
+    $value = null;
+    $usedPosted = false;
+
+    if ($meta['type'] !== 'password' && $formValues !== []) {
+        if ($meta['type'] === 'checkbox') {
+            $value      = !empty($formValues[$key] ?? null);
+            $usedPosted = true;
+        } elseif (array_key_exists($key, $formValues)) {
+            $value      = $formValues[$key];
+            $usedPosted = true;
+        }
+    }
+
+    if (!$usedPosted) {
+        if ($key === 'locales') {
+            $value = locale_lines(locale_setting_entries($settings));
+        } elseif ($key === 'homepage_id') {
+            $value = $settings['homepage_id'] ?? $meta['default'] ?? '';
+        } elseif (str_starts_with($key, 'prefix_')) {
+            $type  = substr($key, strlen('prefix_'));
+            $value = $settings['content_prefixes'][$type] ?? $meta['default'] ?? '';
+        } elseif (isset($meta['content_type'], $meta['locale'])) {
+            $stored = $settings['localized_content_prefixes'][$meta['content_type']][$meta['locale']] ?? null;
+            $value  = is_scalar($stored) ? (string) $stored : ($meta['default'] ?? '');
+        } elseif ($meta['type'] === 'password') {
+            $value = '';
+        } else {
+            $value = $settings[$key] ?? $meta['default'] ?? '';
+        }
     }
 
     $fieldId = 'setting-' . str_replace('_', '-', $key);
@@ -1264,30 +1285,39 @@ $renderSettingField = static function (string $key, array $meta) use ($settings,
     $isPrefixField = str_starts_with($key, 'prefix_')
         || isset($meta['taxonomy'], $meta['locale'])
         || isset($meta['content_type'], $meta['locale']);
+    $fieldError = (string) ($formErrors[$key] ?? '');
+    $invalidClass = $fieldError !== '' ? ' invalid' : '';
+    $invalidAttr = $fieldError !== '' ? ' aria-invalid="true"' : '';
     ?>
 
     <?php if ($meta['type'] === 'checkbox'): ?>
         <div class="<?= e(implode(' ', $classes)) ?> field-check">
-            <input type="checkbox" id="<?= e($fieldId) ?>" name="<?= e($key) ?>" value="1" <?= $value ? 'checked' : '' ?>>
+            <input type="checkbox" id="<?= e($fieldId) ?>" name="<?= e($key) ?>" value="1" <?= $value ? 'checked' : '' ?><?= $invalidAttr ?>>
             <label class="field-label" for="<?= e($fieldId) ?>"><?= e($label) ?></label>
             <?php if ($help !== ''): ?>
                 <small><?= e($help) ?></small>
+            <?php endif; ?>
+            <?php if ($fieldError !== ''): ?>
+                <p class="field-error"><?= e($fieldError) ?></p>
             <?php endif; ?>
         </div>
 
     <?php elseif ($meta['type'] === 'textarea'): ?>
         <div class="<?= e(implode(' ', $classes)) ?>">
             <label class="field-label" for="<?= e($fieldId) ?>"><?= e($label) ?></label>
-            <textarea class="field-input" id="<?= e($fieldId) ?>" name="<?= e($key) ?>" rows="6"><?= e((string) $value) ?></textarea>
+            <textarea class="field-input<?= $invalidClass ?>" id="<?= e($fieldId) ?>" name="<?= e($key) ?>" rows="6"<?= $invalidAttr ?>><?= e((string) $value) ?></textarea>
             <?php if ($help !== ''): ?>
                 <small><?= e($help) ?></small>
+            <?php endif; ?>
+            <?php if ($fieldError !== ''): ?>
+                <p class="field-error"><?= e($fieldError) ?></p>
             <?php endif; ?>
         </div>
 
     <?php elseif ($meta['type'] === 'select'): ?>
         <div class="<?= e(implode(' ', $classes)) ?>">
             <label class="field-label" for="<?= e($fieldId) ?>"><?= e($label) ?></label>
-            <select class="field-input" id="<?= e($fieldId) ?>" name="<?= e($key) ?>">
+            <select class="field-input<?= $invalidClass ?>" id="<?= e($fieldId) ?>" name="<?= e($key) ?>"<?= $invalidAttr ?>>
                 <?php foreach ($meta['options'] as $optionValue => $optionLabel): ?>
                     <option value="<?= e($optionValue) ?>" <?= ((string) $optionValue === (string) $value) ? 'selected' : '' ?>>
                         <?= e($optionLabel) ?>
@@ -1297,23 +1327,30 @@ $renderSettingField = static function (string $key, array $meta) use ($settings,
             <?php if ($help !== ''): ?>
                 <small><?= e($help) ?></small>
             <?php endif; ?>
+            <?php if ($fieldError !== ''): ?>
+                <p class="field-error"><?= e($fieldError) ?></p>
+            <?php endif; ?>
         </div>
 
     <?php else: ?>
         <div class="<?= e(implode(' ', $classes)) ?>">
             <label class="field-label" for="<?= e($fieldId) ?>"><?= e($label) ?></label>
             <input
-                class="field-input<?= $isPrefixField ? ' content-prefix' : '' ?>"
+                class="field-input<?= $isPrefixField ? ' content-prefix' : '' ?><?= $invalidClass ?>"
                 type="<?= $meta['type'] === 'number' ? 'number' : ($meta['type'] === 'password' ? 'password' : 'text') ?>"
                 id="<?= e($fieldId) ?>"
                 name="<?= e($key) ?>"
                 value="<?= is_array($value) ? e(implode(',', $value)) : e($value) ?>"
+                <?= $invalidAttr ?>
                 <?= $meta['type'] === 'password' ? 'autocomplete="new-password"' : '' ?>
                 <?= $meta['min'] ?? '' ? "min=\"{$meta['min']}\"" : '' ?>
                 <?= $meta['max'] ?? '' ? "max=\"{$meta['max']}\"" : '' ?>
             >
             <?php if ($help !== ''): ?>
                 <small><?= e($help) ?></small>
+            <?php endif; ?>
+            <?php if ($fieldError !== ''): ?>
+                <p class="field-error"><?= e($fieldError) ?></p>
             <?php endif; ?>
         </div>
     <?php endif; ?>

@@ -84,11 +84,23 @@ if ($isTranslation && $existing && (string) ($existing['type'] ?? '') !== $conte
 // ----------------------------
 $payload = content_editor_payload($contentType, $_POST, $existing, $id, $locale);
 
-if ($payload['errors']) {
-    $redirect = 'content/edit?id=' . (int) $id . '&type=' . urlencode($contentType)
-        . ($isTranslation ? '&locale=' . urlencode($locale) : '');
+$editorQuery = ['type' => $contentType];
 
-    validate_throw($payload['errors'], $redirect);
+if ($id !== null) {
+    $editorQuery['id'] = (int) $id;
+}
+
+if ($locale !== default_locale()) {
+    $editorQuery['locale'] = $locale;
+}
+
+if ($payload['errors']) {
+    admin_form_fail(
+        $payload['errors'],
+        ['content' => $payload['content'], 'taxonomies' => $payload['taxonomies']],
+        'content/edit',
+        $editorQuery
+    );
 }
 
 $contentData        = $payload['content'];
@@ -97,6 +109,15 @@ $title              = $payload['title'];
 $status             = $payload['status'];
 $selectedTaxonomies = $payload['taxonomies'];
 $ctConfig           = $payload['config'];
+
+$editorFail = static function (array $errors) use ($payload, $editorQuery): void {
+    admin_form_fail(
+        $errors,
+        ['content' => $payload['content'], 'taxonomies' => $payload['taxonomies']],
+        'content/edit',
+        $editorQuery
+    );
+};
 
 // ----------------------------
 // Translation save
@@ -119,19 +140,11 @@ if ($isTranslation) {
             'body'  => $contentData['body'],
         ]);
     } catch (RuntimeException $exception) {
-        redirect_with_toast('content/edit', 'error', $exception->getMessage(), [
-            'id'     => (int) $id,
-            'type'   => $contentType,
-            'locale' => $locale,
-        ]);
+        $editorFail([$exception->getMessage()]);
     }
 
     if (!$translationId) {
-        redirect_with_toast('content/edit', 'error', admin_trans('content_error_save', ['type' => $contentType]), [
-            'id'     => (int) $id,
-            'type'   => $contentType,
-            'locale' => $locale,
-        ]);
+        $editorFail([admin_trans('content_error_save', ['type' => $contentType])]);
     }
 
     log_activity('content.translated', 'content', (int) $id, $title, [
@@ -212,24 +225,22 @@ try {
 } catch (PDOException $exception) {
     // Most likely UNIQUE(type, parent_id, slug): a sibling already uses it.
     if (str_contains($exception->getMessage(), 'UNIQUE')) {
-        redirect_with_toast(
-            'content',
-            'error',
+        $editorFail([
             admin_trans('content_error_slug_taken', [
                 'slug' => $slug,
                 'type' => strtolower($ctConfig['label'] ?? $contentType),
-            ])
-        );
+            ]),
+        ]);
     }
 
     throw $exception;
 } catch (RuntimeException $exception) {
     // e.g. the slug belongs to an item in the trash (see save_content()).
-    redirect_with_toast('content', 'error', $exception->getMessage());
+    $editorFail([$exception->getMessage()]);
 }
 
 if (!$savedId) {
-    redirect_with_toast('content', 'error', admin_trans('content_error_save', ['type' => $contentType]));
+    $editorFail([admin_trans('content_error_save', ['type' => $contentType])]);
 }
 
 $pdo = db();

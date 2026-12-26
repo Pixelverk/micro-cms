@@ -108,7 +108,7 @@ if (!$errors) {
 }
 
 if ($errors) {
-    validate_throw($errors, $redirectPath);
+    admin_form_fail($errors, $_POST, $redirectPath, $redirectArgs);
 }
 
 // --------------------------------------------

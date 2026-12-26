@@ -16,6 +16,25 @@ $adminLanguages = admin_languages();
 $passwordMinLength = (int) config('security.password_min_length', 10);
 $isSelf = $editUsername === $username;
 
+$formState  = admin_form_state_from_request();
+$formErrors = $formState['errors'];
+$postedUser = $formState['values'];
+
+if ($postedUser !== []) {
+    foreach (['username', 'role', 'first_name', 'last_name', 'email', 'ui_language'] as $key) {
+        if (array_key_exists($key, $postedUser)) {
+            $user[$key] = (string) $postedUser[$key];
+        }
+    }
+}
+
+$usernameError = (string) ($formErrors['username'] ?? '');
+$roleError = (string) ($formErrors['role'] ?? '');
+$emailError = (string) ($formErrors['email'] ?? '');
+$languageError = (string) ($formErrors['ui_language'] ?? '');
+$passwordError = (string) ($formErrors['password'] ?? '');
+$passwordConfirmError = (string) ($formErrors['password_confirm'] ?? '');
+
 // The person is named in the heading, so the page leads with who is being
 // edited rather than repeating the signed-in user from the top bar.
 $displayName = trim(($user['first_name'] ?? '') . ' ' . ($user['last_name'] ?? ''));
@@ -47,6 +66,8 @@ ob_start();
     </div>
 </div>
 
+<?php include CMS_PATH . '/admin/partials/form-errors.php'; ?>
+
 <form id="edit-user" method="post" action="<?= url('admin/user/save') ?>">
     <?= csrf_field() ?>
     <input type="hidden" name="action" value="update">
@@ -61,14 +82,17 @@ ob_start();
         <div class="field-grid card">
             <div class="field">
                 <label class="field-label" for="user-username"><?= e(admin_trans('user_username')) ?></label>
-                <input class="field-input" type="text" id="user-username" name="username" value="<?= e($user['username'] ?? '') ?>" readonly>
+                <input class="field-input<?= $usernameError !== '' ? ' invalid' : '' ?>" type="text" id="user-username" name="username" value="<?= e($user['username'] ?? '') ?>" readonly<?= $usernameError !== '' ? ' aria-invalid="true"' : '' ?>>
                 <small><?= e(admin_trans('user_username_fixed')) ?></small>
+                <?php if ($usernameError !== ''): ?>
+                    <p class="field-error"><?= e($usernameError) ?></p>
+                <?php endif; ?>
             </div>
 
             <?php if (admin_can('users.manage')): ?>
                 <div class="field">
                     <label class="field-label" for="user-role"><?= e(admin_trans('user_role')) ?></label>
-                    <select class="field-input" id="user-role" name="role">
+                    <select class="field-input<?= $roleError !== '' ? ' invalid' : '' ?>" id="user-role" name="role"<?= $roleError !== '' ? ' aria-invalid="true"' : '' ?>>
                         <?php foreach (admin_roles() as $roleCode): ?>
                             <option value="<?= e($roleCode) ?>" <?= (($user['role'] ?? 'author') === $roleCode) ? 'selected' : '' ?>>
                                 <?= e(admin_role_label($roleCode)) ?>
@@ -76,6 +100,9 @@ ob_start();
                         <?php endforeach; ?>
                     </select>
                     <small><?= e(admin_trans('user_help_role')) ?></small>
+                    <?php if ($roleError !== ''): ?>
+                        <p class="field-error"><?= e($roleError) ?></p>
+                    <?php endif; ?>
                 </div>
             <?php endif; ?>
 
@@ -91,12 +118,15 @@ ob_start();
 
             <div class="field">
                 <label class="field-label" for="user-email"><?= e(admin_trans('user_email')) ?></label>
-                <input class="field-input" type="email" id="user-email" name="email" value="<?= e($user['email'] ?? '') ?>">
+                <input class="field-input<?= $emailError !== '' ? ' invalid' : '' ?>" type="email" id="user-email" name="email" value="<?= e($user['email'] ?? '') ?>"<?= $emailError !== '' ? ' aria-invalid="true"' : '' ?>>
+                <?php if ($emailError !== ''): ?>
+                    <p class="field-error"><?= e($emailError) ?></p>
+                <?php endif; ?>
             </div>
 
             <div class="field">
                 <label class="field-label" for="user-language"><?= e(admin_trans('user_language')) ?></label>
-                <select class="field-input" id="user-language" name="ui_language">
+                <select class="field-input<?= $languageError !== '' ? ' invalid' : '' ?>" id="user-language" name="ui_language"<?= $languageError !== '' ? ' aria-invalid="true"' : '' ?>>
                     <option value=""><?= e(admin_trans('user_language_default')) ?></option>
                     <?php foreach ($adminLanguages as $languageCode => $languageLabel): ?>
                         <option value="<?= e($languageCode) ?>" <?= (($user['ui_language'] ?? '') === $languageCode) ? 'selected' : '' ?>>
@@ -105,6 +135,9 @@ ob_start();
                     <?php endforeach; ?>
                 </select>
                 <small><?= e(admin_trans('user_language_help')) ?></small>
+                <?php if ($languageError !== ''): ?>
+                    <p class="field-error"><?= e($languageError) ?></p>
+                <?php endif; ?>
             </div>
         </div>
     </fieldset>
@@ -118,12 +151,18 @@ ob_start();
         <div class="field-grid card">
             <div class="field">
                 <label class="field-label" for="user-password"><?= e(admin_trans('user_password')) ?></label>
-                <input class="field-input" type="password" id="user-password" name="password" autocomplete="new-password" placeholder="<?= e(admin_trans('user_password_keep')) ?>">
+                <input class="field-input<?= $passwordError !== '' ? ' invalid' : '' ?>" type="password" id="user-password" name="password" autocomplete="new-password" placeholder="<?= e(admin_trans('user_password_keep')) ?>"<?= $passwordError !== '' ? ' aria-invalid="true"' : '' ?>>
+                <?php if ($passwordError !== ''): ?>
+                    <p class="field-error"><?= e($passwordError) ?></p>
+                <?php endif; ?>
             </div>
 
             <div class="field">
                 <label class="field-label" for="user-password-confirm"><?= e(admin_trans('user_confirm_password')) ?></label>
-                <input class="field-input" type="password" id="user-password-confirm" name="password_confirm" autocomplete="new-password" placeholder="<?= e(admin_trans('user_password_keep')) ?>">
+                <input class="field-input<?= $passwordConfirmError !== '' ? ' invalid' : '' ?>" type="password" id="user-password-confirm" name="password_confirm" autocomplete="new-password" placeholder="<?= e(admin_trans('user_password_keep')) ?>"<?= $passwordConfirmError !== '' ? ' aria-invalid="true"' : '' ?>>
+                <?php if ($passwordConfirmError !== ''): ?>
+                    <p class="field-error"><?= e($passwordConfirmError) ?></p>
+                <?php endif; ?>
             </div>
 
             <p class="field-note field-span"><?= e(admin_trans('user_password_hint', ['min' => $passwordMinLength])) ?></p>

@@ -451,7 +451,10 @@ if (root) {
         });
 
         setDevice('desktop');
-        setSaveState(LABELS.saved, false);
+        // A rejected save is not "saved". Keep the warning until the editor
+        // submits again, while still allowing autosave once the user edits.
+        const hasErrors = root.dataset.editorHasErrors === '1';
+        setSaveState(hasErrors ? LABELS.dirty : LABELS.saved, hasErrors);
         requestAnimationFrame(refresh);
     }
 }

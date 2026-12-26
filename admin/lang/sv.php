@@ -113,6 +113,7 @@ return [
     'common_confirm' => 'Bekräfta',
     'common_ok' => 'OK',
     'common_no' => 'Nej',
+    'common_form_errors_title' => 'Formuläret kunde inte sparas. Rätta följande:',
     // Categories
     // Tags
     // Users

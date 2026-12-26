@@ -16,11 +16,11 @@ if ($isEdit && $existing === null) {
     redirect_with_toast('forms', 'error', admin_trans('forms_manage_error_not_found'));
 }
 
-$fail = static function (string $key) use ($originalSlug): void {
-    redirect_with_toast(
+$fail = static function (string $field, string $key) use ($originalSlug): void {
+    admin_form_fail(
+        [$field => admin_trans($key)],
+        $_POST,
         'forms/edit',
-        'error',
-        admin_trans($key),
         $originalSlug !== '' ? ['slug' => $originalSlug] : []
     );
 };
@@ -28,7 +28,7 @@ $fail = static function (string $key) use ($originalSlug): void {
 $label = trim((string) ($_POST['label'] ?? ''));
 
 if ($label === '') {
-    $fail('forms_manage_error_label');
+    $fail('label', 'forms_manage_error_label');
 }
 
 if ($isEdit) {
@@ -38,18 +38,18 @@ if ($isEdit) {
     $slug      = form_slug_from_label($slugInput !== '' ? $slugInput : $label);
 
     if ($slug === '' || !validate_slug($slug)) {
-        $fail('forms_manage_error_slug_required');
+        $fail('slug', 'forms_manage_error_slug_required');
     }
 
     if (form_definition($slug) !== null) {
-        $fail('forms_manage_error_slug_taken');
+        $fail('slug', 'forms_manage_error_slug_taken');
     }
 }
 
 $notifications = trim((string) ($_POST['notification_emails'] ?? ''));
 
 if ($notifications !== '' && !validate_email_list($notifications)) {
-    $fail('forms_manage_error_notifications');
+    $fail('notification_emails', 'forms_manage_error_notifications');
 }
 
 $autoReplyEnabled = !empty($_POST['auto_reply_enabled']);
@@ -61,7 +61,7 @@ if ($autoReplyEnabled && (
     || $autoReplyBody === ''
     || strpbrk($autoReplySubject, "\r\n") !== false
 )) {
-    $fail('forms_manage_error_auto_reply');
+    $fail('auto_reply', 'forms_manage_error_auto_reply');
 }
 
 $postedFields = $_POST['fields'] ?? [];
@@ -90,11 +90,11 @@ foreach ($postedFields as $row) {
     }
 
     if ($fieldLabel === '') {
-        $fail('forms_manage_error_field_label');
+        $fail('fields', 'forms_manage_error_field_label');
     }
 
     if (!in_array($type, form_submission_field_types(), true)) {
-        $fail('forms_manage_error_field_type');
+        $fail('fields', 'forms_manage_error_field_type');
     }
 
     if ($name === '') {
@@ -102,7 +102,7 @@ foreach ($postedFields as $row) {
     }
 
     if (isset($taken[$name])) {
-        $fail('forms_manage_error_invalid');
+        $fail('fields', 'forms_manage_error_invalid');
     }
 
     $rules = [
@@ -119,7 +119,7 @@ foreach ($postedFields as $row) {
         $options = form_field_options_from_text($optionsText);
 
         if ($options === []) {
-            $fail('forms_manage_error_field_options');
+            $fail('fields', 'forms_manage_error_field_options');
         }
 
         $rules['options'] = $options;
@@ -140,7 +140,7 @@ foreach ($postedFields as $row) {
 }
 
 if ($fields === []) {
-    $fail('forms_manage_error_no_fields');
+    $fail('fields', 'forms_manage_error_no_fields');
 }
 
 $storeSubmission      = !empty($_POST['store_submission']);
@@ -157,7 +157,7 @@ $definition = [
 ];
 
 if (form_definition_problems($slug, $definition) !== []) {
-    $fail('forms_manage_error_invalid');
+    $fail('form', 'forms_manage_error_invalid');
 }
 
 $now = time();

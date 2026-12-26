@@ -130,9 +130,15 @@ function debug_log(string $msg): void {
 | Admin redirect helpers
 |--------------------------------------------------------------------------
 */
-function redirect(string $path): void
-{   
-    header('Location: ' . url('admin/' . $path));
+function redirect(string $path, array $query = []): void
+{
+    $location = url('admin/' . trim($path, '/'));
+
+    if ($query) {
+        $location .= '?' . http_build_query($query);
+    }
+
+    header('Location: ' . $location);
     exit;
 }
 

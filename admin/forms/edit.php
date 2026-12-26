@@ -23,8 +23,25 @@ if ($form === null) {
     ];
 }
 
+$formState    = admin_form_state_from_request();
+$formErrors   = $formState['errors'];
+$postedForm   = $formState['values'];
+$postedFields = null;
+
+if ($postedForm !== []) {
+    $form['label']                 = (string) ($postedForm['label'] ?? '');
+    $form['slug']                  = (string) ($postedForm['slug'] ?? $slug);
+    $form['notification_emails']   = (string) ($postedForm['notification_emails'] ?? '');
+    $form['notifications_enabled'] = !empty($postedForm['notifications_enabled']);
+    $form['store_submission']      = !empty($postedForm['store_submission']);
+    $form['auto_reply_enabled']    = !empty($postedForm['auto_reply_enabled']);
+    $form['auto_reply_subject']    = (string) ($postedForm['auto_reply_subject'] ?? '');
+    $form['auto_reply_body']       = (string) ($postedForm['auto_reply_body'] ?? '');
+    $postedFields                  = is_array($postedForm['fields'] ?? null) ? $postedForm['fields'] : [];
+}
+
 $pageTitle = $editing
-    ? admin_trans('forms_manage_edit_title', ['name' => $form['label']])
+    ? admin_trans('forms_manage_edit_title', ['name' => $form['label'] !== '' ? $form['label'] : $slug])
     : admin_trans('forms_manage_add_title');
 
 $fieldTypeLabels = [];
@@ -33,7 +50,41 @@ foreach (form_submission_field_types() as $type) {
     $fieldTypeLabels[$type] = admin_trans('forms_field_type_' . $type);
 }
 
-$formFields = is_array($form['fields'] ?? null) ? $form['fields'] : [];
+$formFields = [];
+
+if ($postedFields !== null) {
+    foreach ($postedFields as $postedField) {
+        if (!is_array($postedField)) {
+            continue;
+        }
+
+        // The textarea is what the user typed into, not the parsed map; keep it
+        // verbatim so an option problem does not erase the rest of the row.
+        $postedField['options_text'] = (string) ($postedField['options'] ?? '');
+        $formFields[] = [
+            'name'  => (string) ($postedField['name'] ?? ''),
+            'field' => $postedField,
+        ];
+    }
+} else {
+    foreach (($form['fields'] ?? []) as $fieldName => $field) {
+        if (!is_array($field)) {
+            continue;
+        }
+
+        $formFields[] = [
+            'name'  => (string) $fieldName,
+            'field' => $field,
+        ];
+    }
+}
+
+$newFormSlug = $editing ? $slug : (string) ($form['slug'] ?? '');
+$formLabelError = (string) ($formErrors['label'] ?? '');
+$formSlugError = (string) ($formErrors['slug'] ?? '');
+$formNotificationsError = (string) ($formErrors['notification_emails'] ?? '');
+$formAutoReplyError = (string) ($formErrors['auto_reply'] ?? '');
+$formFieldsError = (string) ($formErrors['fields'] ?? '');
 $contactEmail = (string) get_setting('contact_email', '');
 
 $renderField = static function (int|string $index, string $name, array $field) use ($fieldTypeLabels): void {
@@ -42,6 +93,9 @@ $renderField = static function (int|string $index, string $name, array $field) u
     $help        = (string) ($field['help'] ?? '');
     $required    = !empty($field['required']);
     $options     = is_array($field['options'] ?? null) ? $field['options'] : [];
+    $optionsText = array_key_exists('options_text', $field)
+        ? (string) $field['options_text']
+        : form_field_options_text($options);
     $max         = is_scalar($field['max'] ?? null) ? (string) $field['max'] : '';
     $optionsOpen = in_array($type, ['select', 'radio'], true);
     $idPrefix    = 'form-field-' . (string) $index;
@@ -89,7 +143,7 @@ $renderField = static function (int|string $index, string $name, array $field) u
             <div class="field field-span" data-options-field<?= $optionsOpen ? '' : ' hidden' ?>>
                 <label class="field-label" for="<?= e($idPrefix) ?>-options"><?= e(admin_trans('forms_manage_field_options')) ?></label>
                 <textarea class="field-input" id="<?= e($idPrefix) ?>-options"
-                          name="fields[<?= e((string) $index) ?>][options]" rows="3"<?= $optionsOpen ? ' required' : ' disabled' ?>><?= e(form_field_options_text($options)) ?></textarea>
+                          name="fields[<?= e((string) $index) ?>][options]" rows="3"<?= $optionsOpen ? ' required' : ' disabled' ?>><?= e($optionsText) ?></textarea>
                 <small><?= e(admin_trans('forms_manage_field_options_help')) ?></small>
             </div>
         </div>
@@ -129,6 +183,8 @@ ob_start();
     </div>
 </div>
 
+<?php include CMS_PATH . '/admin/partials/form-errors.php'; ?>
+
 <form id="form-editor" method="post" action="<?= e(url('admin/forms/save')) ?>">
     <?= csrf_field() ?>
 
@@ -145,8 +201,12 @@ ob_start();
         <div class="field-grid card">
             <div class="field">
                 <label class="field-label" for="form-label"><?= e(admin_trans('forms_manage_label')) ?></label>
-                <input class="field-input" type="text" id="form-label" name="label"
+                <input class="field-input<?= $formLabelError !== '' ? ' invalid' : '' ?>" type="text" id="form-label" name="label"
+                       <?= $formLabelError !== '' ? 'aria-invalid="true"' : '' ?>
                        value="<?= e((string) $form['label']) ?>" required>
+                <?php if ($formLabelError !== ''): ?>
+                    <p class="field-error"><?= e($formLabelError) ?></p>
+                <?php endif; ?>
             </div>
 
             <div class="field">
@@ -154,16 +214,25 @@ ob_start();
                 <?php if ($editing): ?>
                     <input class="field-input" type="text" id="form-slug" value="<?= e($slug) ?>" readonly>
                 <?php else: ?>
-                    <input class="field-input" type="text" id="form-slug" name="slug" value="" data-auto="1">
+                    <input class="field-input<?= $formSlugError !== '' ? ' invalid' : '' ?>" type="text" id="form-slug" name="slug"
+                           <?= $formSlugError !== '' ? 'aria-invalid="true"' : '' ?>
+                           value="<?= e($newFormSlug) ?>"<?= $newFormSlug === '' ? ' data-auto="1"' : '' ?>>
                 <?php endif; ?>
                 <small><?= e(admin_trans('forms_manage_key_help')) ?></small>
+                <?php if ($formSlugError !== ''): ?>
+                    <p class="field-error"><?= e($formSlugError) ?></p>
+                <?php endif; ?>
             </div>
 
             <div class="field field-span">
                 <label class="field-label" for="form-notifications"><?= e(admin_trans('forms_manage_notifications')) ?></label>
-                <input class="field-input" type="text" id="form-notifications" name="notification_emails"
+                <input class="field-input<?= $formNotificationsError !== '' ? ' invalid' : '' ?>" type="text" id="form-notifications" name="notification_emails"
+                       <?= $formNotificationsError !== '' ? 'aria-invalid="true"' : '' ?>
                        value="<?= e((string) $form['notification_emails']) ?>" placeholder="<?= e($contactEmail) ?>">
                 <small><?= e(admin_trans('forms_manage_notifications_help')) ?></small>
+                <?php if ($formNotificationsError !== ''): ?>
+                    <p class="field-error"><?= e($formNotificationsError) ?></p>
+                <?php endif; ?>
             </div>
 
             <div class="field field-check">
@@ -197,6 +266,9 @@ ob_start();
                 <label class="field-label" for="form-auto-reply-body"><?= e(admin_trans('forms_manage_auto_reply_body')) ?></label>
                 <textarea class="field-input" id="form-auto-reply-body" name="auto_reply_body" rows="4"><?= e((string) ($form['auto_reply_body'] ?? '')) ?></textarea>
                 <small><?= e(admin_trans('forms_manage_auto_reply_help')) ?></small>
+                <?php if ($formAutoReplyError !== ''): ?>
+                    <p class="field-error"><?= e($formAutoReplyError) ?></p>
+                <?php endif; ?>
             </div>
         </div>
     </fieldset>
@@ -208,11 +280,14 @@ ob_start();
         </legend>
 
         <p class="field-note"><?= e(admin_trans('forms_manage_fields_help')) ?></p>
+        <?php if ($formFieldsError !== ''): ?>
+            <p class="field-error"><?= e($formFieldsError) ?></p>
+        <?php endif; ?>
 
         <div id="form-fields">
             <?php $fieldIndex = 0; ?>
-            <?php foreach ($formFields as $fieldName => $field): ?>
-                <?php $renderField($fieldIndex, (string) $fieldName, is_array($field) ? $field : []); ?>
+            <?php foreach ($formFields as $formField): ?>
+                <?php $renderField($fieldIndex, (string) $formField['name'], $formField['field']); ?>
                 <?php $fieldIndex++; ?>
             <?php endforeach; ?>
         </div>

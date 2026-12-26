@@ -113,6 +113,7 @@ return [
     'common_confirm' => 'Confirm',
     'common_ok' => 'OK',
     'common_no' => 'Nope',
+    'common_form_errors_title' => 'The form could not be saved. Correct the following:',
     // Categories
     // Tags
     // Users

@@ -1461,6 +1461,26 @@ function http_csrf_token(string $base, string $path = '/admin/content?type=page'
 }
 
 /**
+ * Follow the Location header of a redirect response and return the GET result.
+ *
+ * @return array{0: int, 1: string, 2: string}
+ */
+function http_follow_redirect(string $base, string $headers): array
+{
+    if (!preg_match('/^Location:\s*(.+)$/mi', $headers, $matches)) {
+        throw new RuntimeException('the response has no Location header');
+    }
+
+    $location = trim($matches[1]);
+
+    if (!str_starts_with($location, 'http')) {
+        $location = $base . $location;
+    }
+
+    return http('GET', $location);
+}
+
+/**
  * Every field in the settings form, as it would be posted unchanged.
  *
  * @return array<string, string>
@@ -4852,7 +4872,7 @@ t('multi-link sidebar sections are collapsible and open the active group', funct
 t('top-level admin pages do not repeat the top-bar title in the page body', function () use ($base) {
     http_login($base);
 
-    foreach (['/admin/settings', '/admin/utilities', '/admin/media', '/admin/health', '/admin/updates'] as $path) {
+    foreach (['/admin/settings', '/admin/utilities', '/admin/media', '/admin/health', '/admin/updates', '/admin/user/add'] as $path) {
         [$status, $html] = http('GET', $base . $path);
         assert_eq(200, $status, $path . ' opens');
 
@@ -4889,6 +4909,282 @@ t('the editor supplies the page name to the mobile top bar', function () use ($b
 
     assert_true($title !== null, 'the mobile title element is rendered');
     assert_eq(trim((string) $row['title']), trim($title->textContent), 'the mobile title names the page');
+});
+
+t('a failed settings save keeps the submitted values', function () use ($base) {
+    http_login($base);
+    $before = load_settings(true);
+
+    [$status, $page] = http('GET', $base . '/admin/settings', true);
+    assert_eq(200, $status);
+
+    $fields = http_settings_form_fields($page);
+    $fields['site_url'] = 'not-a-url';
+    $fields['date_format'] = 'Y.m.d';
+
+    [$status, , $headers] = http('POST', $base . '/admin/settings', true, $fields);
+    assert_eq(302, $status, 'an invalid settings save redirects');
+    assert_contains('_form_state=', $headers, 'the redirect carries the one-time state token');
+
+    [$status, $retry] = http_follow_redirect($base, $headers);
+    assert_eq(200, $status);
+
+    $dom = new DOMDocument();
+    @$dom->loadHTML($retry);
+    $xpath = new DOMXPath($dom);
+
+    $siteUrl = $xpath->query('//form[@id="settings"]//input[@name="site_url"]')->item(0);
+    $dateFormat = $xpath->query('//form[@id="settings"]//input[@name="date_format"]')->item(0);
+
+    assert_true($siteUrl !== null, 'the site URL field is still there');
+    assert_eq('not-a-url', $siteUrl->getAttribute('value'), 'the invalid value is preserved');
+    assert_eq('Y.m.d', $dateFormat->getAttribute('value'), 'the other edited value is preserved');
+    assert_eq('true', $siteUrl->getAttribute('aria-invalid'), 'the invalid field is marked');
+    assert_contains(admin_trans('settings_error_site_url'), $retry, 'the validation message is shown');
+    assert_contains('role="alert"', $retry, 'the error list is announced');
+
+    $after = load_settings(true);
+    assert_eq($before['site_url'] ?? '', $after['site_url'] ?? '', 'the invalid value is not saved');
+    assert_eq($before['date_format'] ?? '', $after['date_format'] ?? '', 'the other value is not saved');
+});
+
+t('a failed form save keeps the builder values', function () use ($base) {
+    http_login($base);
+
+    $slug = 'preserve-form-' . bin2hex(random_bytes(3));
+    $token = http_csrf_token($base, '/admin/forms/edit');
+
+    [$status, , $headers] = http('POST', $base . '/admin/forms/save', true, [
+        '_token'                => $token,
+        'label'                 => 'Preserved form',
+        'slug'                  => $slug,
+        'notification_emails'   => 'not-an-address',
+        'notifications_enabled' => '1',
+        'store_submission'      => '1',
+        'auto_reply_enabled'    => '',
+        'auto_reply_subject'    => '',
+        'auto_reply_body'       => '',
+        'fields'                => [
+            ['name' => '', 'label' => 'Preserved field', 'type' => 'select', 'required' => '', 'help' => '', 'options' => "one: One\ntwo: Two", 'max' => ''],
+            ['name' => '', 'label' => 'Second field', 'type' => 'text', 'required' => '', 'help' => '', 'options' => '', 'max' => ''],
+        ],
+    ]);
+
+    assert_eq(302, $status, 'an invalid form save redirects');
+    assert_contains('_form_state=', $headers, 'the redirect carries the one-time state token');
+
+    [$status, $retry] = http_follow_redirect($base, $headers);
+    assert_eq(200, $status);
+
+    $dom = new DOMDocument();
+    @$dom->loadHTML($retry);
+    $xpath = new DOMXPath($dom);
+
+    $input = static function (string $name) use ($xpath): string {
+        $node = $xpath->query('//form[@id="form-editor"]//*[@name="' . $name . '"]')->item(0);
+
+        return $node instanceof DOMElement ? $node->getAttribute('value') : '';
+    };
+
+    $options = $xpath->query('//form[@id="form-editor"]//textarea[@name="fields[0][options]"]')->item(0);
+
+    assert_eq('Preserved form', $input('label'), 'the name is preserved');
+    assert_eq($slug, $input('slug'), 'the key is preserved');
+    assert_eq('not-an-address', $input('notification_emails'), 'the notification address is preserved');
+    assert_eq('Preserved field', $input('fields[0][label]'), 'the field label is preserved');
+    assert_eq('Second field', $input('fields[1][label]'), 'all field rows are preserved');
+    assert_true($options !== null, 'the select options textarea is preserved');
+    assert_eq("one: One\ntwo: Two", trim($options->textContent), 'the options text is verbatim');
+    assert_contains(admin_trans('forms_manage_error_notifications'), $retry, 'the validation message is shown');
+    assert_true(form_definition($slug) === null, 'the rejected form was not stored');
+});
+
+t('a failed new-content save keeps the editor values', function () use ($base) {
+    http_login($base);
+
+    $slug = 'preserve-content-' . bin2hex(random_bytes(3));
+    $token = http_csrf_token($base, '/admin/content/edit?type=page');
+
+    try {
+        [$status, , $headers] = http('POST', $base . '/admin/content/save', true, [
+            '_token'         => $token,
+            'type'           => 'page',
+            'title'          => 'Preserved content title',
+            'slug'           => $slug,
+            'status'         => 'draft',
+            'meta_canonical' => 'not-a-url',
+            'components'     => [
+                ['type' => 'quill-editor', 'props' => ['content' => '<p>Preserved body</p>'], 'children' => []],
+            ],
+        ]);
+
+        assert_eq(302, $status, 'an invalid content save redirects');
+        assert_contains('_form_state=', $headers, 'the redirect carries the one-time state token');
+
+        [$status, $retry] = http_follow_redirect($base, $headers);
+        assert_eq(200, $status);
+
+        $dom = new DOMDocument();
+        @$dom->loadHTML($retry);
+        $xpath = new DOMXPath($dom);
+        $title = $xpath->query('//input[@id="title"]')->item(0);
+
+        assert_true($title !== null, 'the title field is still there');
+        assert_eq('Preserved content title', $title->getAttribute('value'), 'the title is preserved');
+        assert_contains('Preserved body', $retry, 'the component body is preserved');
+        assert_contains(admin_trans('content_error_canonical'), $retry, 'the validation message is shown');
+        assert_contains('data-editor-has-errors="1"', $retry, 'the editor marks the rejected state as unsaved');
+
+        $stmt = db()->prepare("SELECT COUNT(*) FROM content WHERE type = 'page' AND slug = :slug");
+        $stmt->execute(['slug' => $slug]);
+        assert_eq(0, (int) $stmt->fetchColumn(), 'the rejected content was not created');
+    } finally {
+        $stmt = db()->prepare("SELECT id FROM content WHERE type = 'page' AND slug = :slug");
+        $stmt->execute(['slug' => $slug]);
+        $createdId = (int) $stmt->fetchColumn();
+
+        if ($createdId > 0) {
+            delete_content_versions($createdId);
+            db()->prepare('DELETE FROM content WHERE id = :id')->execute(['id' => $createdId]);
+        }
+    }
+});
+
+t('a failed existing-content save keeps the editor values', function () use ($base) {
+    http_login($base);
+
+    $slug = 'preserve-existing-' . bin2hex(random_bytes(3));
+    $id = seed_content([
+        'type'   => 'page',
+        'slug'   => $slug,
+        'title'  => 'Stored content title',
+        'status' => 'draft',
+    ]);
+
+    try {
+        $token = http_csrf_token($base, '/admin/content/edit?type=page&id=' . $id);
+
+        [$status, , $headers] = http('POST', $base . '/admin/content/save', true, [
+            '_token'         => $token,
+            'id'             => $id,
+            'type'           => 'page',
+            'title'          => 'Unsaved content title',
+            'slug'           => $slug,
+            'status'         => 'draft',
+            'meta_canonical' => 'not-a-url',
+            'components'     => [
+                ['type' => 'quill-editor', 'props' => ['content' => '<p>Unsaved body</p>'], 'children' => []],
+            ],
+        ]);
+
+        assert_eq(302, $status, 'an invalid content save redirects');
+
+        [$status, $retry] = http_follow_redirect($base, $headers);
+        assert_eq(200, $status);
+
+        $dom = new DOMDocument();
+        @$dom->loadHTML($retry);
+        $xpath = new DOMXPath($dom);
+        $title = $xpath->query('//input[@id="title"]')->item(0);
+
+        assert_true($title !== null, 'the title field is still there');
+        assert_eq('Unsaved content title', $title->getAttribute('value'), 'the edited title is preserved');
+        assert_contains(admin_trans('content_error_canonical'), $retry, 'the validation message is shown');
+
+        $stored = load_content_by_id_admin($id);
+        assert_eq('Stored content title', (string) ($stored['title'] ?? ''), 'the rejected values were not saved');
+    } finally {
+        delete_content_versions($id);
+        db()->prepare('DELETE FROM content WHERE id = :id')->execute(['id' => $id]);
+    }
+});
+
+t('failed user forms keep their submitted values', function () use ($base) {
+    http_login($base);
+
+    $username = 'preserve-' . bin2hex(random_bytes(3));
+
+    try {
+        $token = http_csrf_token($base, '/admin/user/add');
+        [$status, , $headers] = http('POST', $base . '/admin/user/save', true, [
+            '_token'           => $token,
+            'action'           => 'create',
+            'username'         => $username,
+            'role'             => 'editor',
+            'first_name'       => 'Kept',
+            'last_name'        => 'Name',
+            'email'            => 'not-an-address',
+            'password'         => 'secret-password',
+            'password_confirm' => 'secret-password',
+        ]);
+
+        assert_eq(302, $status, 'an invalid user add redirects');
+        assert_contains('_form_state=', $headers, 'the redirect carries the one-time state token');
+
+        [$status, $retry] = http_follow_redirect($base, $headers);
+        assert_eq(200, $status);
+
+        $dom = new DOMDocument();
+        @$dom->loadHTML($retry);
+        $xpath = new DOMXPath($dom);
+
+        assert_eq($username, $xpath->query('//input[@id="new-user-username"]')->item(0)?->getAttribute('value'));
+        assert_eq('Kept', $xpath->query('//input[@id="new-user-first-name"]')->item(0)?->getAttribute('value'));
+        assert_eq('Name', $xpath->query('//input[@id="new-user-last-name"]')->item(0)?->getAttribute('value'));
+        assert_eq('not-an-address', $xpath->query('//input[@id="new-user-email"]')->item(0)?->getAttribute('value'));
+        assert_eq('editor', $xpath->query('//select[@id="new-user-role"]/option[@selected]')->item(0)?->getAttribute('value'));
+        assert_eq('', $xpath->query('//input[@id="new-user-password"]')->item(0)?->getAttribute('value'), 'the password is not echoed back');
+        assert_contains(admin_trans('user_error_email'), $retry, 'the validation message is shown');
+
+        $users = load_users();
+        assert_false(isset($users[$username]), 'the rejected account was not created');
+    } finally {
+        db()->prepare('DELETE FROM users WHERE username = :username')->execute(['username' => $username]);
+    }
+});
+
+t('a failed user edit keeps the values and the target username', function () use ($base) {
+    http_login($base);
+
+    $username = 'preserve-edit-' . bin2hex(random_bytes(3));
+    create_user($username, 'secret-password', 'Old first', 'Old last', 'old-address@example.com', 'editor');
+
+    try {
+        $token = http_csrf_token($base, '/admin/user/edit?username=' . urlencode($username));
+        [$status, , $headers] = http('POST', $base . '/admin/user/save', true, [
+            '_token'            => $token,
+            'action'            => 'update',
+            'original_username' => $username,
+            'username'          => $username,
+            'role'              => 'editor',
+            'first_name'        => 'Kept first',
+            'last_name'         => 'Kept last',
+            'email'             => 'not-an-address',
+            'ui_language'       => 'en',
+            'password'          => '',
+            'password_confirm'  => '',
+        ]);
+
+        assert_eq(302, $status, 'an invalid user edit redirects');
+        assert_contains('username=' . $username, $headers, 'the redirect keeps the target username');
+
+        [$status, $retry] = http_follow_redirect($base, $headers);
+        assert_eq(200, $status);
+
+        $dom = new DOMDocument();
+        @$dom->loadHTML($retry);
+        $xpath = new DOMXPath($dom);
+
+        assert_eq('Kept first', $xpath->query('//input[@id="user-first-name"]')->item(0)?->getAttribute('value'));
+        assert_eq('Kept last', $xpath->query('//input[@id="user-last-name"]')->item(0)?->getAttribute('value'));
+        assert_eq('not-an-address', $xpath->query('//input[@id="user-email"]')->item(0)?->getAttribute('value'));
+        assert_contains(admin_trans('user_error_email'), $retry, 'the validation message is shown');
+
+        $users = load_users();
+        assert_eq('Old first', $users[$username]['first_name'] ?? '', 'the rejected values were not saved');
+    } finally {
+        db()->prepare('DELETE FROM users WHERE username = :username')->execute(['username' => $username]);
+    }
 });
 
 // ---------------------------------------------------------------------------

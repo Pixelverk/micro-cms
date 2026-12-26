@@ -4166,6 +4166,17 @@ body.editor-shell .main-container {
     background: var(--surface-muted);
 }
 
+.editor-validation-errors {
+    padding: 1rem 1rem 0;
+}
+
+/* A long server-side validation list should not push the preview out of view. */
+.editor-validation-errors .notice {
+    max-height: 10rem;
+    margin-bottom: 0;
+    overflow-y: auto;
+}
+
 .editor-canvas-bar {
     display: flex;
     flex-wrap: wrap;
