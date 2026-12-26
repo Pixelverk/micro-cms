@@ -357,9 +357,10 @@ function form_submission_export_csv(array $submissions, string $filename): void
  * @param array<string, array<string, mixed>> $fields form_definitions[...]['fields']
  * @param array<string, mixed> $input Typically $_POST
  * @param string $formType Form type key, used for theme field labels.
+ * @param array<string, mixed> $translations The current locale's form translations.
  * @return array{data: array<string, string>, errors: array<string, string>}
  */
-function form_submission_validate(array $fields, array $input, string $formType = ''): array
+function form_submission_validate(array $fields, array $input, string $formType = '', array $translations = []): array
 {
     $data   = [];
     $errors = [];
@@ -371,8 +372,12 @@ function form_submission_validate(array $fields, array $input, string $formType 
 
         $name  = (string) $name;
         $label = (string) ($rules['label'] ?? form_submission_field_label($name));
+        $fieldTranslation = is_array($translations['fields'][$name] ?? null) ? $translations['fields'][$name] : [];
+        $translatedLabel = is_scalar($fieldTranslation['label'] ?? null) ? trim((string) $fieldTranslation['label']) : '';
 
-        if ($formType !== '') {
+        if ($translatedLabel !== '') {
+            $label = $translatedLabel;
+        } elseif ($formType !== '') {
             $label = theme_form_field_label($formType, $name, $label);
         }
 
@@ -679,6 +684,7 @@ function form_auto_reply_reply_to(array $definition): string
  */
 function form_auto_reply_message(array $definition): array
 {
+    $definition = form_definition_localized($definition);
     $headers = [
         'Content-Type: text/plain; charset=UTF-8',
     ];

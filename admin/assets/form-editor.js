@@ -38,18 +38,39 @@ if (formFields && formFieldTemplate) {
 
     const toggleFieldOptions = (row) => {
         const type = row.querySelector('[data-field-type]')?.value || 'text';
-        const wrapper = row.querySelector('[data-options-field]');
-        const textarea = wrapper?.querySelector('textarea');
-
-        if (!wrapper || !textarea) {
-            return;
-        }
-
         const enabled = type === 'select' || type === 'radio';
 
-        wrapper.hidden = !enabled;
-        textarea.disabled = !enabled;
-        textarea.required = enabled;
+        row.querySelectorAll('[data-options-field]').forEach(wrapper => {
+            const textarea = wrapper.querySelector('textarea');
+
+            if (!textarea) {
+                return;
+            }
+
+            wrapper.hidden = !enabled;
+            textarea.disabled = !enabled;
+
+            if (!enabled) {
+                textarea.required = false;
+                delete textarea.dataset.languageRequired;
+                return;
+            }
+
+            if (!wrapper.hasAttribute('data-options-base')) {
+                textarea.required = false;
+                return;
+            }
+
+            const panel = wrapper.closest('[data-language-panel]');
+
+            if (panel && panel.hidden) {
+                textarea.required = false;
+                textarea.dataset.languageRequired = '1';
+            } else {
+                textarea.required = true;
+                delete textarea.dataset.languageRequired;
+            }
+        });
     };
 
     const addField = () => {
@@ -65,9 +86,17 @@ if (formFields && formFieldTemplate) {
         }
 
         formFields.appendChild(row);
+        window.cmsRefreshLanguageTabs?.();
         toggleFieldOptions(row);
         renumberFields();
-        row.querySelector('input[name$="[label]"]')?.focus();
+
+        const label = Array.from(row.querySelectorAll('[data-field-label]')).find(input => {
+            const panel = input.closest('[data-language-panel]');
+
+            return !panel || !panel.hidden;
+        });
+
+        label?.focus();
     };
 
     if (addFormField) {

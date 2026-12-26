@@ -171,6 +171,72 @@ t('format_date() uses the date format and timezone settings', function () {
     set_setting('date_format', 'F j, Y');
 });
 
+t('a localized date format overrides the shared date format', function () {
+    $oldLocales   = get_setting('locales');
+    $oldLocalized = get_setting('localized_site_settings');
+    $oldFormat    = get_setting('date_format');
+    $oldTimezone  = get_setting('timezone');
+    $localeWasSet = array_key_exists('cms_current_locale', $GLOBALS);
+    $oldLocale    = current_locale();
+
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+    set_setting('timezone', 'UTC');
+    set_setting('date_format', 'F j, Y');
+    set_setting('localized_site_settings', [
+        'sv' => ['date_format' => 'Y-m-d'],
+    ]);
+    locale_set_current('en');
+
+    try {
+        $timestamp = gmmktime(9, 0, 0, 3, 1, 2026);
+
+        assert_eq('March 1, 2026', format_date($timestamp), 'the default language uses the shared format');
+
+        locale_set_current('sv');
+        assert_eq('2026-03-01', format_date($timestamp), 'the translated language uses its own format');
+
+        set_setting('localized_site_settings', [
+            'sv' => ['date_format' => ''],
+        ]);
+        assert_eq('March 1, 2026', format_date($timestamp), 'a blank translation falls back to the shared format');
+    } finally {
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        if ($oldLocalized === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'localized_site_settings'")->execute();
+        } else {
+            set_setting('localized_site_settings', $oldLocalized);
+        }
+
+        if ($oldFormat === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'date_format'")->execute();
+        } else {
+            set_setting('date_format', $oldFormat);
+        }
+
+        if ($oldTimezone === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'timezone'")->execute();
+        } else {
+            set_setting('timezone', $oldTimezone);
+        }
+
+        if ($localeWasSet) {
+            locale_set_current($oldLocale);
+        } else {
+            unset($GLOBALS['cms_current_locale']);
+        }
+
+        settings_cache_clear();
+    }
+});
+
 t('image settings resolve media ids and URLs', function () {
     set_setting('logo', 'https://cdn.test/logo.svg');
     assert_eq('https://cdn.test/logo.svg', site_logo_url());

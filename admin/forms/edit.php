@@ -20,6 +20,7 @@ if ($form === null) {
         'auto_reply_enabled'    => false,
         'auto_reply_subject'    => '',
         'auto_reply_body'       => '',
+        'translations'          => [],
     ];
 }
 
@@ -37,8 +38,14 @@ if ($postedForm !== []) {
     $form['auto_reply_enabled']    = !empty($postedForm['auto_reply_enabled']);
     $form['auto_reply_subject']    = (string) ($postedForm['auto_reply_subject'] ?? '');
     $form['auto_reply_body']       = (string) ($postedForm['auto_reply_body'] ?? '');
+    $form['translations']          = is_array($postedForm['translations'] ?? null) ? $postedForm['translations'] : [];
     $postedFields                  = is_array($postedForm['fields'] ?? null) ? $postedForm['fields'] : [];
 }
+
+$formLocales         = site_locales();
+$formDefaultLocale   = default_locale();
+$formHasLanguageTabs = count($formLocales) > 1;
+$formTranslations    = is_array($form['translations'] ?? null) ? $form['translations'] : [];
 
 $pageTitle = $editing
     ? admin_trans('forms_manage_edit_title', ['name' => $form['label'] !== '' ? $form['label'] : $slug])
@@ -72,6 +79,17 @@ if ($postedFields !== null) {
             continue;
         }
 
+        $field['translations'] = [];
+
+        foreach ($formLocales as $localeCode => $localeLabel) {
+            if ($localeCode === $formDefaultLocale) {
+                continue;
+            }
+
+            $translation = $formTranslations[$localeCode]['fields'][$fieldName] ?? null;
+            $field['translations'][$localeCode] = is_array($translation) ? $translation : [];
+        }
+
         $formFields[] = [
             'name'  => (string) $fieldName,
             'field' => $field,
@@ -87,20 +105,21 @@ $formAutoReplyError = (string) ($formErrors['auto_reply'] ?? '');
 $formFieldsError = (string) ($formErrors['fields'] ?? '');
 $contactEmail = (string) get_setting('contact_email', '');
 
-$renderField = static function (int|string $index, string $name, array $field) use ($fieldTypeLabels): void {
-    $type        = (string) ($field['type'] ?? 'text');
-    $label       = (string) ($field['label'] ?? '');
-    $help        = (string) ($field['help'] ?? '');
-    $required    = !empty($field['required']);
-    $options     = is_array($field['options'] ?? null) ? $field['options'] : [];
-    $optionsText = array_key_exists('options_text', $field)
+$renderField = static function (int|string $index, string $name, array $field) use ($fieldTypeLabels, $formLocales, $formDefaultLocale): void {
+    $type              = (string) ($field['type'] ?? 'text');
+    $baseLabel         = (string) ($field['label'] ?? '');
+    $baseHelp          = (string) ($field['help'] ?? '');
+    $required          = !empty($field['required']);
+    $options           = is_array($field['options'] ?? null) ? $field['options'] : [];
+    $baseOptionsText   = array_key_exists('options_text', $field)
         ? (string) $field['options_text']
         : form_field_options_text($options);
-    $max         = is_scalar($field['max'] ?? null) ? (string) $field['max'] : '';
-    $optionsOpen = in_array($type, ['select', 'radio'], true);
-    $idPrefix    = 'form-field-' . (string) $index;
-    $number      = is_numeric($index) ? (string) ((int) $index + 1) : '';
-    $typeOptions = $fieldTypeLabels;
+    $max               = is_scalar($field['max'] ?? null) ? (string) $field['max'] : '';
+    $optionsOpen       = in_array($type, ['select', 'radio'], true);
+    $idPrefix          = 'form-field-' . (string) $index;
+    $number            = is_numeric($index) ? (string) ((int) $index + 1) : '';
+    $typeOptions       = $fieldTypeLabels;
+    $fieldTranslations = is_array($field['translations'] ?? null) ? $field['translations'] : [];
 
     if (!isset($typeOptions[$type])) {
         $typeOptions[$type] = $type;
@@ -109,13 +128,7 @@ $renderField = static function (int|string $index, string $name, array $field) u
     <fieldset class="form-field" data-form-field>
         <legend><?= e(admin_trans('forms_manage_field_number', ['number' => $number])) ?></legend>
 
-        <div class="field-grid field-grid-3">
-            <div class="field">
-                <label class="field-label" for="<?= e($idPrefix) ?>-label"><?= e(admin_trans('common_label')) ?></label>
-                <input class="field-input" type="text" id="<?= e($idPrefix) ?>-label"
-                       name="fields[<?= e((string) $index) ?>][label]" value="<?= e($label) ?>" required>
-            </div>
-
+        <div class="field-grid">
             <div class="field">
                 <label class="field-label" for="<?= e($idPrefix) ?>-type"><?= e(admin_trans('forms_manage_field_type')) ?></label>
                 <select class="field-input" id="<?= e($idPrefix) ?>-type"
@@ -133,20 +146,52 @@ $renderField = static function (int|string $index, string $name, array $field) u
                        name="fields[<?= e((string) $index) ?>][required]" value="1" <?= $required ? 'checked' : '' ?>>
                 <label class="field-label" for="<?= e($idPrefix) ?>-required"><?= e(admin_trans('forms_manage_field_required')) ?></label>
             </div>
-
-            <div class="field field-span">
-                <label class="field-label" for="<?= e($idPrefix) ?>-help"><?= e(admin_trans('forms_manage_field_help')) ?></label>
-                <input class="field-input" type="text" id="<?= e($idPrefix) ?>-help"
-                       name="fields[<?= e((string) $index) ?>][help]" value="<?= e($help) ?>">
-            </div>
-
-            <div class="field field-span" data-options-field<?= $optionsOpen ? '' : ' hidden' ?>>
-                <label class="field-label" for="<?= e($idPrefix) ?>-options"><?= e(admin_trans('forms_manage_field_options')) ?></label>
-                <textarea class="field-input" id="<?= e($idPrefix) ?>-options"
-                          name="fields[<?= e((string) $index) ?>][options]" rows="3"<?= $optionsOpen ? ' required' : ' disabled' ?>><?= e($optionsText) ?></textarea>
-                <small><?= e(admin_trans('forms_manage_field_options_help')) ?></small>
-            </div>
         </div>
+
+        <?php foreach ($formLocales as $localeCode => $localeLabel): ?>
+            <?php
+            $isDefault         = $localeCode === $formDefaultLocale;
+            $translation       = is_array($fieldTranslations[$localeCode] ?? null) ? $fieldTranslations[$localeCode] : [];
+            $fieldLabel        = $isDefault ? $baseLabel : (string) ($translation['label'] ?? '');
+            $fieldHelp         = $isDefault ? $baseHelp : (string) ($translation['help'] ?? '');
+            $translatedOptions = $translation['options'] ?? '';
+
+            if ($isDefault) {
+                $fieldOptionsText = $baseOptionsText;
+            } elseif (is_array($translatedOptions)) {
+                $fieldOptionsText = form_field_options_text($translatedOptions);
+            } elseif (is_scalar($translatedOptions)) {
+                $fieldOptionsText = (string) $translatedOptions;
+            } else {
+                $fieldOptionsText = '';
+            }
+
+            $localePrefix = $idPrefix . '-' . $localeCode;
+            $namePrefix   = 'fields[' . (string) $index . ']' . ($isDefault ? '' : '[translations][' . $localeCode . ']');
+            ?>
+            <div class="form-field-language" data-language-panel="<?= e($localeCode) ?>">
+                <div class="field-grid field-grid-3">
+                    <div class="field field-span">
+                        <label class="field-label" for="<?= e($localePrefix) ?>-label"><?= e(admin_trans('common_label')) ?></label>
+                        <input class="field-input" type="text" id="<?= e($localePrefix) ?>-label"
+                               name="<?= e($namePrefix) ?>[label]" value="<?= e($fieldLabel) ?>"<?= $isDefault ? ' required' : ' placeholder="' . e($baseLabel) . '"' ?> data-field-label>
+                    </div>
+
+                    <div class="field field-span">
+                        <label class="field-label" for="<?= e($localePrefix) ?>-help"><?= e(admin_trans('forms_manage_field_help')) ?></label>
+                        <input class="field-input" type="text" id="<?= e($localePrefix) ?>-help"
+                               name="<?= e($namePrefix) ?>[help]" value="<?= e($fieldHelp) ?>"<?= $isDefault ? '' : ' placeholder="' . e($baseHelp) . '"' ?>>
+                    </div>
+
+                    <div class="field field-span" data-options-field<?= $isDefault ? ' data-options-base="1"' : '' ?><?= $optionsOpen ? '' : ' hidden' ?>>
+                        <label class="field-label" for="<?= e($localePrefix) ?>-options"><?= e(admin_trans('forms_manage_field_options')) ?></label>
+                        <textarea class="field-input" id="<?= e($localePrefix) ?>-options"
+                                  name="<?= e($namePrefix) ?>[options]" rows="3"<?= $optionsOpen ? '' : ' disabled' ?><?= $isDefault && $optionsOpen ? ' required' : '' ?><?= $isDefault ? '' : ' placeholder="' . e($baseOptionsText) . '"' ?>><?= e($fieldOptionsText) ?></textarea>
+                        <small><?= e(admin_trans('forms_manage_field_options_help')) ?></small>
+                    </div>
+                </div>
+            </div>
+        <?php endforeach; ?>
 
         <input type="hidden" name="fields[<?= e((string) $index) ?>][name]" value="<?= e($name) ?>">
         <input type="hidden" name="fields[<?= e((string) $index) ?>][max]" value="<?= e($max) ?>">
@@ -190,11 +235,26 @@ ob_start();
 
 <?php include CMS_PATH . '/admin/partials/form-errors.php'; ?>
 
-<form id="form-editor" method="post" action="<?= e(url('admin/forms/save')) ?>">
+<form id="form-editor" method="post" action="<?= e(url('admin/forms/save')) ?>"<?= $formHasLanguageTabs ? ' data-language-tabs data-language-storage-key="forms-language"' : '' ?>>
     <?= csrf_field() ?>
 
     <?php if ($editing): ?>
         <input type="hidden" name="original_slug" value="<?= e($slug) ?>">
+    <?php endif; ?>
+
+    <?php if ($formHasLanguageTabs): ?>
+        <?php
+        $languageTabs = [
+            'locales' => $formLocales,
+            'default' => $formDefaultLocale,
+            'active'  => $formDefaultLocale,
+            'id'      => 'form-language',
+            'label'   => admin_trans('forms_manage_language'),
+            'mode'    => 'tabs',
+        ];
+        include CMS_PATH . '/admin/partials/language-tabs.php';
+        ?>
+        <p class="field-note"><?= e(admin_trans('forms_manage_translations_help')) ?></p>
     <?php endif; ?>
 
     <fieldset class="settings-group">
@@ -205,13 +265,24 @@ ob_start();
 
         <div class="field-grid card">
             <div class="field">
-                <label class="field-label" for="form-label"><?= e(admin_trans('forms_manage_label')) ?></label>
-                <input class="field-input<?= $formLabelError !== '' ? ' invalid' : '' ?>" type="text" id="form-label" name="label"
-                       <?= $formLabelError !== '' ? 'aria-invalid="true"' : '' ?>
-                       value="<?= e((string) $form['label']) ?>" required>
-                <?php if ($formLabelError !== ''): ?>
-                    <p class="field-error"><?= e($formLabelError) ?></p>
-                <?php endif; ?>
+                <?php foreach ($formLocales as $localeCode => $localeLabel): ?>
+                    <?php
+                    $isDefault   = $localeCode === $formDefaultLocale;
+                    $translation = is_array($formTranslations[$localeCode] ?? null) ? $formTranslations[$localeCode] : [];
+                    $formName    = $isDefault ? (string) $form['label'] : (string) ($translation['label'] ?? '');
+                    $labelId     = $isDefault ? 'form-label' : 'form-label-' . $localeCode;
+                    ?>
+                    <div data-language-panel="<?= e($localeCode) ?>">
+                        <label class="field-label" for="<?= e($labelId) ?>"><?= e(admin_trans('forms_manage_label')) ?></label>
+                        <input class="field-input<?= $isDefault && $formLabelError !== '' ? ' invalid' : '' ?>" type="text" id="<?= e($labelId) ?>"
+                               name="<?= $isDefault ? 'label' : 'translations[' . e($localeCode) . '][label]' ?>"
+                               <?= $isDefault && $formLabelError !== '' ? 'aria-invalid="true"' : '' ?>
+                               value="<?= e($formName) ?>"<?= $isDefault ? ' required' : ' placeholder="' . e((string) $form['label']) . '"' ?>>
+                        <?php if ($isDefault && $formLabelError !== ''): ?>
+                            <p class="field-error"><?= e($formLabelError) ?></p>
+                        <?php endif; ?>
+                    </div>
+                <?php endforeach; ?>
             </div>
 
             <div class="field">
@@ -262,14 +333,41 @@ ob_start();
             </div>
 
             <div class="field field-span">
-                <label class="field-label" for="form-auto-reply-subject"><?= e(admin_trans('forms_manage_auto_reply_subject')) ?></label>
-                <input class="field-input" type="text" id="form-auto-reply-subject" name="auto_reply_subject"
-                       value="<?= e((string) ($form['auto_reply_subject'] ?? '')) ?>">
+                <?php foreach ($formLocales as $localeCode => $localeLabel): ?>
+                    <?php
+                    $isDefault   = $localeCode === $formDefaultLocale;
+                    $translation = is_array($formTranslations[$localeCode] ?? null) ? $formTranslations[$localeCode] : [];
+                    $subject     = $isDefault
+                        ? (string) ($form['auto_reply_subject'] ?? '')
+                        : (string) ($translation['auto_reply_subject'] ?? '');
+                    $subjectId   = $isDefault ? 'form-auto-reply-subject' : 'form-auto-reply-subject-' . $localeCode;
+                    ?>
+                    <div data-language-panel="<?= e($localeCode) ?>">
+                        <label class="field-label" for="<?= e($subjectId) ?>"><?= e(admin_trans('forms_manage_auto_reply_subject')) ?></label>
+                        <input class="field-input" type="text" id="<?= e($subjectId) ?>"
+                               name="<?= $isDefault ? 'auto_reply_subject' : 'translations[' . e($localeCode) . '][auto_reply_subject]' ?>"
+                               value="<?= e($subject) ?>"<?= $isDefault ? '' : ' placeholder="' . e((string) ($form['auto_reply_subject'] ?? '')) . '"' ?>>
+                    </div>
+                <?php endforeach; ?>
             </div>
 
             <div class="field field-span">
-                <label class="field-label" for="form-auto-reply-body"><?= e(admin_trans('forms_manage_auto_reply_body')) ?></label>
-                <textarea class="field-input" id="form-auto-reply-body" name="auto_reply_body" rows="4"><?= e((string) ($form['auto_reply_body'] ?? '')) ?></textarea>
+                <?php foreach ($formLocales as $localeCode => $localeLabel): ?>
+                    <?php
+                    $isDefault   = $localeCode === $formDefaultLocale;
+                    $translation = is_array($formTranslations[$localeCode] ?? null) ? $formTranslations[$localeCode] : [];
+                    $body        = $isDefault
+                        ? (string) ($form['auto_reply_body'] ?? '')
+                        : (string) ($translation['auto_reply_body'] ?? '');
+                    $bodyId      = $isDefault ? 'form-auto-reply-body' : 'form-auto-reply-body-' . $localeCode;
+                    ?>
+                    <div data-language-panel="<?= e($localeCode) ?>">
+                        <label class="field-label" for="<?= e($bodyId) ?>"><?= e(admin_trans('forms_manage_auto_reply_body')) ?></label>
+                        <textarea class="field-input" id="<?= e($bodyId) ?>"
+                                  name="<?= $isDefault ? 'auto_reply_body' : 'translations[' . e($localeCode) . '][auto_reply_body]' ?>"
+                                  rows="4"<?= $isDefault ? '' : ' placeholder="' . e((string) ($form['auto_reply_body'] ?? '')) . '"' ?>><?= e($body) ?></textarea>
+                    </div>
+                <?php endforeach; ?>
                 <small><?= e(admin_trans('forms_manage_auto_reply_help')) ?></small>
                 <?php if ($formAutoReplyError !== ''): ?>
                     <p class="field-error"><?= e($formAutoReplyError) ?></p>

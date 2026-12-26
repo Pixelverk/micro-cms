@@ -422,6 +422,8 @@ if (nameField && slugField) {
 
 /* Language tabs keep every language in the form and only swap which panel is
    visible. The active tab is remembered per form across a save redirect. */
+const languageTabAppliers = [];
+
 document.querySelectorAll('[data-language-tabs]').forEach(root => {
     const buttons = Array.from(root.querySelectorAll('[data-language-tab]'));
 
@@ -486,6 +488,8 @@ document.querySelectorAll('[data-language-tabs]').forEach(root => {
         });
     };
 
+    languageTabAppliers.push(apply);
+
     buttons.forEach(button => {
         button.addEventListener('click', () => {
             active = button.dataset.languageTab;
@@ -520,9 +524,14 @@ document.querySelectorAll('[data-language-tabs]').forEach(root => {
         });
     });
 
-    // Menu label tabs control inputs that are added as menu rows are built.
+    // Generated menu rows and form fields add their language panels after the
+    // page loads; reapply the active tab whenever the subtree changes.
     const observer = new MutationObserver(apply);
     observer.observe(root, { childList: true, subtree: true });
 
     apply();
 });
+
+window.cmsRefreshLanguageTabs = () => {
+    languageTabAppliers.forEach(apply => apply());
+};

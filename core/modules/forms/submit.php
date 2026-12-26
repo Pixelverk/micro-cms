@@ -54,6 +54,7 @@ if (!form_rate_limit_ok((string) $formType)) {
 }
 
 $fields = $formConfig['fields'] ?? [];
+$formTranslations = form_definition_locale_translations($formConfig);
 
 if (!$fields) {
     http_response_code(500);
@@ -66,7 +67,7 @@ if (!$fields) {
 // --------------------------------------------------
 // The rules come from the form definition: required, the declared type, any
 // length bound, and the options a select or radio offers.
-$validation = form_submission_validate($fields, $_POST, (string) $formType);
+$validation = form_submission_validate($fields, $_POST, (string) $formType, $formTranslations);
 $data       = $validation['data'];
 $errors     = $validation['errors'];
 

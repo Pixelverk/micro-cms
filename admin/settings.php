@@ -907,6 +907,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                     $newLocalizedOgImages[$locale] = $value;
                 } else {
+                    if ($field === 'date_format' && mb_strlen($value) > 40) {
+                        $errors[$key] = admin_trans('settings_error_date_format');
+                        continue;
+                    }
+
                     $newLocalizedSiteSettings[$locale][$field] = $value;
                 }
             }

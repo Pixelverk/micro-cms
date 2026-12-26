@@ -33,14 +33,16 @@ declare(strict_types=1);
 |
 */
 
-$formType   = (string) ($form['type'] ?? '');
-$formConfig = form_definition($formType);
+$formType       = (string) ($form['type'] ?? '');
+$formDefinition = form_definition($formType);
 
-if ($formConfig === null) {
+if ($formDefinition === null) {
     return;
 }
 
-$formFields  = $formConfig['fields'] ?? [];
+$formLocaleTranslations = form_definition_locale_translations($formDefinition);
+$formConfig = form_definition_localized($formDefinition);
+$formFields = $formConfig['fields'] ?? [];
 $formVariant = ($form['variant'] ?? 'stacked') === 'inline' ? 'inline' : 'stacked';
 $formId      = (string) ($form['id'] ?? uniqid('theme-form-'));
 $formInline  = $formVariant === 'inline';
@@ -149,19 +151,29 @@ document.addEventListener('submit', function(e){
 JS);
 
 /** The attributes and label every field shares. */
-$formField = static function (array $cfg, string $name, string $formId, string $formType): array {
+$formField = static function (array $cfg, string $name, string $formId, string $formType) use ($formLocaleTranslations): array {
     $type = (string) ($cfg['type'] ?? 'text');
     $label = (string) ($cfg['label'] ?? ucfirst(str_replace('_', ' ', (string) $name)));
-    $label = theme_form_field_label($formType, (string) $name, $label);
     $options = is_array($cfg['options'] ?? null) ? $cfg['options'] : [];
+    $fieldTranslation = is_array($formLocaleTranslations['fields'][$name] ?? null) ? $formLocaleTranslations['fields'][$name] : [];
+    $translatedLabel = is_scalar($fieldTranslation['label'] ?? null) ? trim((string) $fieldTranslation['label']) : '';
+    $translatedOptions = is_array($fieldTranslation['options'] ?? null) ? $fieldTranslation['options'] : [];
+
+    if ($translatedLabel === '') {
+        $label = theme_form_field_label($formType, (string) $name, $label);
+    }
 
     foreach ($options as $optionValue => $optionLabel) {
-        $options[$optionValue] = theme_form_option_label(
-            $formType,
-            (string) $name,
-            (string) $optionValue,
-            (string) $optionLabel
-        );
+        $translatedOption = is_scalar($translatedOptions[$optionValue] ?? null) ? trim((string) $translatedOptions[$optionValue]) : '';
+
+        if ($translatedOption === '') {
+            $options[$optionValue] = theme_form_option_label(
+                $formType,
+                (string) $name,
+                (string) $optionValue,
+                (string) $optionLabel
+            );
+        }
     }
 
     return [

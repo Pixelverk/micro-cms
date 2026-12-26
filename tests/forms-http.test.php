@@ -1204,6 +1204,168 @@ t('public form messages follow the locale-prefixed endpoint', function () use ($
     }
 });
 
+t('an admin can save form translations and the edit page shows them', function () use ($base) {
+    $oldLocales   = get_setting('locales');
+    $oldLocale    = current_locale();
+    $localeWasSet = array_key_exists('cms_current_locale', $GLOBALS);
+    $slug         = 'translated-' . bin2hex(random_bytes(3));
+    $badSlug      = $slug . '-bad';
+
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+    locale_set_current('en');
+    inbox_login($base);
+
+    try {
+        $token = inbox_csrf_token($base, '/admin/forms/edit');
+
+        [$status, , $headers] = inbox_http('POST', $base . '/admin/forms/save', true, [
+            '_token'                => $token,
+            'label'                 => 'Translated form',
+            'slug'                  => $slug,
+            'notification_emails'   => '',
+            'notifications_enabled' => '1',
+            'store_submission'      => '1',
+            'auto_reply_enabled'    => '1',
+            'auto_reply_subject'    => 'Thanks',
+            'auto_reply_body'       => 'We received it.',
+            'translations'          => [
+                'sv' => [
+                    'label'              => 'Översatt formulär',
+                    'auto_reply_subject' => 'Tack',
+                    'auto_reply_body'    => 'Vi har tagit emot det.',
+                ],
+            ],
+            'fields' => [
+                [
+                    'name'        => '',
+                    'label'       => 'Full name',
+                    'type'        => 'text',
+                    'required'    => '1',
+                    'help'        => 'Base help',
+                    'options'     => '',
+                    'max'         => '',
+                    'translations' => [
+                        'sv' => ['label' => 'Fullständigt namn', 'help' => 'Svensk hjälp'],
+                    ],
+                ],
+                [
+                    'name'        => '',
+                    'label'       => 'Topic',
+                    'type'        => 'select',
+                    'required'    => '',
+                    'help'        => '',
+                    'options'     => "general: General\nsupport: Support",
+                    'max'         => '',
+                    'translations' => [
+                        'sv' => [
+                            'label'   => 'Ämne',
+                            'options' => "general: Allmänt\nsupport: Support",
+                        ],
+                    ],
+                ],
+            ],
+        ]);
+
+        assert_eq(302, $status, 'saving a translated form redirects');
+        assert_contains('/admin/forms/edit/?slug=' . $slug, $headers);
+
+        $definition = form_definition($slug);
+
+        assert_true($definition !== null, 'the translated form is saved');
+        assert_eq('Translated form', $definition['label'] ?? null);
+        assert_eq('Översatt formulär', $definition['translations']['sv']['label'] ?? null);
+        assert_eq('Tack', $definition['translations']['sv']['auto_reply_subject'] ?? null);
+        assert_eq('Vi har tagit emot det.', $definition['translations']['sv']['auto_reply_body'] ?? null);
+        assert_eq(
+            'Fullständigt namn',
+            $definition['translations']['sv']['fields']['full_name']['label'] ?? null
+        );
+        assert_eq(
+            'Svensk hjälp',
+            $definition['translations']['sv']['fields']['full_name']['help'] ?? null
+        );
+        assert_eq(
+            ['general' => 'Allmänt', 'support' => 'Support'],
+            $definition['translations']['sv']['fields']['topic']['options'] ?? null
+        );
+
+        [$status, $edit] = inbox_http('GET', $base . '/admin/forms/edit?slug=' . $slug, true);
+
+        assert_eq(200, $status);
+        assert_contains('data-language-tab="sv"', $edit, 'the form editor has a language tab');
+        assert_contains('name="translations[sv][label]"', $edit, 'the form name has a translated input');
+        assert_contains('value="Översatt formulär"', $edit, 'the saved form name translation is shown');
+        assert_contains('name="fields[0][translations][sv][label]"', $edit, 'field labels have translated inputs');
+        assert_contains('value="Fullständigt namn"', $edit, 'the saved field label translation is shown');
+        assert_contains('name="fields[0][translations][sv][help]"', $edit, 'field help has translated inputs');
+        assert_contains('value="Svensk hjälp"', $edit, 'the saved help translation is shown');
+        assert_contains('name="fields[1][translations][sv][options]"', $edit, 'field options have translated inputs');
+        assert_contains('general: Allmänt', $edit, 'the saved option translation is shown');
+        assert_contains('name="translations[sv][auto_reply_subject]"', $edit, 'the auto-reply subject has a translated input');
+        assert_contains('value="Tack"', $edit, 'the saved auto-reply subject translation is shown');
+
+        $publicToken = inbox_form_token($base, $slug);
+        [$status, $body] = inbox_http('POST', $base . '/sv/form-submit', false, [
+            'form_type'   => $slug,
+            '_form_token' => $publicToken,
+        ]);
+
+        assert_eq(422, $status, 'the missing required field is rejected');
+        $decoded = json_decode($body, true) ?: [];
+        assert_contains(
+            'Fullständigt namn',
+            $decoded['fields']['full_name'] ?? '',
+            'validation uses the translated field label'
+        );
+
+        [$status] = inbox_http('POST', $base . '/admin/forms/save', true, [
+            '_token'                => $token,
+            'label'                 => 'Broken translation',
+            'slug'                  => $badSlug,
+            'notifications_enabled' => '1',
+            'store_submission'      => '1',
+            'fields' => [
+                [
+                    'name'        => '',
+                    'label'       => 'Choice',
+                    'type'        => 'select',
+                    'required'    => '',
+                    'help'        => '',
+                    'options'     => "a: A",
+                    'max'         => '',
+                    'translations' => [
+                        'sv' => ['options' => "missing: Missing"],
+                    ],
+                ],
+            ],
+        ]);
+
+        assert_eq(302, $status, 'an unknown translated option key redirects');
+        assert_eq(null, form_definition($badSlug), 'a translated option key must exist in the default language');
+    } finally {
+        db()->prepare('DELETE FROM form_definitions WHERE slug = :slug OR slug = :bad')
+            ->execute(['slug' => $slug, 'bad' => $badSlug]);
+
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        if ($localeWasSet) {
+            locale_set_current($oldLocale);
+        } else {
+            unset($GLOBALS['cms_current_locale']);
+        }
+
+        settings_cache_clear();
+        test_clear_cache_files();
+    }
+});
+
 t('an admin can create, edit and delete a form', function () use ($base) {
     $slug = 'event-signup';
 

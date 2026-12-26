@@ -4595,6 +4595,87 @@ t('the settings page saves localized consent and maintenance text', function () 
         }
 
         locale_set_current($oldLocale);
+
+        load_settings(true);
+        test_clear_cache_files();
+    }
+});
+
+t('the settings page saves and validates a localized date format', function () use ($base) {
+    $oldLocales   = get_setting('locales');
+    $oldLocalized = get_setting('localized_site_settings');
+    $oldFormat    = get_setting('date_format');
+    $localeWasSet = array_key_exists('cms_current_locale', $GLOBALS);
+    $oldLocale    = current_locale();
+
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+    set_setting('localized_site_settings', []);
+    set_setting('date_format', 'F j, Y');
+    locale_set_current('en');
+    load_settings(true);
+
+    try {
+        http_login($base);
+
+        [$status, $page] = http('GET', $base . '/admin/settings', true);
+        assert_eq(200, $status);
+        assert_contains('name="localized_date_format_sv"', $page, 'the date format has a localized field');
+
+        $fields = http_settings_form_fields($page);
+        $fields['localized_date_format_sv'] = 'Y.m.d';
+
+        [$status] = http('POST', $base . '/admin/settings', true, $fields);
+        assert_eq(302, $status, 'saving a localized date format redirects');
+
+        load_settings(true);
+        $localized = get_setting('localized_site_settings');
+        assert_eq('Y.m.d', $localized['sv']['date_format'] ?? null, 'the localized date format is saved');
+
+        [$status, $page] = http('GET', $base . '/admin/settings', true);
+        assert_eq(200, $status);
+        assert_contains('value="Y.m.d"', $page, 'the saved localized format is shown');
+
+        $fields = http_settings_form_fields($page);
+        $fields['localized_date_format_sv'] = str_repeat('Y', 41);
+
+        [$status, , $headers] = http('POST', $base . '/admin/settings', true, $fields);
+        assert_eq(302, $status, 'an invalid localized date format redirects');
+
+        [$status, $retry] = http_follow_redirect($base, $headers);
+        assert_eq(200, $status);
+        assert_contains(admin_trans('settings_error_date_format'), $retry, 'the validation message is shown');
+
+        load_settings(true);
+        $localized = get_setting('localized_site_settings');
+        assert_eq('Y.m.d', $localized['sv']['date_format'] ?? null, 'the invalid value is not saved');
+    } finally {
+        if ($oldLocalized === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'localized_site_settings'")->execute();
+        } else {
+            set_setting('localized_site_settings', $oldLocalized);
+        }
+
+        if ($oldFormat === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'date_format'")->execute();
+        } else {
+            set_setting('date_format', $oldFormat);
+        }
+
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        if ($localeWasSet) {
+            locale_set_current($oldLocale);
+        } else {
+            unset($GLOBALS['cms_current_locale']);
+        }
+
         load_settings(true);
         test_clear_cache_files();
     }

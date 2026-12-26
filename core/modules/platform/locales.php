@@ -133,6 +133,7 @@ function localized_site_text_setting_keys(): array
         'consent_policy_url',
         'consent_settings_label',
         'maintenance_message',
+        'date_format',
     ];
 }
 

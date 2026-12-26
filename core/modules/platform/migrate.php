@@ -361,6 +361,11 @@ function migrate_registry(): array
             migrate_add_column($pdo, 'form_submissions', 'auto_reply_error', 'TEXT NULL');
         },
 
+        // Per-language form labels, fields and auto-reply content.
+        '2026_12_26_000029_form_translations' => function (PDO $pdo): void {
+            migrate_add_column($pdo, 'form_definitions', 'translations', 'JSON NULL');
+        },
+
     ];
 }
 

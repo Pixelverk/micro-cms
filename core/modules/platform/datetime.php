@@ -40,7 +40,7 @@ function format_date(?int $timestamp, ?string $format = null): string
         return '';
     }
 
-    $format = $format ?? (string) get_setting('date_format', 'F j, Y');
+    $format = $format ?? (string) localized_setting('date_format', null, 'F j, Y');
 
     $dt = new DateTime('@' . $timestamp); // UTC
     $dt->setTimezone(new DateTimeZone(site_timezone()));

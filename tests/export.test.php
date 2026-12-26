@@ -29,19 +29,21 @@ function export_package_form_insert(
     bool $notificationsEnabled = true,
     bool $autoReplyEnabled = false,
     string $autoReplySubject = '',
-    string $autoReplyBody = ''
+    string $autoReplyBody = '',
+    array $translations = []
 ): void {
     db()->prepare("
         INSERT INTO form_definitions
-            (slug, label, fields, notification_emails, notifications_enabled, store_submission,
+            (slug, label, fields, translations, notification_emails, notifications_enabled, store_submission,
              auto_reply_enabled, auto_reply_subject, auto_reply_body, created_at, updated_at)
         VALUES
-            (:slug, :label, :fields, :notification_emails, :notifications_enabled, :store_submission,
+            (:slug, :label, :fields, :translations, :notification_emails, :notifications_enabled, :store_submission,
              :auto_reply_enabled, :auto_reply_subject, :auto_reply_body, :created_at, :updated_at)
     ")->execute([
         'slug'                  => $slug,
         'label'                 => $label,
         'fields'                => json_encode($fields, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR),
+        'translations'          => json_encode($translations, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR),
         'notification_emails'   => $notificationEmails,
         'notifications_enabled' => $notificationsEnabled ? 1 : 0,
         'store_submission'      => $storeSubmission ? 1 : 0,
@@ -72,7 +74,8 @@ function export_package_restore_forms(array $forms): void
             (bool) ($form['notifications_enabled'] ?? true),
             !empty($form['auto_reply_enabled']),
             (string) ($form['auto_reply_subject'] ?? ''),
-            (string) ($form['auto_reply_body'] ?? '')
+            (string) ($form['auto_reply_body'] ?? ''),
+            is_array($form['translations'] ?? null) ? $form['translations'] : []
         );
     }
 }
@@ -1452,7 +1455,16 @@ t('a content package carries forms and removing one keeps its submissions', func
             false,
             true,
             'Thanks for writing',
-            'We received your message.'
+            'We received your message.',
+            [
+                'sv' => [
+                    'label'  => 'Paketform',
+                    'fields' => [
+                        'email' => ['label' => 'E-post'],
+                        'topic' => ['label' => 'Ämne', 'options' => ['a' => 'A']],
+                    ],
+                ],
+            ]
         );
 
         $before = content_package_export_content();
@@ -1475,6 +1487,7 @@ t('a content package carries forms and removing one keeps its submissions', func
         assert_eq(1700000101, $exported['created_at'] ?? null);
         assert_eq(1700000102, $exported['updated_at'] ?? null);
         assert_eq('We will reply.', $exported['fields']['email']['help'] ?? null);
+        assert_eq('Paketform', $exported['translations']['sv']['label'] ?? null);
 
         db()->exec('DELETE FROM form_definitions');
         $summary = content_package_import(content_package_merge([$before])['package']);
@@ -1493,6 +1506,8 @@ t('a content package carries forms and removing one keeps its submissions', func
         assert_eq('We received your message.', $imported['auto_reply_body'] ?? null);
         assert_eq('We will reply.', $imported['fields']['email']['help'] ?? null);
         assert_eq(['a' => 'A', 'b' => 'B'], $imported['fields']['topic']['options'] ?? null);
+        assert_eq('Paketform', $imported['translations']['sv']['label'] ?? null);
+        assert_eq(['a' => 'A'], $imported['translations']['sv']['fields']['topic']['options'] ?? null);
         assert_eq(
             $before['forms'],
             content_package_export_content()['forms'],

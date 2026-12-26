@@ -103,6 +103,7 @@ t('a fresh install already has every migrated schema feature', function () {
     assert_true(in_array('content_translations', $tables, true), 'translation table exists');
     assert_true(in_array('form_definitions', $tables, true), 'form definitions table exists');
     assert_true(in_array('notifications_enabled', form_definition_columns(), true), 'form notification opt-out exists');
+    assert_true(in_array('translations', form_definition_columns(), true), 'form translations exist');
     assert_true(in_array('notification_sent_at', form_submission_columns(), true), 'form notification outcome exists');
     assert_true(in_array('notification_error', form_submission_columns(), true), 'form notification error exists');
     assert_true(in_array('auto_reply_enabled', form_definition_columns(), true), 'form auto-reply switch exists');
@@ -178,6 +179,17 @@ t('the form auto-reply migration adds its columns to both tables', function () {
         (int) db()->query("SELECT auto_reply_enabled FROM form_definitions WHERE slug = 'contact'")->fetchColumn(),
         'existing forms keep auto-replies off'
     );
+});
+
+t('the form translations migration adds its column to an existing table', function () {
+    db()->exec('ALTER TABLE form_definitions DROP COLUMN translations');
+    db()->exec("DELETE FROM migrations WHERE id = '2026_12_26_000029_form_translations'");
+    migrate_reset_marker();
+
+    $ran = migrate_run();
+
+    assert_true(in_array('2026_12_26_000029_form_translations', $ran, true), 'the migration runs');
+    assert_true(in_array('translations', form_definition_columns(), true), 'the translations column is restored');
 });
 
 t('the media source and transform migration adds its columns to an existing table', function () {

@@ -449,6 +449,66 @@ t('the auto-reply message comes from the form definition', function () {
     );
 });
 
+t('form translations follow the current locale in auto-replies and validation', function () {
+    $oldLocales   = get_setting('locales');
+    $oldLocale    = current_locale();
+    $localeWasSet = array_key_exists('cms_current_locale', $GLOBALS);
+
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+    locale_set_current('sv');
+
+    try {
+        $definition = [
+            'notification_emails'   => 'site@example.com',
+            'notifications_enabled' => true,
+            'auto_reply_enabled'    => true,
+            'auto_reply_subject'    => 'Thanks for your message',
+            'auto_reply_body'       => 'We received it.',
+            'translations' => [
+                'sv' => [
+                    'auto_reply_subject' => 'Tack för ditt meddelande',
+                    'auto_reply_body'    => 'Vi har tagit emot det.',
+                ],
+            ],
+        ];
+
+        $message = form_auto_reply_message($definition);
+
+        assert_eq('Tack för ditt meddelande', $message['subject']);
+        assert_contains('Vi har tagit emot det.', $message['body']);
+
+        $validation = form_submission_validate(
+            ['name' => ['type' => 'text', 'label' => 'Name', 'required' => true]],
+            [],
+            '',
+            ['fields' => ['name' => ['label' => 'Ditt namn']]]
+        );
+
+        assert_contains('Ditt namn', $validation['errors']['name'] ?? '', 'validation uses the translated field label');
+
+        locale_set_current('en');
+        assert_eq('Thanks for your message', form_auto_reply_message($definition)['subject']);
+    } finally {
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        if ($localeWasSet) {
+            locale_set_current($oldLocale);
+        } else {
+            unset($GLOBALS['cms_current_locale']);
+        }
+
+        settings_cache_clear();
+        test_clear_cache_files();
+    }
+});
+
 t('auto-reply sending skips disabled forms, missing addresses and invalid addresses', function () {
     $logFile = STORAGE_PATH . '/logs/forms.log';
     @unlink($logFile);

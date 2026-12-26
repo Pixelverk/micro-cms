@@ -24,6 +24,16 @@ declare(strict_types=1);
 |       'auto_reply_enabled' => false,
 |       'auto_reply_subject' => '',
 |       'auto_reply_body' => '',
+|       'translations' => [
+|           'sv' => [
+|               'label' => 'Kontakt',
+|               'auto_reply_subject' => 'Tack för ditt meddelande',
+|               'auto_reply_body' => 'Vi återkommer snart.',
+|               'fields' => [
+|                   'name' => ['label' => 'Ditt namn', 'help' => '', 'options' => ['one' => 'Ett']],
+|               ],
+|           ],
+|       ],
 |   ]
 |
 */
@@ -31,12 +41,12 @@ declare(strict_types=1);
 /**
  * Every saved form definition, keyed by slug.
  *
- * @return array<string, array{label: string, fields: array<string, mixed>, notification_emails: string, notifications_enabled: bool, store_submission: bool, auto_reply_enabled: bool, auto_reply_subject: string, auto_reply_body: string}>
+ * @return array<string, array{label: string, fields: array<string, mixed>, translations: array<string, mixed>, notification_emails: string, notifications_enabled: bool, store_submission: bool, auto_reply_enabled: bool, auto_reply_subject: string, auto_reply_body: string}>
  */
 function form_definition_map(): array
 {
     $rows = db()->query(
-        'SELECT slug, label, fields, notification_emails, notifications_enabled, store_submission,
+        'SELECT slug, label, fields, translations, notification_emails, notifications_enabled, store_submission,
                 auto_reply_enabled, auto_reply_subject, auto_reply_body
          FROM form_definitions
          ORDER BY created_at ASC, slug ASC'
@@ -51,11 +61,13 @@ function form_definition_map(): array
             continue;
         }
 
-        $fields = json_decode((string) ($row['fields'] ?? ''), true);
+        $fields       = json_decode((string) ($row['fields'] ?? ''), true);
+        $translations = json_decode((string) ($row['translations'] ?? ''), true);
 
         $definitions[$slug] = [
             'label'                 => (string) ($row['label'] ?? ''),
             'fields'                => is_array($fields) ? $fields : [],
+            'translations'          => is_array($translations) ? $translations : [],
             'notification_emails'   => (string) ($row['notification_emails'] ?? ''),
             'notifications_enabled' => (bool) ($row['notifications_enabled'] ?? true),
             'store_submission'      => (bool) ($row['store_submission'] ?? true),
@@ -71,7 +83,7 @@ function form_definition_map(): array
 /**
  * One saved form definition, or null for an unknown slug.
  *
- * @return array{label: string, fields: array<string, mixed>, notification_emails: string, notifications_enabled: bool, store_submission: bool, auto_reply_enabled: bool, auto_reply_subject: string, auto_reply_body: string}|null
+ * @return array{label: string, fields: array<string, mixed>, translations: array<string, mixed>, notification_emails: string, notifications_enabled: bool, store_submission: bool, auto_reply_enabled: bool, auto_reply_subject: string, auto_reply_body: string}|null
  */
 function form_definition(string $slug): ?array
 {
@@ -80,6 +92,96 @@ function form_definition(string $slug): ?array
     }
 
     return form_definition_map()[$slug] ?? null;
+}
+
+/**
+ * A form definition's translations for one locale.
+ *
+ * The default language has no separate translation map; its values live in the
+ * base definition.
+ *
+ * @param array<string, mixed> $definition
+ * @return array<string, mixed>
+ */
+function form_definition_locale_translations(array $definition, ?string $locale = null): array
+{
+    $locale = $locale ?? current_locale();
+
+    if ($locale === default_locale()) {
+        return [];
+    }
+
+    $translations = $definition['translations'][$locale] ?? null;
+
+    return is_array($translations) ? $translations : [];
+}
+
+/**
+ * A form definition with its strings replaced by a locale's translations.
+ *
+ * Missing or blank translations fall back to the default-language value. The
+ * original translations map stays on the returned definition so editors and
+ * packages can keep writing it.
+ *
+ * @param array<string, mixed> $definition
+ * @return array<string, mixed>
+ */
+function form_definition_localized(array $definition, ?string $locale = null): array
+{
+    $translations = form_definition_locale_translations($definition, $locale);
+
+    if ($translations === []) {
+        return $definition;
+    }
+
+    $label = $translations['label'] ?? '';
+
+    if (is_scalar($label) && trim((string) $label) !== '') {
+        $definition['label'] = trim((string) $label);
+    }
+
+    foreach (['auto_reply_subject', 'auto_reply_body'] as $key) {
+        $value = $translations[$key] ?? '';
+
+        if (is_scalar($value) && trim((string) $value) !== '') {
+            $definition[$key] = trim((string) $value);
+        }
+    }
+
+    $fieldTranslations = is_array($translations['fields'] ?? null) ? $translations['fields'] : [];
+
+    foreach ($definition['fields'] as $name => &$field) {
+        if (!is_array($field)) {
+            continue;
+        }
+
+        $translation = $fieldTranslations[(string) $name] ?? null;
+
+        if (!is_array($translation)) {
+            continue;
+        }
+
+        foreach (['label', 'help'] as $key) {
+            $value = $translation[$key] ?? '';
+
+            if (is_scalar($value) && trim((string) $value) !== '') {
+                $field[$key] = trim((string) $value);
+            }
+        }
+
+        if (isset($field['options']) && is_array($field['options']) && is_array($translation['options'] ?? null)) {
+            foreach ($field['options'] as $optionValue => $optionLabel) {
+                $translatedLabel = $translation['options'][$optionValue] ?? null;
+
+                if (is_scalar($translatedLabel) && trim((string) $translatedLabel) !== '') {
+                    $field['options'][$optionValue] = trim((string) $translatedLabel);
+                }
+            }
+        }
+    }
+    unset($field);
+
+    return $definition;
 }
 
 /**
@@ -312,6 +414,94 @@ function form_definition_problems(string $slug, array $definition): array
                 if ((string) $value === '' || !is_string($optionLabel) || trim($optionLabel) === '') {
                     $problems[] = "form '{$slug}' field '{$name}' has an invalid option";
                     break;
+                }
+            }
+        }
+    }
+
+    $translations = $definition['translations'] ?? null;
+
+    if ($translations !== null && !is_array($translations)) {
+        $problems[] = "form '{$slug}' has an invalid translations map";
+        $translations = [];
+    }
+
+    foreach (is_array($translations) ? $translations : [] as $localeCode => $translation) {
+        $localeCode = (string) $localeCode;
+
+        if (!validate_language_code($localeCode)) {
+            $problems[] = "form '{$slug}' has an invalid translation locale '{$localeCode}'";
+            continue;
+        }
+
+        if (!is_array($translation)) {
+            $problems[] = "form '{$slug}' translation '{$localeCode}' is not a translation";
+            continue;
+        }
+
+        foreach (['label', 'auto_reply_subject', 'auto_reply_body'] as $key) {
+            if (array_key_exists($key, $translation) && !is_string($translation[$key])) {
+                $problems[] = "form '{$slug}' translation '{$localeCode}' has an invalid {$key}";
+            }
+        }
+
+        $subject = $translation['auto_reply_subject'] ?? '';
+
+        if (is_string($subject) && strpbrk($subject, "\r\n") !== false) {
+            $problems[] = "form '{$slug}' translation '{$localeCode}' has an auto-reply subject with a line break";
+        }
+
+        $translatedFields = $translation['fields'] ?? null;
+
+        if ($translatedFields !== null && !is_array($translatedFields)) {
+            $problems[] = "form '{$slug}' translation '{$localeCode}' has invalid fields";
+            continue;
+        }
+
+        foreach (is_array($translatedFields) ? $translatedFields : [] as $name => $fieldTranslation) {
+            $name = (string) $name;
+
+            if (!isset($fields[$name])) {
+                $problems[] = "form '{$slug}' translation '{$localeCode}' names an unknown field '{$name}'";
+                continue;
+            }
+
+            if (!is_array($fieldTranslation)) {
+                $problems[] = "form '{$slug}' translation '{$localeCode}' field '{$name}' is not a translation";
+                continue;
+            }
+
+            foreach (['label', 'help'] as $key) {
+                if (array_key_exists($key, $fieldTranslation) && !is_string($fieldTranslation[$key])) {
+                    $problems[] = "form '{$slug}' translation '{$localeCode}' field '{$name}' has an invalid {$key}";
+                }
+            }
+
+            if (!array_key_exists('options', $fieldTranslation)) {
+                continue;
+            }
+
+            $baseField = is_array($fields[$name] ?? null) ? $fields[$name] : [];
+            $baseOptions = is_array($baseField['options'] ?? null) ? $baseField['options'] : [];
+            $translatedOptions = $fieldTranslation['options'];
+
+            if (!is_array($translatedOptions)) {
+                $problems[] = "form '{$slug}' translation '{$localeCode}' field '{$name}' has invalid options";
+                continue;
+            }
+
+            if ($translatedOptions !== []
+                && !in_array((string) ($baseField['type'] ?? ''), ['select', 'radio'], true)
+            ) {
+                $problems[] = "form '{$slug}' translation '{$localeCode}' field '{$name}' has options for a field without options";
+                continue;
+            }
+
+            foreach ($translatedOptions as $value => $optionLabel) {
+                if (!array_key_exists($value, $baseOptions)) {
+                    $problems[] = "form '{$slug}' translation '{$localeCode}' field '{$name}' has an unknown option '{$value}'";
+                } elseif (!is_string($optionLabel) || trim($optionLabel) === '') {
+                    $problems[] = "form '{$slug}' translation '{$localeCode}' field '{$name}' has an invalid option";
                 }
             }
         }

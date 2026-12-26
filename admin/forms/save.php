@@ -64,6 +64,46 @@ if ($autoReplyEnabled && (
     $fail('auto_reply', 'forms_manage_error_auto_reply');
 }
 
+$enabledLocaleCodes = array_keys(site_locales());
+$defaultLocale      = default_locale();
+$translationLocales = [];
+
+foreach ($enabledLocaleCodes as $localeCode) {
+    $localeCode = (string) $localeCode;
+
+    if ($localeCode !== $defaultLocale) {
+        $translationLocales[] = $localeCode;
+    }
+}
+
+$postedTranslations   = is_array($_POST['translations'] ?? null) ? $_POST['translations'] : [];
+$existingTranslations = is_array($existing['translations'] ?? null) ? $existing['translations'] : [];
+$translations         = [];
+
+foreach ($translationLocales as $localeCode) {
+    $translation = is_array($postedTranslations[$localeCode] ?? null) ? $postedTranslations[$localeCode] : [];
+
+    $translatedLabel   = is_scalar($translation['label'] ?? null) ? trim((string) $translation['label']) : '';
+    $translatedSubject = is_scalar($translation['auto_reply_subject'] ?? null) ? trim((string) $translation['auto_reply_subject']) : '';
+    $translatedBody    = is_scalar($translation['auto_reply_body'] ?? null) ? trim((string) $translation['auto_reply_body']) : '';
+
+    if ($translatedSubject !== '' && strpbrk($translatedSubject, "\r\n") !== false) {
+        $fail('auto_reply', 'forms_manage_error_auto_reply');
+    }
+
+    if ($translatedLabel !== '') {
+        $translations[$localeCode]['label'] = $translatedLabel;
+    }
+
+    if ($translatedSubject !== '') {
+        $translations[$localeCode]['auto_reply_subject'] = $translatedSubject;
+    }
+
+    if ($translatedBody !== '') {
+        $translations[$localeCode]['auto_reply_body'] = $translatedBody;
+    }
+}
+
 $postedFields = $_POST['fields'] ?? [];
 
 if (!is_array($postedFields)) {
@@ -83,9 +123,24 @@ foreach ($postedFields as $row) {
     $type        = (string) ($row['type'] ?? 'text');
     $help        = trim((string) ($row['help'] ?? ''));
     $optionsText = (string) ($row['options'] ?? '');
+    $rowTranslations = is_array($row['translations'] ?? null) ? $row['translations'] : [];
+    $hasTranslation  = false;
+
+    foreach ($rowTranslations as $translation) {
+        if (!is_array($translation)) {
+            continue;
+        }
+
+        foreach (['label', 'help', 'options'] as $key) {
+            if (is_scalar($translation[$key] ?? null) && trim((string) $translation[$key]) !== '') {
+                $hasTranslation = true;
+                break 2;
+            }
+        }
+    }
 
     // An untouched row added in the editor is not a field yet.
-    if ($name === '' && $fieldLabel === '' && $help === '' && trim($optionsText) === '') {
+    if ($name === '' && $fieldLabel === '' && $help === '' && trim($optionsText) === '' && !$hasTranslation) {
         continue;
     }
 
@@ -125,6 +180,44 @@ foreach ($postedFields as $row) {
         $rules['options'] = $options;
     }
 
+    foreach ($translationLocales as $localeCode) {
+        $translation = is_array($rowTranslations[$localeCode] ?? null) ? $rowTranslations[$localeCode] : [];
+
+        $translatedLabel = is_scalar($translation['label'] ?? null) ? trim((string) $translation['label']) : '';
+        $translatedHelp  = is_scalar($translation['help'] ?? null) ? trim((string) $translation['help']) : '';
+        $translatedOptions = [];
+
+        if (in_array($type, ['select', 'radio'], true)) {
+            $translatedOptionsText = is_scalar($translation['options'] ?? null) ? trim((string) $translation['options']) : '';
+
+            if ($translatedOptionsText !== '') {
+                $translatedOptions = form_field_options_from_text($translatedOptionsText);
+
+                if ($translatedOptions === []) {
+                    $fail('fields', 'forms_manage_error_translation_options');
+                }
+
+                foreach (array_keys($translatedOptions) as $optionValue) {
+                    if (!array_key_exists($optionValue, $rules['options'])) {
+                        $fail('fields', 'forms_manage_error_translation_options');
+                    }
+                }
+            }
+        }
+
+        if ($translatedLabel !== '') {
+            $translations[$localeCode]['fields'][$name]['label'] = $translatedLabel;
+        }
+
+        if ($translatedHelp !== '') {
+            $translations[$localeCode]['fields'][$name]['help'] = $translatedHelp;
+        }
+
+        if ($translatedOptions !== []) {
+            $translations[$localeCode]['fields'][$name]['options'] = $translatedOptions;
+        }
+    }
+
     // The editor does not expose max today, but keeps a value that came with
     // an imported or older definition.
     if (isset($row['max'])) {
@@ -143,6 +236,84 @@ if ($fields === []) {
     $fail('fields', 'forms_manage_error_no_fields');
 }
 
+// Keep translations for languages that are no longer enabled, but drop stale
+// field names and option keys they can no longer use.
+$enabledLocaleSet = array_fill_keys($enabledLocaleCodes, true);
+
+foreach ($existingTranslations as $localeCode => $translation) {
+    $localeCode = (string) $localeCode;
+
+    if (isset($enabledLocaleSet[$localeCode]) || !is_array($translation)) {
+        continue;
+    }
+
+    $kept = [];
+
+    foreach (['label', 'auto_reply_subject', 'auto_reply_body'] as $key) {
+        if (is_scalar($translation[$key] ?? null) && trim((string) $translation[$key]) !== '') {
+            $kept[$key] = trim((string) $translation[$key]);
+        }
+    }
+
+    $keptFields = [];
+    $existingFields = is_array($translation['fields'] ?? null) ? $translation['fields'] : [];
+
+    foreach ($existingFields as $fieldName => $fieldTranslation) {
+        $fieldName = (string) $fieldName;
+
+        if (!isset($fields[$fieldName]) || !is_array($fieldTranslation)) {
+            continue;
+        }
+
+        $keptField = [];
+
+        foreach (['label', 'help'] as $key) {
+            if (is_scalar($fieldTranslation[$key] ?? null) && trim((string) $fieldTranslation[$key]) !== '') {
+                $keptField[$key] = trim((string) $fieldTranslation[$key]);
+            }
+        }
+
+        $baseField = $fields[$fieldName];
+
+        if (in_array((string) ($baseField['type'] ?? ''), ['select', 'radio'], true)
+            && is_array($fieldTranslation['options'] ?? null)
+            && is_array($baseField['options'] ?? null)
+        ) {
+            $keptOptions = [];
+
+            foreach ($baseField['options'] as $optionValue => $optionLabel) {
+                $translatedLabel = $fieldTranslation['options'][$optionValue] ?? null;
+
+                if (is_scalar($translatedLabel) && trim((string) $translatedLabel) !== '') {
+                    $keptOptions[$optionValue] = trim((string) $translatedLabel);
+                }
+            }
+
+            if ($keptOptions !== []) {
+                $keptField['options'] = $keptOptions;
+            }
+        }
+
+        if ($keptField !== []) {
+            $keptFields[$fieldName] = $keptField;
+        }
+    }
+
+    if ($keptFields !== []) {
+        $kept['fields'] = $keptFields;
+    }
+
+    if ($kept !== []) {
+        $translations[$localeCode] = $kept;
+    }
+}
+
+foreach ($translations as $localeCode => $translation) {
+    if ($translation === []) {
+        unset($translations[$localeCode]);
+    }
+}
+
 $storeSubmission      = !empty($_POST['store_submission']);
 $notificationsEnabled = !empty($_POST['notifications_enabled']);
 $definition = [
@@ -154,6 +325,7 @@ $definition = [
     'auto_reply_enabled'    => $autoReplyEnabled,
     'auto_reply_subject'    => $autoReplySubject,
     'auto_reply_body'       => $autoReplyBody,
+    'translations'          => $translations,
 ];
 
 if (form_definition_problems($slug, $definition) !== []) {
@@ -168,6 +340,7 @@ if ($isEdit) {
         UPDATE form_definitions
         SET label = :label,
             fields = :fields,
+            translations = :translations,
             notification_emails = :notification_emails,
             notifications_enabled = :notifications_enabled,
             store_submission = :store_submission,
@@ -179,6 +352,7 @@ if ($isEdit) {
     ")->execute([
         'label'                 => $label,
         'fields'                => json_encode($fields, JSON_THROW_ON_ERROR),
+        'translations'          => json_encode($translations, JSON_THROW_ON_ERROR),
         'notification_emails'   => $notifications !== '' ? $notifications : null,
         'notifications_enabled' => $notificationsEnabled ? 1 : 0,
         'store_submission'      => $storeSubmission ? 1 : 0,
@@ -191,15 +365,16 @@ if ($isEdit) {
 } else {
     $pdo->prepare("
         INSERT INTO form_definitions
-            (slug, label, fields, notification_emails, notifications_enabled, store_submission,
+            (slug, label, fields, translations, notification_emails, notifications_enabled, store_submission,
              auto_reply_enabled, auto_reply_subject, auto_reply_body, created_at, updated_at)
         VALUES
-            (:slug, :label, :fields, :notification_emails, :notifications_enabled, :store_submission,
+            (:slug, :label, :fields, :translations, :notification_emails, :notifications_enabled, :store_submission,
              :auto_reply_enabled, :auto_reply_subject, :auto_reply_body, :created_at, :updated_at)
     ")->execute([
         'slug'                  => $slug,
         'label'                 => $label,
         'fields'                => json_encode($fields, JSON_THROW_ON_ERROR),
+        'translations'          => json_encode($translations, JSON_THROW_ON_ERROR),
         'notification_emails'   => $notifications !== '' ? $notifications : null,
         'notifications_enabled' => $notificationsEnabled ? 1 : 0,
         'store_submission'      => $storeSubmission ? 1 : 0,

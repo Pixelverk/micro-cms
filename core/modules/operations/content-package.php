@@ -356,19 +356,21 @@ function content_package_export_content(): array
     $forms = [];
 
     $formRows = db()->query("
-        SELECT slug, label, fields, notification_emails, notifications_enabled, store_submission,
+        SELECT slug, label, fields, translations, notification_emails, notifications_enabled, store_submission,
                auto_reply_enabled, auto_reply_subject, auto_reply_body, created_at, updated_at
         FROM form_definitions
         ORDER BY created_at ASC, slug ASC
     ")->fetchAll();
 
     foreach ($formRows as $form) {
-        $fields = json_decode((string) $form['fields'], true);
+        $fields       = json_decode((string) $form['fields'], true);
+        $translations = json_decode((string) ($form['translations'] ?? ''), true);
 
         $forms[] = [
             'slug'                  => (string) $form['slug'],
             'label'                 => (string) $form['label'],
             'fields'                => is_array($fields) ? $fields : [],
+            'translations'          => is_array($translations) ? $translations : [],
             'notification_emails'   => $form['notification_emails'] !== null
                 ? (string) $form['notification_emails']
                 : null,
@@ -691,6 +693,7 @@ function content_package_plan(array $package): array
                 $definition = [
                     'label'                 => $form['label'] ?? '',
                     'fields'                => $form['fields'] ?? [],
+                    'translations'          => $form['translations'] ?? [],
                     'notification_emails'   => $form['notification_emails'] ?? '',
                     'notifications_enabled' => $form['notifications_enabled'] ?? true,
                     'store_submission'      => $form['store_submission'] ?? true,
@@ -1793,21 +1796,23 @@ function content_package_import(array $package, array $options = []): array
             if (!empty($package['has_forms'])) {
                 $insertForm = $pdo->prepare("
                     INSERT INTO form_definitions
-                        (slug, label, fields, notification_emails, notifications_enabled, store_submission,
+                        (slug, label, fields, translations, notification_emails, notifications_enabled, store_submission,
                          auto_reply_enabled, auto_reply_subject, auto_reply_body, created_at, updated_at)
                     VALUES
-                        (:slug, :label, :fields, :notification_emails, :notifications_enabled, :store_submission,
+                        (:slug, :label, :fields, :translations, :notification_emails, :notifications_enabled, :store_submission,
                          :auto_reply_enabled, :auto_reply_subject, :auto_reply_body, :created_at, :updated_at)
                 ");
 
                 foreach ((array) ($package['forms'] ?? []) as $form) {
                     $fields = is_array($form['fields'] ?? null) ? $form['fields'] : [];
+                    $translations = is_array($form['translations'] ?? null) ? $form['translations'] : [];
                     $notification = $form['notification_emails'] ?? null;
 
                     $insertForm->execute([
                         'slug'                  => (string) $form['slug'],
                         'label'                 => (string) $form['label'],
                         'fields'                => json_encode($fields, JSON_UNESCAPED_SLASHES),
+                        'translations'          => json_encode($translations, JSON_UNESCAPED_SLASHES),
                         'notification_emails'   => is_string($notification) ? $notification : null,
                         'notifications_enabled' => ($form['notifications_enabled'] ?? true) ? 1 : 0,
                         'store_submission'      => !empty($form['store_submission']) ? 1 : 0,

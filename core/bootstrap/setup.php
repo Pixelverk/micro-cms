@@ -220,6 +220,7 @@ function setup_schema(PDO $pdo): void
         slug TEXT PRIMARY KEY,
         label TEXT NOT NULL,
         fields JSON NOT NULL,
+        translations JSON NULL,
         notification_emails TEXT NULL,
         notifications_enabled INTEGER NOT NULL DEFAULT 1,
         store_submission INTEGER NOT NULL DEFAULT 1,
