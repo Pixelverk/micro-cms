@@ -392,7 +392,9 @@ the normal password login remains the fallback. The exact token format is in
 
 ### Planned
 
-No further phases are planned.
+* More admin languages, beyond English and Swedish
+* Two-factor authentication (2FA) for admin login
+* Newsletter form integration with external email providers
 
 ### Maybe
 
