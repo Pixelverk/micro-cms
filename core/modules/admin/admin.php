@@ -64,3 +64,15 @@ function admin_asset(string $path): string
 
     return version_asset_url(url($relative), CMS_PATH . '/' . $relative);
 }
+
+/**
+ * The site's title as shown in the admin shell.
+ *
+ * The product name is the fallback when the site title is blank.
+ */
+function admin_site_title(): string
+{
+    $title = trim((string) get_setting('site_title', ''));
+
+    return $title !== '' ? $title : 'Micro CMS';
+}

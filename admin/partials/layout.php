@@ -14,7 +14,7 @@ $pageScripts = $pageScripts ?? [];
     <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title><?= e($pageTitle) ?> - Micro CMS</title>
+        <title><?= e($pageTitle) ?> - <?= e(admin_site_title()) ?></title>
         <link rel="stylesheet" href="<?= admin_asset('admin/assets/style.css')?>">
         <link rel='icon' href="<?= admin_asset('admin/assets/favicon.png')?>">
 

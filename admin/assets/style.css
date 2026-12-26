@@ -705,6 +705,8 @@ header {
     display: flex;
     align-items: center;
     gap: 0.6rem;
+    min-width: 0;
+    max-width: 100%;
     padding: 0.35rem 0.5rem;
     color: inherit;
     text-decoration: none;
@@ -731,10 +733,30 @@ header {
 }
 
 .sidebar-brand-name {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
     font-size: 1.1rem;
     font-weight: var(--font-weight-semibold);
     letter-spacing: -0.01em;
     white-space: nowrap;
+}
+
+.sidebar-brand-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.sidebar-brand-product {
+    margin-top: 0.1rem;
+    color: var(--sidebar-text);
+    font-size: 0.62rem;
+    font-weight: var(--font-weight-medium);
+    letter-spacing: 0.08em;
+    opacity: 0.65;
+    text-transform: uppercase;
 }
 
 /* 5.4 Card grid
@@ -3982,7 +4004,7 @@ body.sidebar-collapsed .sidebar-brand-mark {
     display: inline-flex;
 }
 
-body.sidebar-collapsed .sidebar-brand-name {
+body.sidebar-collapsed .sidebar-brand-text {
     display: none;
 }
 

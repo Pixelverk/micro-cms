@@ -5101,6 +5101,33 @@ t('the updates page shows the installed version and previews an uploaded source 
     }
 });
 
+t('the admin shell names the site in the sidebar and browser title', function () use ($base) {
+    http_login($base);
+
+    $original = get_setting('site_title');
+    set_setting('site_title', 'Northwind Studio');
+
+    try {
+        [$status, $page] = http('GET', $base . '/admin/dashboard');
+        assert_eq(200, $status);
+
+        $dom = new DOMDocument();
+        @$dom->loadHTML($page);
+        $xpath = new DOMXPath($dom);
+
+        $brand = $xpath->query('//nav[@id="admin-sidebar"]//a[contains(@class,"sidebar-brand")]')->item(0);
+        assert_true($brand !== null, 'the sidebar brand is present');
+
+        $name = $xpath->query('.//span[contains(@class,"sidebar-brand-name")]', $brand)->item(0);
+        assert_true($name !== null, 'the brand has a site name');
+        assert_eq('Northwind Studio', trim($name->textContent), 'the sidebar shows the site name');
+
+        assert_contains(' - Northwind Studio</title>', $page, 'the browser title shows the site name');
+    } finally {
+        set_setting('site_title', $original);
+    }
+});
+
 t('multi-link sidebar sections are collapsible and open the active group', function () use ($base) {
     http_login($base);
 

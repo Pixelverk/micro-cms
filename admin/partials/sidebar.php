@@ -18,6 +18,7 @@ if ($currentType === '') {
 
 $formTypes = form_definition_map();
 $taxonomies = theme_taxonomies();
+$siteTitle = admin_site_title();
 
 $sidebarSectionOpen = static function (string $key, string $label, int $linkCount, bool $open): void {
     if ($linkCount > 1) {
@@ -39,9 +40,14 @@ $sidebarSectionClose = static function (int $linkCount): void {
 <nav class="sidebar" id="admin-sidebar" aria-label="<?= e(admin_trans('nav_aria_main')) ?>">
 
     <div class="sidebar-header">
-        <a class="sidebar-brand" href="<?= url('admin/dashboard') ?>">
+        <a class="sidebar-brand" href="<?= url('admin/dashboard') ?>" title="<?= e($siteTitle) ?>">
             <span class="sidebar-brand-mark" aria-hidden="true">MC</span>
-            <span class="sidebar-brand-name">Micro CMS</span>
+            <span class="sidebar-brand-text">
+                <span class="sidebar-brand-name"><?= e($siteTitle) ?></span>
+                <?php if ($siteTitle !== 'Micro CMS'): ?>
+                    <span class="sidebar-brand-product">Micro CMS</span>
+                <?php endif; ?>
+            </span>
         </a>
     </div>
 

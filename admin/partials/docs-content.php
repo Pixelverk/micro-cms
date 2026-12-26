@@ -27,6 +27,7 @@ function docs_content(): array
             'sections' => [
                 'Getting around' => [
                     ['p' => 'The sidebar is the map of the admin: Welcome, Content, Collections (your taxonomies — Categories and Tags by default), Forms, Site (media, menus, redirects), Reports (analytics, activity, health), System (settings, users, utilities, updates, and Go live while the site is local) and Help (documentation). Anything your role cannot use is hidden, and a group disappears when it has nothing left to show.'],
+                    ['p' => 'The sidebar brand names the site you are editing, and the browser tab uses the same site title.'],
                     ['p' => 'The top bar names the page you are on. On the right are a link to the live site, the help button, the light/dark switch, and your account. In the content editor, Preview and Save sit at the top right of the canvas, above the preview.'],
                     ['p' => 'On a narrow screen the sidebar becomes a drawer: press Edit page above the canvas to open it. Device and zoom controls sit in the canvas bar.'],
                 ],
