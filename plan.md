@@ -24,7 +24,7 @@ framework.
 | 4 | The media library has no crop, rotate, flip, focal point or caption. | O |
 | 5 | Restore is manual and there are no scheduled backups. | P |
 | 6 | Header/footer scripts load unconditionally; there is no consent choice. | Q |
-| 7 | No form auto-reply, newsletter opt-in/unsubscribe, manual CMS update from a file or the public repo, or WordPress import. | R |
+| 7 | No form auto-reply, manual CMS update from a file or the public repo, or WordPress import. | R |
 
 ## Document map
 
@@ -101,13 +101,13 @@ reused because `old-plan-2.md` names its structure-refactor phases M1–M9.
 
 | Track | Gap | Notes |
 | --- | --- | --- |
-| **K — Reliable email** | 1 | First: form work and newsletter opt-in depend on a working transport. |
-| **L — Admin-managed forms** | 2 | Early: R1 and R2 build on form definitions. |
+| **K — Reliable email** | 1 | First: form work depends on a working transport. |
+| **L — Admin-managed forms** | 2 | Early: R1 builds on form definitions. |
 | **N — Rich-text media and links** | 3 | Independent; editor-facing. |
 | **O — Media image editing** | 4 | Independent; media-facing. |
 | **P — Backup restore and scheduled backups** | 5 | Independent; operational safety. |
 | **Q — Consent-aware scripts** | 6 | Independent; public-page and cache work. |
-| **R — Remaining expectations** | 7 | Last; R1–R2 depend on K and L, R3–R4 are independent and larger. |
+| **R — Remaining expectations** | 7 | Last; R1 depends on K and L, R3–R4 are independent and larger. |
 
 The order is a recommendation: K and L come first because R depends on them. N,
 O, P and Q can be reordered to match the site work already underway. R3 and R4
@@ -132,7 +132,6 @@ either.
 | Q | Q1 | Consent choice, gated scripts and cache variants | L |
 | Q | Q2 | Consent preferences link, docs and Health | S |
 | R | R1 | Per-form auto-reply | S |
-| R | R2 | Newsletter subscribers, double opt-in and unsubscribe | L |
 | R | R3 | Manual CMS updates from a file or GitHub | L |
 | R | R4 | WordPress WXR import | L |
 
@@ -239,7 +238,7 @@ anything.
 
 ## Non-goals
 
-* No HTML email templates, no bulk/newsletter sending (R2), no third-party mail
+* No HTML email templates, no bulk/newsletter sending, no third-party mail
   provider API, no bounce processing, no background queue or cron, no mail
   analytics.
 * No new dependency; no change to the form's public validation.
@@ -708,14 +707,13 @@ says accepted. No optional snippet is ever present in the HTML before consent.
 
 # Track R — Remaining expectations
 
-**Status:** R1 shipped; R2–R4 planned.
+**Status:** R1 shipped; R2 not planned; R3–R4 planned.
 
 ## Why
 
 The review also found lower-priority expectations: a contact form that never
-confirms receipt, a newsletter form that stores addresses without opt-in or
-unsubscribe, no manual in-admin update path for self-hosted installs from a
-file or the public repository, and no way to bring a WordPress site's content
+confirms receipt, no manual in-admin update path for self-hosted installs from
+a file or the public repository, and no way to bring a WordPress site's content
 across. These are the questions a migrating WordPress user asks first. R3 and
 R4 are larger than the rest of the round; confirm each scope before starting
 it.
@@ -733,29 +731,6 @@ it.
   records a failed notification.
 * Verify: form tests for enabled/disabled, no email field, invalid address,
   failed transport and successful send; browser with the local log transport.
-
-## R2 — Newsletter subscribers, double opt-in and unsubscribe
-
-**Changes**
-
-* Mark a form definition as a newsletter form (the shipped newsletter form
-  opts in). A submission to that form becomes a subscriber in a new
-  `subscribers` table: email, status (`pending`, `confirmed`, `unsubscribed`),
-  source form, locale and timestamps. Re-submitting an existing address updates
-  the pending record rather than duplicating it.
-* Send a confirmation email with a single-use, expiring token. Add public
-  confirmation and unsubscribe endpoints under the existing request contract
-  (reserved paths, no cache, no session); they use the subscriber's stored
-  locale for the theme-language message. Confirming sets the status; an
-  unsubscribe link in the confirmation email and any later mail removes the
-  address. Double opt-in means pending addresses are not exported as confirmed.
-* Add a Forms → **Subscribers** admin page: list/filter by status, delete and
-  export CSV. This is a subscriber list, not a campaign sender: no compose,
-  send, open-rate or mailing-provider integration. Export is the handoff to an
-  external sender. Confirm that scope before starting.
-* Verify: double opt-in, duplicate submissions, expired/replayed token,
-  unsubscribe, re-subscribe, locale messages, admin permission, CSV export,
-  and cache/route behavior. Manual browser flow with the log transport.
 
 ## R3 — Manual CMS updates
 
@@ -844,7 +819,8 @@ it.
 
 ## Non-goals
 
-* No built-in newsletter campaign sender or provider-specific integration.
+* No newsletter subscriber list, campaign sender or provider-specific mailing
+  integration.
 * No full WordPress feature parity: no shortcodes, Gutenberg block fidelity,
   comments, plugins, wp-json, users/passwords or theme/widget restoration.
 * No automatic update checks, background downloads, scheduled installs or
@@ -856,8 +832,6 @@ it.
 
 ## Decisions to confirm
 
-* R2 is a subscriber list with double opt-in, unsubscribe and CSV export, not a
-  campaign sender. Recommended: yes.
 * R3 ships a manual System → Updates page for self-hosted sites while the fleet
   control plane remains the path for fleet installs. Recommended: yes, with the
   safety rules above; if it is not wanted, skip R3 and keep the documented
@@ -918,9 +892,9 @@ starting it.
   themes still declare content types and taxonomies.
 * **Full code/theme restore from inside the admin** — the control plane or
   `bin/upgrade.sh` owns code and theme upgrades; Track P restores data only.
-* **Newsletter campaign sending, provider-specific mailing integrations** — R2
-  is a compliant subscriber list and export; a campaign sender is a different
-  product.
+* **Newsletter subscriber lists and campaign sending** — without an in-CMS
+  sendout, a subscriber list collects addresses for nothing. Sites that need a
+  list can embed an external service's form or script.
 * **Rich-text extras beyond media and internal links** — blockquote/table/HR
   buttons, new-tab links, embeds and a section-style block editor remain out of
   scope; Track N adds only the two obvious insert actions.
