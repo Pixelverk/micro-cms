@@ -122,7 +122,18 @@ function locale_set_current(string $locale): void
  */
 function localized_site_text_setting_keys(): array
 {
-    return ['site_title', 'site_description', 'seo_title_suffix'];
+    return [
+        'site_title',
+        'site_description',
+        'seo_title_suffix',
+        'consent_banner_text',
+        'consent_accept_label',
+        'consent_decline_label',
+        'consent_policy_label',
+        'consent_policy_url',
+        'consent_settings_label',
+        'maintenance_message',
+    ];
 }
 
 

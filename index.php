@@ -234,7 +234,7 @@ analytics_maybe_ingest();
 // Enabling maintenance clears the page cache and nothing writes to it while it
 // is on, so the cookie-less firebreak above cannot serve a stale page.
 if (maintenance_mode_enabled() && !is_logged_in()) {
-    serve_maintenance_response();
+    serve_maintenance_response($request);
 }
 
 // 4.1 Cached HTML

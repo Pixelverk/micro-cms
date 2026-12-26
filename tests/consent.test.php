@@ -188,4 +188,88 @@ t('the core consent fallback renders the bar contract', function () {
     assert_contains('hidden', $html, 'the fallback bar starts hidden until the script decides');
 });
 
+t('consent wording follows the page language', function () {
+    consent_test_clean();
+
+    $oldLocales   = get_setting('locales');
+    $oldLocalized = get_setting('localized_site_settings');
+    $oldLocale    = current_locale();
+
+    try {
+        set_setting('locales', [
+            ['code' => 'en', 'label' => 'English'],
+            ['code' => 'sv', 'label' => 'Svenska'],
+        ]);
+        set_setting('consent_header_scripts', '<script id="cms-gated-language"></script>');
+        set_setting('consent_banner_text', 'Shared consent message');
+        set_setting('consent_accept_label', 'Shared accept');
+        set_setting('consent_decline_label', 'Shared decline');
+        set_setting('consent_policy_label', 'Shared policy');
+        set_setting('consent_policy_url', '/shared-policy/');
+        set_setting('consent_settings_label', 'Shared settings');
+        set_setting('localized_site_settings', [
+            'sv' => [
+                'consent_banner_text' => 'Svensk samtyckestext',
+                'consent_accept_label' => 'Acceptera',
+                'consent_decline_label' => 'Avböj',
+                'consent_policy_label' => 'Integritetspolicy',
+                'consent_policy_url' => '/sv/integritet/',
+                'consent_settings_label' => 'Cookieval',
+            ],
+        ]);
+        load_settings(true);
+
+        locale_set_current('en');
+        $page = load_content_by_slug('about');
+        assert_true(is_array($page), 'the test page exists');
+
+        locale_set_current('sv');
+        assert_eq('Svensk samtyckestext', consent_banner_text(), 'the banner uses the Swedish value');
+        assert_eq('Acceptera', consent_accept_label(), 'the accept label uses the Swedish value');
+        assert_eq('Avböj', consent_decline_label(), 'the decline label uses the Swedish value');
+        assert_eq('Integritetspolicy', consent_policy_label(), 'the policy label uses the Swedish value');
+        assert_eq('/sv/integritet/', consent_policy_url(), 'the policy URL uses the Swedish value');
+        assert_eq('Cookieval', consent_settings_label(), 'the settings label uses the Swedish value');
+
+        $html = render_page($page)['body'];
+        assert_contains('Svensk samtyckestext', $html, 'the rendered consent bar uses Swedish');
+        assert_contains('Acceptera', $html, 'the rendered accept button uses Swedish');
+        assert_contains('/sv/integritet/', $html, 'the rendered policy link uses Swedish');
+        assert_contains('Cookieval', $html, 'the rendered settings opener uses Swedish');
+
+        locale_set_current('en');
+        assert_eq('Shared consent message', consent_banner_text(), 'the default language uses the shared value');
+        assert_eq('Shared accept', consent_accept_label(), 'the default language uses the shared label');
+        $html = render_page($page)['body'];
+        assert_contains('Shared consent message', $html, 'the rendered bar uses the shared value');
+        assert_not_contains('Svensk samtyckestext', $html, 'the Swedish override does not leak to the default language');
+
+        set_setting('localized_site_settings', [
+            'sv' => ['consent_banner_text' => ''],
+        ]);
+        load_settings(true);
+        locale_set_current('sv');
+        assert_eq('Shared consent message', consent_banner_text(), 'a blank override falls back to the shared value');
+        assert_eq('Shared accept', consent_accept_label(), 'a missing localized label falls back too');
+    } finally {
+        consent_test_clean();
+
+        if ($oldLocalized === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'localized_site_settings'")->execute();
+        } else {
+            set_setting('localized_site_settings', $oldLocalized);
+        }
+
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        locale_set_current($oldLocale);
+        load_settings(true);
+        test_clear_cache_files();
+    }
+});
+
 exit(test_summary());

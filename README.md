@@ -356,9 +356,10 @@ the normal password login remains the fallback. The exact token format is in
 * Site settings (homepage, per-language content-type and taxonomy URL prefixes, timezone, date format, site description, logo, favicon, custom CSS, image quality, admin language)
 * Outgoing email through the host's `mail()` or SMTP, configured in Settings with a test message
 * Per-language site title, description, SEO title suffix and default social image overrides
+* Per-language consent wording and policy URL, plus maintenance message overrides
 * Right-to-left support for the public theme and admin layout, including mirrored controls
 * Header and footer script fields and custom CSS (raw, administrators only)
-* Maintenance mode: a 503 for visitors while the admin keeps working
+* Maintenance mode: a language-aware 503 for visitors while the admin keeps working
 * Draft, scheduled, published and archived statuses
 * Token-based preview of unpublished content
 * Content version history with restore

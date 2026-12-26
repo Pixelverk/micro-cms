@@ -1595,6 +1595,67 @@ html.dark .menu-item .remove {
     color: var(--text-muted);
 }
 
+.settings-toolbar {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    margin: 0 0 1.5rem;
+    padding: 0.55rem 0.75rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-sm);
+}
+
+.settings-toolbar-links {
+    display: flex;
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+    gap: 0.2rem;
+    min-width: 0;
+}
+
+.settings-toolbar-links a {
+    display: block;
+    padding: 0.3rem 0.5rem;
+    color: var(--text-muted);
+    text-decoration: none;
+    border-radius: var(--radius-sm);
+    font-size: 0.8rem;
+    line-height: 1.4;
+    white-space: nowrap;
+}
+
+.settings-toolbar-links a:hover {
+    background: var(--surface-muted);
+    color: var(--text);
+}
+
+.settings-toolbar > button {
+    flex: 0 0 auto;
+}
+
+/* Jumping to a section should leave the sticky toolbar above it, not cover it. */
+.settings-section,
+.settings-cluster {
+    scroll-margin-top: 6rem;
+}
+
+@media (max-width: 600px) {
+    .settings-toolbar-links {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        scrollbar-width: none;
+    }
+
+    .settings-toolbar-links::-webkit-scrollbar {
+        display: none;
+    }
+}
+
 /* URL prefixes are short slugs, not sentences. */
 .field-input.content-prefix {
     max-width: 12rem;

@@ -1499,6 +1499,12 @@ function http_settings_form_fields(string $html): array
     $fields = [];
 
     foreach ($xpath->query('.//input[@name]', $form) as $input) {
+        $owner = $input->getAttribute('form');
+
+        if ($owner !== '' && $owner !== 'settings') {
+            continue;
+        }
+
         $type = strtolower($input->getAttribute('type'));
 
         if (in_array($type, ['submit', 'button', 'reset', 'file'], true)) {
@@ -1513,12 +1519,24 @@ function http_settings_form_fields(string $html): array
     }
 
     foreach ($xpath->query('.//select[@name]', $form) as $select) {
+        $owner = $select->getAttribute('form');
+
+        if ($owner !== '' && $owner !== 'settings') {
+            continue;
+        }
+
         $selected = $xpath->query('.//option[@selected]', $select)->item(0)
             ?? $xpath->query('.//option', $select)->item(0);
         $fields[$select->getAttribute('name')] = $selected ? $selected->getAttribute('value') : '';
     }
 
     foreach ($xpath->query('.//textarea[@name]', $form) as $textarea) {
+        $owner = $textarea->getAttribute('form');
+
+        if ($owner !== '' && $owner !== 'settings') {
+            continue;
+        }
+
         $fields[$textarea->getAttribute('name')] = $textarea->textContent;
     }
 
@@ -2428,6 +2446,58 @@ t('maintenance mode closes the public site but not the editor', function () use 
         assert_contains('cms-preview-bar', $preview);
     } finally {
         save_settings(['maintenance_mode' => false]);
+        test_clear_cache_files();
+    }
+});
+
+t('maintenance mode follows the language in the request path', function () use ($base) {
+    $keys = ['locales', 'localized_site_settings', 'site_title', 'maintenance_mode', 'maintenance_message'];
+    $old = [];
+
+    foreach ($keys as $key) {
+        $old[$key] = get_setting($key);
+    }
+
+    try {
+        save_settings([
+            'locales' => [
+                ['code' => 'en', 'label' => 'English'],
+                ['code' => 'sv', 'label' => 'Svenska'],
+            ],
+            'site_title' => 'Shared site title',
+            'maintenance_mode' => true,
+            'maintenance_message' => 'Shared maintenance message',
+            'localized_site_settings' => [
+                'sv' => [
+                    'site_title' => 'Svensk webbplatstitel',
+                    'maintenance_message' => 'Svenskt underhållsmeddelande',
+                ],
+            ],
+        ]);
+        test_clear_cache_files();
+
+        [$status, $body] = http('GET', $base . '/about/', false);
+        assert_eq(503, $status, 'the default site language is closed');
+        assert_contains('<html lang="en">', $body, 'the default language is in the page');
+        assert_contains('Shared site title', $body, 'the shared site title is used');
+        assert_contains('Shared maintenance message', $body, 'the shared maintenance message is used');
+
+        [$status, $body] = http('GET', $base . '/sv/about/', false);
+        assert_eq(503, $status, 'the translated site is closed');
+        assert_contains('<html lang="sv">', $body, 'the request language is in the page');
+        assert_contains('Svensk webbplatstitel', $body, 'the localized site title is used');
+        assert_contains('Svenskt underhållsmeddelande', $body, 'the localized maintenance message is used');
+        assert_not_contains('Shared maintenance message', $body, 'the shared message is not used for Swedish');
+    } finally {
+        foreach ($old as $key => $value) {
+            if ($value === null) {
+                db()->prepare('DELETE FROM settings WHERE `key` = :key')->execute(['key' => $key]);
+            } else {
+                set_setting($key, $value);
+            }
+        }
+
+        load_settings(true);
         test_clear_cache_files();
     }
 });
@@ -4271,6 +4341,13 @@ t('the settings page renders per-locale taxonomy prefix fields', function () use
             'site_title'       => 'Delad webbplats',
             'site_description' => 'Svensk beskrivning',
             'seo_title_suffix' => '| Svensk',
+            'consent_banner_text' => 'Svensk samtyckestext',
+            'consent_accept_label' => 'Acceptera',
+            'consent_decline_label' => 'Avböj',
+            'consent_policy_label' => 'Integritetspolicy',
+            'consent_policy_url' => '/sv/integritet/',
+            'consent_settings_label' => 'Cookieval',
+            'maintenance_message' => 'Svensk underhållstext',
         ],
     ]);
     set_setting('localized_default_og_images', [
@@ -4291,11 +4368,22 @@ t('the settings page renders per-locale taxonomy prefix fields', function () use
         assert_contains('name="localized_site_description_sv"', $page, 'so does the site description');
         assert_contains('name="localized_seo_title_suffix_sv"', $page, 'the title suffix has one too');
         assert_contains('name="localized_default_og_image_sv"', $page, 'and the default social image');
+        assert_contains('name="localized_consent_banner_text_sv"', $page, 'the consent banner has a localized field');
+        assert_contains('name="localized_consent_accept_label_sv"', $page, 'the accept label has one too');
+        assert_contains('name="localized_consent_policy_url_sv"', $page, 'the policy URL has one too');
+        assert_contains('name="localized_maintenance_message_sv"', $page, 'the maintenance message has one too');
         assert_contains('value="Delad webbplats"', $page, 'the stored localized value is shown');
+        assert_contains('Svensk samtyckestext', $page, 'the stored localized consent value is shown');
+        assert_contains('Svensk underhållstext', $page, 'the stored localized maintenance message is shown');
         assert_contains('Site title and SEO', $page, 'the identity group is labelled');
         assert_contains('data-language-tab="en"', $page, 'the default language is a tab');
         assert_contains('data-language-tab="sv"', $page, 'the translated language is a tab');
         assert_contains('data-language-panel="sv"', $page, 'the Swedish panel is present');
+        assert_contains('data-language-storage-key="settings-consent-language"', $page, 'Consent has its own language tabs');
+        assert_contains('data-language-storage-key="settings-maintenance-language"', $page, 'Maintenance has its own language tabs');
+        assert_contains('name="consent_header_scripts"', $page, 'the consent scripts are present');
+        assert_eq(1, substr_count($page, 'name="consent_header_scripts"'), 'the shared consent scripts are rendered once');
+        assert_eq(1, substr_count($page, 'name="maintenance_mode"'), 'the shared maintenance switch is rendered once');
         assert_contains('data-language-storage-key="settings-urls-language"', $page, 'the URL prefixes have their own language tabs');
         assert_contains('id="settings-urls-panel-en"', $page, 'the URL prefixes have a default-language panel');
         assert_contains('id="settings-urls-panel-sv"', $page, 'the URL prefixes have a Swedish panel');
@@ -4336,6 +4424,66 @@ t('the settings page renders per-locale taxonomy prefix fields', function () use
 
         locale_set_current($oldLocale);
         settings_cache_clear();
+    }
+});
+
+t('the settings page saves localized consent and maintenance text', function () use ($base) {
+    $oldLocales   = get_setting('locales');
+    $oldLocalized = get_setting('localized_site_settings');
+    $oldLocale    = current_locale();
+
+    set_setting('locales', [
+        ['code' => 'en', 'label' => 'English'],
+        ['code' => 'sv', 'label' => 'Svenska'],
+    ]);
+    set_setting('localized_site_settings', []);
+    locale_set_current('en');
+    load_settings(true);
+
+    try {
+        http_login($base);
+
+        [$status, $page] = http('GET', $base . '/admin/settings', true);
+        assert_eq(200, $status);
+
+        $fields = http_settings_form_fields($page);
+        $fields['localized_consent_banner_text_sv'] = 'Svensk samtyckestext';
+        $fields['localized_consent_accept_label_sv'] = 'Acceptera';
+        $fields['localized_consent_decline_label_sv'] = 'Avböj';
+        $fields['localized_consent_policy_label_sv'] = 'Integritetspolicy';
+        $fields['localized_consent_policy_url_sv'] = '/sv/integritet/';
+        $fields['localized_consent_settings_label_sv'] = 'Cookieval';
+        $fields['localized_maintenance_message_sv'] = 'Svensk underhållstext';
+
+        [$status] = http('POST', $base . '/admin/settings', true, $fields);
+        assert_eq(302, $status, 'saving the localized text redirects');
+
+        load_settings(true);
+        $localized = get_setting('localized_site_settings');
+
+        assert_eq('Svensk samtyckestext', $localized['sv']['consent_banner_text'] ?? null);
+        assert_eq('Acceptera', $localized['sv']['consent_accept_label'] ?? null);
+        assert_eq('Avböj', $localized['sv']['consent_decline_label'] ?? null);
+        assert_eq('Integritetspolicy', $localized['sv']['consent_policy_label'] ?? null);
+        assert_eq('/sv/integritet/', $localized['sv']['consent_policy_url'] ?? null);
+        assert_eq('Cookieval', $localized['sv']['consent_settings_label'] ?? null);
+        assert_eq('Svensk underhållstext', $localized['sv']['maintenance_message'] ?? null);
+    } finally {
+        if ($oldLocalized === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'localized_site_settings'")->execute();
+        } else {
+            set_setting('localized_site_settings', $oldLocalized);
+        }
+
+        if ($oldLocales === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'locales'")->execute();
+        } else {
+            set_setting('locales', $oldLocales);
+        }
+
+        locale_set_current($oldLocale);
+        load_settings(true);
+        test_clear_cache_files();
     }
 });
 
@@ -4911,6 +5059,61 @@ t('the editor supplies the page name to the mobile top bar', function () use ($b
 
     assert_true($title !== null, 'the mobile title element is rendered');
     assert_eq(trim((string) $row['title']), trim($title->textContent), 'the mobile title names the page');
+});
+
+t('the settings page groups its sections and saves from a sticky toolbar', function () use ($base) {
+    http_login($base);
+
+    [$status, $page] = http('GET', $base . '/admin/settings', true);
+    assert_eq(200, $status);
+
+    $dom = new DOMDocument();
+    @$dom->loadHTML($page);
+    $xpath = new DOMXPath($dom);
+    $toolbar = $xpath->query('//div[contains(@class,"settings-toolbar")]')->item(0);
+
+    assert_true($toolbar !== null, 'the settings page has a group toolbar');
+
+    $nav = $xpath->query('.//nav[contains(@class,"settings-toolbar-links")]', $toolbar)->item(0);
+    assert_true($nav !== null, 'the toolbar has a labelled group navigation');
+    assert_eq(admin_trans('settings_nav_label'), $nav->getAttribute('aria-label'), 'the group navigation is labelled');
+
+    $links = $xpath->query('.//a', $nav);
+    assert_eq(4, $links->length, 'the toolbar links to the four groups');
+    $groupLinks = 0;
+
+    foreach ($links as $link) {
+        $href = $link->getAttribute('href');
+        assert_true(str_starts_with($href, '#'), 'each toolbar link stays on the page');
+        $targetId = substr($href, 1);
+        assert_eq(1, $xpath->query('//*[@id="' . $targetId . '"]')->length, $targetId . ' is a real target');
+
+        if (str_starts_with($href, '#settings-group-')) {
+            $groupLinks++;
+        }
+    }
+
+    assert_eq(4, $groupLinks, 'the toolbar links to four groups');
+    assert_eq(0, $xpath->query('.//a[@href="#settings-mail-test"]', $nav)->length, 'the test email is not a separate toolbar link');
+
+    $groups = $xpath->query('//form[@id="settings"]/div[contains(@class,"settings-cluster")]');
+    $allSections = $xpath->query('//form[@id="settings"]//fieldset[contains(@class,"settings-section")]');
+    $groupedSections = $xpath->query('//form[@id="settings"]/div[contains(@class,"settings-cluster")]//fieldset[contains(@class,"settings-section")]');
+
+    assert_eq(4, $groups->length, 'the form has four section groups');
+    assert_eq(14, $allSections->length, 'the form keeps every settings section and the test email');
+    assert_eq($allSections->length, $groupedSections->length, 'every settings section is inside a group');
+    assert_eq(1, $xpath->query('//div[@id="settings-group-email"]//fieldset[@id="settings-mail-test"]')->length, 'the test email sits in the Email group');
+    assert_eq(1, $xpath->query('//fieldset[@id="settings-mail-test" and @form="mail-test-form"]')->length, 'the test email belongs to its own form');
+    assert_eq(1, $xpath->query('//form[@id="mail-test-form"]')->length, 'the mail test form exists');
+    assert_eq(0, $xpath->query('//form[@id="settings"]//form')->length, 'the settings form has no nested form');
+    assert_eq('mail-test-form', $xpath->query('//input[@id="mail-test-recipient"]')->item(0)?->getAttribute('form'), 'the recipient belongs to the mail test form');
+
+    $save = $xpath->query('.//button[@type="submit"]', $toolbar)->item(0);
+    assert_true($save !== null, 'the toolbar carries the save action');
+    assert_eq('settings', $save->getAttribute('form'), 'the toolbar button submits the settings form');
+    assert_eq(trim(admin_trans('common_save')), trim($save->textContent), 'the save action keeps its label');
+    assert_eq(0, $xpath->query('//div[contains(@class,"page-header")]//button')->length, 'the save action is not duplicated above the form');
 });
 
 t('a failed settings save keeps the submitted values', function () use ($base) {

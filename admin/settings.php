@@ -472,12 +472,14 @@ $settingGroups = [
             'consent_settings_label',
             'consent_bar_enabled',
         ],
+        'language_tabs' => true,
     ],
     'maintenance' => [
         'label'   => 'settings_group_maintenance',
         'icon'    => 'warning-triangle',
         'columns' => 2,
         'fields'  => ['maintenance_mode', 'maintenance_message'],
+        'language_tabs' => true,
     ],
     'urls' => [
         'label'   => 'settings_group_urls',
@@ -607,6 +609,19 @@ foreach (array_keys(theme_taxonomies()) as $taxonomyName) {
     }
 }
 
+$localizedSiteSettingKeys = localized_site_setting_keys();
+$localizedSiteFieldGroups = [];
+
+// Find which settings group owns each localized field, so its translations
+// appear in that group's language tabs.
+foreach ($settingGroups as $groupKey => $group) {
+    foreach ($group['fields'] as $fieldKey) {
+        if (in_array($fieldKey, $localizedSiteSettingKeys, true)) {
+            $localizedSiteFieldGroups[$fieldKey] = $groupKey;
+        }
+    }
+}
+
 $storedLocalizedSite = is_array($settings['localized_site_settings'] ?? null)
     ? $settings['localized_site_settings']
     : [];
@@ -626,7 +641,7 @@ foreach ($localizedLocaleCodes as $localeCode) {
         continue;
     }
 
-    foreach (localized_site_setting_keys() as $field) {
+    foreach ($localizedSiteSettingKeys as $field) {
         $baseMeta = $settingFields[$field] ?? null;
 
         if ($baseMeta === null) {
@@ -647,7 +662,7 @@ foreach ($localizedLocaleCodes as $localeCode) {
             'localized_key' => $field,
             'locale'        => $localeCode,
         ];
-        $settingGroups['identity']['fields'][] = $key;
+        $settingGroups[$localizedSiteFieldGroups[$field] ?? 'identity']['fields'][] = $key;
 
         if (($baseMeta['type'] ?? '') === 'textarea') {
             $settingSpanFields[] = $key;
@@ -655,41 +670,58 @@ foreach ($localizedLocaleCodes as $localeCode) {
     }
 }
 
-$settingLanguageTabs = [];
-$defaultIdentityFields = [];
+$settingGroupTabs = [];
 
-foreach (localized_site_setting_keys() as $field) {
-    if (isset($settingFields[$field])) {
-        $defaultIdentityFields[] = $field;
+foreach (array_unique(array_values($localizedSiteFieldGroups)) as $groupKey) {
+    $baseFields = [];
+
+    foreach ($settingGroups[$groupKey]['fields'] as $fieldKey) {
+        if (!isset($settingFields[$fieldKey]) || isset($settingFields[$fieldKey]['localized_key'])) {
+            continue;
+        }
+
+        $baseFields[] = $fieldKey;
     }
-}
 
-$settingLanguageTabs[$defaultLocaleCode] = [
-    'label'  => $defaultLocaleLabel,
-    'fields' => $defaultIdentityFields,
-];
-
-foreach ($localizedLocaleCodes as $localeCode) {
-    $localeCode = (string) $localeCode;
-
-    if ($localeCode === $defaultLocaleCode) {
+    if ($baseFields === []) {
         continue;
     }
 
-    $fields = [];
+    $groupTabs = [
+        $defaultLocaleCode => [
+            'label'  => $defaultLocaleLabel,
+            'fields' => $baseFields,
+        ],
+    ];
 
-    foreach (localized_site_setting_keys() as $field) {
-        $key = 'localized_' . $field . '_' . $localeCode;
+    foreach ($localizedLocaleCodes as $localeCode) {
+        $localeCode = (string) $localeCode;
 
-        if (isset($settingFields[$key])) {
-            $fields[] = $key;
+        if ($localeCode === $defaultLocaleCode) {
+            continue;
         }
+
+        $fields = [];
+
+        foreach ($baseFields as $fieldKey) {
+            if (!in_array($fieldKey, $localizedSiteSettingKeys, true)) {
+                continue;
+            }
+
+            $key = 'localized_' . $fieldKey . '_' . $localeCode;
+
+            if (isset($settingFields[$key])) {
+                $fields[] = $key;
+            }
+        }
+
+        $groupTabs[$localeCode] = [
+            'label'  => (string) (site_locales()[$localeCode] ?? $localeCode),
+            'fields' => $fields,
+        ];
     }
 
-    $settingLanguageTabs[$localeCode] = [
-        'label'  => (string) (site_locales()[$localeCode] ?? $localeCode),
-        'fields' => $fields,
-    ];
+    $settingGroupTabs[$groupKey] = $groupTabs;
 }
 
 // URL prefixes put the shared content-type prefixes in the default-language
@@ -746,10 +778,7 @@ foreach ($urlPrefixLocaleCodes as $localeCode => $localeLabel) {
     }
 }
 
-$settingGroupTabs = [
-    'identity' => $settingLanguageTabs,
-    'urls'     => $urlPrefixLanguageTabs,
-];
+$settingGroupTabs['urls'] = $urlPrefixLanguageTabs;
 
 // ----------------------------
 // Handle save
@@ -1150,16 +1179,45 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $newPrefixes
     ) || $localizedContentPrefixesChanged;
 
-    $localizedSiteChanged = setting_value_changed(
-        $oldValues['localized_site_settings'] ?? [],
-        $newLocalizedSiteSettings
-    ) || setting_value_changed(
-        $oldValues['localized_default_og_images'] ?? [],
-        $newLocalizedOgImages
-    );
+    $oldLocalizedSite = is_array($oldValues['localized_site_settings'] ?? null)
+        ? $oldValues['localized_site_settings']
+        : [];
+    $oldLocalizedImages = is_array($oldValues['localized_default_og_images'] ?? null)
+        ? $oldValues['localized_default_og_images']
+        : [];
+    $changedLocalizedGroups = [];
 
-    if ($localizedSiteChanged) {
-        $changedLabels[] = admin_trans('settings_group_site_identity');
+    foreach ($localizedSiteSettingKeys as $field) {
+        $groupKey = $localizedSiteFieldGroups[$field] ?? 'identity';
+
+        if ($field === 'default_og_image') {
+            $oldField = $oldLocalizedImages;
+            $newField = $newLocalizedOgImages;
+        } else {
+            $oldField = [];
+
+            foreach ($oldLocalizedSite as $localeCode => $localeValues) {
+                if (is_array($localeValues) && array_key_exists($field, $localeValues)) {
+                    $oldField[(string) $localeCode] = $localeValues[$field];
+                }
+            }
+
+            $newField = [];
+
+            foreach ($newLocalizedSiteSettings as $localeCode => $localeValues) {
+                if (is_array($localeValues) && array_key_exists($field, $localeValues)) {
+                    $newField[(string) $localeCode] = $localeValues[$field];
+                }
+            }
+        }
+
+        if (setting_value_changed($oldField, $newField)) {
+            $changedLocalizedGroups[$groupKey] = true;
+        }
+    }
+
+    foreach (array_keys($changedLocalizedGroups) as $groupKey) {
+        $changedLabels[] = admin_trans((string) ($settingGroups[$groupKey]['label'] ?? 'settings_group_site_identity'));
     }
 
     $localesChanged = array_key_exists('locales', $newValues)
@@ -1225,6 +1283,88 @@ $formState  = admin_form_state_from_request();
 $formErrors = $formState['errors'];
 $formValues = $formState['values'];
 
+// Resolve the groups once so the group navigation and the form use the same
+// sections, including the language-tab groups and the dynamic URL prefixes.
+$settingSections = [];
+
+foreach ($settingGroups as $groupKey => $group) {
+    $groupFields = array_filter(
+        array_map(fn($name) => isset($settingFields[$name]) ? [$name, $settingFields[$name]] : null, $group['fields'])
+    );
+    $groupTabs = $settingGroupTabs[$groupKey] ?? [];
+    $useLanguageTabs = !empty($group['language_tabs']) && count($groupTabs) > 1;
+
+    if (!$groupFields && !$useLanguageTabs) {
+        continue;
+    }
+
+    $settingSections[$groupKey] = [
+        'group'             => $group,
+        'fields'            => $groupFields,
+        'tabs'              => $groupTabs,
+        'use_language_tabs' => $useLanguageTabs,
+    ];
+}
+
+// The toolbar links to these groups rather than to every section. Their order
+// also decides the order of the form, with the most frequently used sections
+// first. Sections that are not listed fall into the last group so adding a
+// group cannot make it disappear from the page.
+$settingNavGroups = [
+    'site' => [
+        'label'    => 'settings_nav_site',
+        'sections' => ['identity', 'general', 'design', 'seo', 'languages', 'urls'],
+    ],
+    'email' => [
+        'label'    => 'settings_nav_email',
+        'sections' => ['email'],
+    ],
+    'media' => [
+        'label'    => 'settings_nav_media',
+        'sections' => ['media'],
+    ],
+    'advanced' => [
+        'label'    => 'settings_nav_advanced',
+        'sections' => ['backups', 'maintenance', 'code', 'consent', 'account'],
+    ],
+];
+
+$groupedSettingKeys = [];
+
+foreach ($settingNavGroups as $navKey => $navGroup) {
+    $sectionKeys = [];
+
+    foreach ($navGroup['sections'] as $sectionKey) {
+        if (isset($settingSections[$sectionKey])) {
+            $sectionKeys[] = $sectionKey;
+            $groupedSettingKeys[$sectionKey] = true;
+        }
+    }
+
+    $settingNavGroups[$navKey]['sections'] = $sectionKeys;
+}
+
+$remainingSections = array_values(array_diff(array_keys($settingSections), array_keys($groupedSettingKeys)));
+
+if ($remainingSections !== []) {
+    $settingNavGroups['advanced']['sections'] = array_merge(
+        $settingNavGroups['advanced']['sections'],
+        $remainingSections
+    );
+}
+
+$settingNavGroups = array_filter(
+    $settingNavGroups,
+    static fn(array $navGroup): bool => $navGroup['sections'] !== []
+);
+
+$testEmail = '';
+$currentAccount = current_user();
+
+if (is_array($currentAccount)) {
+    $testEmail = (string) ($currentAccount['email'] ?? '');
+}
+
 ob_start();
 ?>
 
@@ -1232,12 +1372,18 @@ ob_start();
     <div class="page-title">
         <p><?= e(admin_trans('settings_intro')) ?></p>
     </div>
-    <div class="page-actions">
-        <button type="submit" form="settings"><?= e(admin_trans('common_save')) ?></button>
-    </div>
 </div>
 
 <?php include CMS_PATH . '/admin/partials/form-errors.php'; ?>
+
+<div class="settings-toolbar">
+    <nav class="settings-toolbar-links" aria-label="<?= e(admin_trans('settings_nav_label')) ?>">
+        <?php foreach ($settingNavGroups as $navKey => $navGroup): ?>
+            <a href="#settings-group-<?= e($navKey) ?>"><?= e(admin_trans($navGroup['label'])) ?></a>
+        <?php endforeach; ?>
+    </nav>
+    <button type="submit" form="settings" class="btn-primary"><?= e(admin_trans('common_save')) ?></button>
+</div>
 
 <?php
 $renderSettingField = static function (string $key, array $meta) use ($settings, $settingSpanFields, $formValues, $formErrors): void {
@@ -1360,24 +1506,21 @@ $renderSettingField = static function (string $key, array $meta) use ($settings,
 
 <form id="settings" method="post">
     <?= csrf_field() ?>
-    <?php foreach ($settingGroups as $groupKey => $group): ?>
-        <?php
-        $groupFields = array_filter(
-            array_map(fn($name) => isset($settingFields[$name]) ? [$name, $settingFields[$name]] : null, $group['fields'])
-        );
-        $groupTabs = $settingGroupTabs[$groupKey] ?? [];
-        $useLanguageTabs = !empty($group['language_tabs']) && count($groupTabs) > 1;
-
-        if (!$groupFields && !$useLanguageTabs) {
-            continue;
-        }
-
-        $groupColumns = max(1, (int) ($group['columns'] ?? 2));
-        // The column count is expressed as a class so no inline style is
-        // needed; the stylesheet owns the widths.
-        $gridClass = 'field-grid' . ($groupColumns === 2 ? '' : ' field-grid-' . $groupColumns);
-        ?>
-        <fieldset class="settings-group">
+    <?php foreach ($settingNavGroups as $navKey => $navGroup): ?>
+        <div class="settings-cluster" id="settings-group-<?= e($navKey) ?>">
+        <?php foreach ($navGroup['sections'] as $groupKey): ?>
+            <?php
+            $section = $settingSections[$groupKey];
+            $group = $section['group'];
+            $groupFields = $section['fields'];
+            $groupTabs = $section['tabs'];
+            $useLanguageTabs = $section['use_language_tabs'];
+            $groupColumns = max(1, (int) ($group['columns'] ?? 2));
+            // The column count is expressed as a class so no inline style is
+            // needed; the stylesheet owns the widths.
+            $gridClass = 'field-grid' . ($groupColumns === 2 ? '' : ' field-grid-' . $groupColumns);
+            ?>
+            <fieldset class="settings-group settings-section" id="settings-section-<?= e($groupKey) ?>">
             <legend>
                 <?= icon($group['icon'], 18) ?>
                 <?= e(admin_trans($group['label'])) ?>
@@ -1425,40 +1568,42 @@ $renderSettingField = static function (string $key, array $meta) use ($settings,
                     <?php endforeach; ?>
                 </div>
             <?php endif; ?>
-        </fieldset>
+            </fieldset>
+        <?php endforeach; ?>
+
+        <?php if ($navKey === 'email'): ?>
+            <?php // The controls point at the separate form below so this test
+                  // section can sit with the Email settings without nesting forms. ?>
+            <fieldset class="settings-group settings-section" id="settings-mail-test" form="mail-test-form">
+                <legend>
+                    <?= icon('mail-in', 18) ?>
+                    <?= e(admin_trans('settings_mail_test_title')) ?>
+                </legend>
+                <div class="card">
+                    <p class="text-muted"><?= e(admin_trans('settings_mail_test_help')) ?></p>
+                    <div class="field-grid field-grid-inline">
+                        <div class="field">
+                            <label class="field-label" for="mail-test-recipient"><?= e(admin_trans('settings_mail_test_recipient')) ?></label>
+                            <input class="field-input" type="email" id="mail-test-recipient" name="mail_test_recipient" value="<?= e($testEmail) ?>" required form="mail-test-form">
+                        </div>
+                        <div class="field field-btn">
+                            <div class="form-actions">
+                                <button type="submit" class="btn-primary" form="mail-test-form"><?= e(admin_trans('settings_mail_test_submit')) ?></button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </fieldset>
+        <?php endif; ?>
+        </div>
     <?php endforeach; ?>
 </form>
 
-<?php
-$testEmail = '';
-$currentAccount = current_user();
-
-if (is_array($currentAccount)) {
-    $testEmail = (string) ($currentAccount['email'] ?? '');
-}
-?>
-<fieldset class="settings-group">
-    <legend>
-        <?= icon('mail-in', 18) ?>
-        <?= e(admin_trans('settings_mail_test_title')) ?>
-    </legend>
-    <form method="post" action="<?= e(url('admin/settings')) ?>" class="card">
-        <?= csrf_field() ?>
-        <input type="hidden" name="settings_action" value="mail_test">
-        <p class="text-muted"><?= e(admin_trans('settings_mail_test_help')) ?></p>
-        <div class="field-grid field-grid-inline">
-            <div class="field">
-                <label class="field-label" for="mail-test-recipient"><?= e(admin_trans('settings_mail_test_recipient')) ?></label>
-                <input class="field-input" type="email" id="mail-test-recipient" name="mail_test_recipient" value="<?= e($testEmail) ?>" required>
-            </div>
-            <div class="field field-btn">
-                <div class="form-actions">
-                    <button type="submit" class="btn-primary"><?= e(admin_trans('settings_mail_test_submit')) ?></button>
-                </div>
-            </div>
-        </div>
-    </form>
-</fieldset>
+<?php // This form owns the visible test-email controls inside the Email group. ?>
+<form id="mail-test-form" method="post" action="<?= e(url('admin/settings')) ?>">
+    <?= csrf_field() ?>
+    <input type="hidden" name="settings_action" value="mail_test">
+</form>
 
 <?php
 $content = ob_get_clean();

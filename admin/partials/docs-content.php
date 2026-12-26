@@ -115,13 +115,13 @@ function docs_content(): array
                     ]],
                 ],
                 'Settings' => [
-                    ['p' => 'Settings is grouped by what you are changing: Site, Email, Languages, Site title and SEO, Editor account, Layout, SEO and social, Media uploads, Backups, Custom code, Consent, Maintenance, and URL prefixes for content types and taxonomies. With more than one language, the URL prefix fields use language tabs and can differ by language. Related fields sit side by side, and a Save button for the whole page is at the top right.'],
+                    ['p' => 'Settings is grouped into Site, Email, Media and Advanced. The sticky section toolbar jumps to each group and keeps Save Changes visible while you scroll. With more than one language, Site title and SEO, Consent and Maintenance use language tabs; blank overrides fall back to the shared value. URL prefixes also use language tabs and can differ by language.'],
                     ['p' => 'Site URL matters most: set it to the site\'s real address so canonical URLs, the sitemap and social sharing are correct. Leave it blank and the CMS works it out from the request.'],
                     ['p' => 'Change a URL prefix only on a site that is not yet public, or with redirects ready: existing links to the old paths will break.'],
                     ['p' => 'Email chooses between the host\'s PHP mail() and SMTP. The SMTP password is stored in the database and is included in a full backup, so keep backups safely. Send test email uses the saved settings.'],
                     ['p' => 'Backups sets a local backup schedule (off, daily or weekly) and how many to keep. Backups run on public requests, so a busy site triggers them and a dormant site waits; only the newest configured number are kept.'],
                     ['p' => 'Custom code and custom CSS are written into every public page exactly as typed, so treat them as trusted-admin-only input. Saving settings clears the page cache.'],
-                    ['p' => 'Consent holds the scripts that load only after a visitor accepts, plus the bar message, Accept and Decline labels, policy link text and URL, Cookie settings link label, and the Show consent bar switch. Put third-party tracking or marketing in the consent-gated Header and Footer fields; the unconditional Header and Footer scripts above still load for everyone. The bar is active when a gated script exists and the switch is on. Accept and Decline set a one-year first-party cookie, and the footer Cookie settings link reopens the bar. The wording is shared by all site languages.'],
+                    ['p' => 'Consent holds the scripts that load only after a visitor accepts, plus the bar message, Accept and Decline labels, policy link text and URL, Cookie settings link label, and the Show consent bar switch. Put third-party tracking or marketing in the consent-gated Header and Footer fields; the unconditional Header and Footer scripts above still load for everyone. The bar is active when a gated script exists and the switch is on. Accept and Decline set a one-year first-party cookie, and the footer Cookie settings link reopens the bar. The banner wording, labels and policy URL follow the page language, with the shared value as fallback; the gated scripts and Show consent bar switch are shared by all languages.'],
                 ],
                 'SEO and sharing' => [
                     ['p' => 'The SEO & Social panel on each item controls the browser title, the description search engines show, the canonical URL, and the image and text used when the page is shared. Leave a field blank to inherit a sensible default.'],
@@ -301,7 +301,7 @@ function docs_content(): array
                 'Responses the theme does not render' => [
                     ['p' => 'A few responses bypass the theme on purpose, so a theme cannot style them:'],
                     ['ul' => [
-                        'Maintenance mode answers with a standalone 503 page while the public site is closed.',
+                        'Maintenance mode answers with a standalone 503 page while the public site is closed; its title and message follow the requested language.',
                         'A database the CMS cannot upgrade shows its own explanatory page.',
                         'When no 404 page exists, core/components/404.php renders. Override it with your own components/404.php, or by giving a page the slug 404.',
                     ]],

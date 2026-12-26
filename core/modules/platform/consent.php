@@ -109,7 +109,7 @@ function consent_default_settings_label(): string
 
 function consent_banner_text(): string
 {
-    $value = trim((string) get_setting('consent_banner_text', ''));
+    $value = trim((string) localized_setting('consent_banner_text', null, ''));
 
     return $value !== '' ? $value : consent_default_banner_text();
 }
@@ -117,7 +117,7 @@ function consent_banner_text(): string
 
 function consent_accept_label(): string
 {
-    $value = trim((string) get_setting('consent_accept_label', ''));
+    $value = trim((string) localized_setting('consent_accept_label', null, ''));
 
     return $value !== '' ? $value : consent_default_accept_label();
 }
@@ -125,7 +125,7 @@ function consent_accept_label(): string
 
 function consent_decline_label(): string
 {
-    $value = trim((string) get_setting('consent_decline_label', ''));
+    $value = trim((string) localized_setting('consent_decline_label', null, ''));
 
     return $value !== '' ? $value : consent_default_decline_label();
 }
@@ -133,7 +133,7 @@ function consent_decline_label(): string
 
 function consent_policy_label(): string
 {
-    $value = trim((string) get_setting('consent_policy_label', ''));
+    $value = trim((string) localized_setting('consent_policy_label', null, ''));
 
     return $value !== '' ? $value : consent_default_policy_label();
 }
@@ -141,7 +141,7 @@ function consent_policy_label(): string
 
 function consent_settings_label(): string
 {
-    $value = trim((string) get_setting('consent_settings_label', ''));
+    $value = trim((string) localized_setting('consent_settings_label', null, ''));
 
     return $value !== '' ? $value : consent_default_settings_label();
 }
@@ -149,7 +149,7 @@ function consent_settings_label(): string
 
 function consent_policy_url(): string
 {
-    return trim((string) get_setting('consent_policy_url', ''));
+    return trim((string) localized_setting('consent_policy_url', null, ''));
 }
 
 

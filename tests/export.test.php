@@ -1190,9 +1190,16 @@ t('localized site settings travel as text and images stay local', function () {
     set_setting('seo_title_suffix', '| Shared');
     set_setting('localized_site_settings', [
         'sv' => [
-            'site_title'       => 'Delad webbplats',
-            'site_description' => 'Svensk beskrivning',
-            'seo_title_suffix' => '| Svensk',
+            'site_title'             => 'Delad webbplats',
+            'site_description'       => 'Svensk beskrivning',
+            'seo_title_suffix'       => '| Svensk',
+            'consent_banner_text'    => 'Svensk samtyckestext',
+            'consent_accept_label'   => 'Acceptera',
+            'consent_decline_label'  => 'Avböj',
+            'consent_policy_label'   => 'Integritetspolicy',
+            'consent_policy_url'     => '/sv/integritet/',
+            'consent_settings_label' => 'Cookieval',
+            'maintenance_message'    => 'Svensk underhållstext',
         ],
     ]);
     set_setting('localized_default_og_images', [
@@ -1206,9 +1213,16 @@ t('localized site settings travel as text and images stay local', function () {
         assert_eq(
             [
                 'sv' => [
-                    'site_title'       => 'Delad webbplats',
-                    'site_description' => 'Svensk beskrivning',
-                    'seo_title_suffix' => '| Svensk',
+                    'site_title'             => 'Delad webbplats',
+                    'site_description'       => 'Svensk beskrivning',
+                    'seo_title_suffix'       => '| Svensk',
+                    'consent_banner_text'    => 'Svensk samtyckestext',
+                    'consent_accept_label'   => 'Acceptera',
+                    'consent_decline_label'  => 'Avböj',
+                    'consent_policy_label'   => 'Integritetspolicy',
+                    'consent_policy_url'     => '/sv/integritet/',
+                    'consent_settings_label' => 'Cookieval',
+                    'maintenance_message'    => 'Svensk underhållstext',
                 ],
             ],
             $settings['settings']['localized_site_settings'] ?? null,
