@@ -360,6 +360,7 @@ return [
     'editor_design_variant_help' => 'Valfri stilvariant som komponenten deklarerar.',
     'editor_design_variant_default' => 'Temats standard',
     'editor_design_variant_unavailable' => 'Temats standard (sparad variant saknas)',
+    'editor_design_advanced' => 'Avancerat',
     'editor_design_class' => 'CSS-klasser',
     'editor_design_class_help' => 'Extra klasser för sektionen, separerade med mellanslag.',
     'editor_design_id' => 'HTML-id',

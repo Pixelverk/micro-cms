@@ -344,7 +344,7 @@ the normal password login remains the fallback. The exact token format is in
 * Nested pages
 * Visual page editor: live rendered canvas, sidebar menu, section selection, add-section dialog, drag ordering, device/zoom
 * Assembled section pages with nested components, rich text for written content with media-library images and internal content links
-* Section Design tab: theme variants, extra CSS classes and an HTML id
+* Section Design tab: theme variants, with extra CSS classes and an HTML id under Advanced
 * User CRUD with three roles (administrator, editor, author) and capability checks
 * Login/logout, password reset by emailed link, login throttling, CSRF protection on every admin POST
 * Menu CRUD with drag-and-drop items

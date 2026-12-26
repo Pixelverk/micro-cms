@@ -37,7 +37,7 @@ function docs_content(): array
                         'Title and Slug: the slug is the URL. It is generated from the title but you can adjust it.',
                         'Sections: click a section on the canvas or in the list, then edit its fields. Drag the handle in the list or on the section toolbar to reorder it; the up/down buttons do the same from the keyboard.',
                         'Add section opens the library dialog. Search or browse, choose a card, then press Add section. Choosing a card only selects it; it is not inserted until you press Add. The dialog says whether it goes after the selected section or last on the page.',
-                        'Content and Design: Content edits the component fields. Design sets an optional theme variant, extra CSS classes and an HTML id; ids must be unique on the page.',
+                        'Content and Design: Content edits the component fields. Design sets an optional theme variant; Advanced within Design holds extra CSS classes and an HTML id for developers; ids must be unique on the page.',
                         'Nested components: some components accept children. Add them in the parent section, as before.',
                         'Taxonomies: every taxonomy the theme offers this content type appears in the Page panel, by name. One may allow several terms (Tags) and another only one (Category).',
                         'Parent: nest a page under another to build a URL like /services/consulting/.',

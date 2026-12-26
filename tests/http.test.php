@@ -2260,6 +2260,27 @@ t('the editor offers the section library as a dialog', function () use ($base) {
     assert_contains('data-icon-picker', $editor, 'and the field that stores the choice');
 });
 
+t('the editor keeps technical section design fields under Advanced', function () use ($base) {
+    http_login($base);
+
+    [$status, $editor] = http('GET', $base . '/admin/content/edit?type=page');
+    assert_eq(200, $status);
+
+    $dom = new DOMDocument();
+    @$dom->loadHTML($editor);
+    $xpath = new DOMXPath($dom);
+
+    $details = $xpath->query('//template[@id="component-template"]//details[contains(@class,"design-advanced")]')->item(0);
+    assert_true($details !== null, 'the advanced disclosure is in the component template');
+    assert_false($details->hasAttribute('open'), 'the advanced fields start closed');
+    assert_contains(admin_trans('editor_design_advanced'), $details->textContent, 'the disclosure is labelled');
+
+    assert_eq(1, $xpath->query('.//input[contains(@class,"design-class")]', $details)->length, 'CSS classes are inside Advanced');
+    assert_eq(1, $xpath->query('.//input[contains(@class,"design-html-id")]', $details)->length, 'the HTML id is inside Advanced');
+    assert_eq(0, $xpath->query('.//select[contains(@class,"design-variant")]', $details)->length, 'the variant stays outside Advanced');
+    assert_eq(1, $xpath->query('//template[@id="component-template"]//select[contains(@class,"design-variant")]')->length, 'the variant remains visible');
+});
+
 t('an autosave draft can be dismissed from the editor', function () use ($base) {
     http_login($base);
 

@@ -360,6 +360,7 @@ return [
     'editor_design_variant_help' => 'Optional style variant declared by the component.',
     'editor_design_variant_default' => 'Theme default',
     'editor_design_variant_unavailable' => 'Theme default (saved variant unavailable)',
+    'editor_design_advanced' => 'Advanced',
     'editor_design_class' => 'CSS classes',
     'editor_design_class_help' => 'Extra classes for this section, separated by spaces.',
     'editor_design_id' => 'HTML id',

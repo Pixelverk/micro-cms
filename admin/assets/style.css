@@ -4755,6 +4755,23 @@ body.editor-shell .main-container {
     box-sizing: border-box;
 }
 
+.component-design .design-advanced {
+    padding-top: 0.85rem;
+    border-top: 1px solid var(--border);
+}
+
+.component-design .design-advanced > summary {
+    color: var(--text-muted);
+    font-size: 0.85rem;
+    font-weight: var(--font-weight-semibold);
+    cursor: pointer;
+}
+
+.component-design .design-advanced[open] > summary {
+    margin-bottom: 0.85rem;
+    color: var(--text);
+}
+
 .editor-panel-view[data-editor-panel="section"][data-section-view="design"] #components-container > .component.is-selected > details > .component-fields,
 .editor-panel-view[data-editor-panel="section"][data-section-view="design"] #components-container > .component.is-selected > details > .children-container {
     display: none;
