@@ -113,6 +113,12 @@ ob_start();
             </select>
         </label>
 
+        <?php if ($activeForm !== '' && admin_can_open('forms')): ?>
+            <a class="btn-secondary" href="<?= e(url('admin/forms/edit') . '?slug=' . urlencode($activeForm)) ?>">
+                <?= icon('edit', 16) ?><?= e(admin_trans('forms_manage_edit_form')) ?>
+            </a>
+        <?php endif; ?>
+
         <a class="btn-primary" href="<?= e(url('admin/messages') . '?export=csv') ?>">
             <?= icon('clipboard-check', 16) ?><?= e(admin_trans('forms_export_all')) ?>
         </a>
@@ -196,7 +202,7 @@ ob_start();
                     <th class="col-status"><?= e(admin_trans('common_status')) ?></th>
                     <th class="col-status"><?= e(admin_trans('forms_notification')) ?></th>
                     <th class="col-status-control"><?= e(admin_trans('forms_set_status')) ?></th>
-                    <th><?= e(admin_trans('forms_submitted_at')) ?></th>
+                    <th class="col-when"><?= e(admin_trans('forms_submitted_at')) ?></th>
                     <th class="col-actions"><?= e(admin_trans('common_actions')) ?></th>
                 </tr>
             </thead>
@@ -263,7 +269,7 @@ ob_start();
                             </form>
                         </td>
 
-                        <td><?= e(format_local_datetime($row['created_at'], 'Y-m-d H:i')) ?></td>
+                        <td class="col-when"><?= e(format_local_datetime($row['created_at'], 'Y-m-d H:i')) ?></td>
 
                         <td class="actions col-actions">
                             <button type="button" class="btn-secondary btn-small js-submission-view"

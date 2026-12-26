@@ -53,7 +53,16 @@ ob_start();
                     <td><?= e($definition['label']) ?></td>
                     <td><code><?= e($slug) ?></code></td>
                     <td><?= count($definition['fields']) ?></td>
-                    <td><?= (int) ($submissionCounts[$slug] ?? 0) ?></td>
+                    <td>
+                        <?php if (admin_can_open('messages')): ?>
+                            <a class="inline-link" href="<?= e(url('admin/messages') . '?form=' . urlencode((string) $slug)) ?>"
+                               aria-label="<?= e(admin_trans('forms_manage_submissions_for', ['name' => $definition['label']])) ?>">
+                                <?= (int) ($submissionCounts[$slug] ?? 0) ?>
+                            </a>
+                        <?php else: ?>
+                            <?= (int) ($submissionCounts[$slug] ?? 0) ?>
+                        <?php endif; ?>
+                    </td>
                     <td class="actions col-actions-icons">
                         <?php if (admin_can_open('messages')): ?>
                             <a href="<?= e(url('admin/messages') . '?form=' . urlencode((string) $slug)) ?>"

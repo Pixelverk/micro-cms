@@ -74,6 +74,19 @@ a:hover {
 	text-decoration: underline;
 }
 
+/* A link inside dense content where the surrounding text inherits the body
+   colour, such as a linked submission count in a table. */
+.inline-link {
+    color: var(--link);
+    font-weight: var(--font-weight-medium);
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+}
+
+.inline-link:hover {
+    color: var(--primary);
+}
+
 img {
     display: block;
     max-width: 100%;
@@ -3802,11 +3815,13 @@ button.sidebar-link {
 /* Inbox columns.
    The status badge, the status control and the actions each hold a different
    kind of element, so their widths are set here rather than left to the table
-   algorithm: fixed for the two small columns, and the status control takes a
-   share of what is left, so every row lines up down the table. The class also
-   resets the 180px `.col-actions` width from the report tables. */
+   algorithm: fixed for the small columns, and the status control takes a
+   share of what is left, so every row lines up down the table. The date stays
+   on one line and takes its wider `.col-when` size from the status control.
+   The class also resets the 180px `.col-actions` width from the report tables. */
 .messages-table .col-status { width: 7rem; }
-.messages-table .col-status-control { width: 30%; }
+.messages-table .col-status-control { width: 22%; }
+.messages-table .col-when { white-space: nowrap; }
 /* The view and delete buttons sit side by side. `.actions` wraps by default,
    which stacked these two in a column narrow enough for each to wrap. */
 .messages-table .col-actions {

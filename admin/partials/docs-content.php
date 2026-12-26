@@ -345,7 +345,7 @@ function docs_content(): array
                     ['p' => 'A local development install ships one account per role, so the difference between them can be seen side by side; README.md lists the demo logins. Production installs create editor and administrator accounts.'],
                 ],
                 'Form submissions' => [
-                    ['p' => 'Forms are managed under Forms → Manage forms and their submissions appear under each form in the Forms section of the admin. Notifications only send when the form\'s email notifications are on; when on, they go to the form\'s recipients, falling back to the contact email in Settings. The inbox and CSV use the saved field labels.'],
+                    ['p' => 'Forms are managed under Forms → Manage forms and their submissions appear under each form in the Forms section of the admin. The Forms page links each submission count to its inbox, and a single-form inbox links back to its form editor. Notifications only send when the form\'s email notifications are on; when on, they go to the form\'s recipients, falling back to the contact email in Settings. The inbox and CSV use the saved field labels.'],
                 ],
                 'Configuration' => [
                     ['table' => [

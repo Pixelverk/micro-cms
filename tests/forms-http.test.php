@@ -302,7 +302,48 @@ t('the inbox renders submissions with a status control', function () use ($base)
     // select carries the marker the page script binds its change listener to.
     assert_contains('data-autosubmit', $body, 'choosing a status submits the row');
     assert_not_contains('js-row-status-save', $body, 'no submit button beside the select');
-    assert_contains('messages-select-all', $body, 'and a bulk selector');
+	assert_contains('messages-select-all', $body, 'and a bulk selector');
+});
+
+t('forms link to their inboxes and inboxes link back to the form', function () use ($base) {
+    inbox_login($base);
+
+    $id = inbox_seed('contact', ['name' => 'Navigation check']);
+
+    try {
+        [$status, $formsPage] = inbox_http('GET', $base . '/admin/forms', true);
+        assert_eq(200, $status);
+        assert_contains(
+            'aria-label="' . admin_trans('forms_manage_submissions_for', ['name' => 'Contact']) . '"',
+            $formsPage,
+            'the submission count names the form inbox'
+        );
+        assert_contains(
+            'href="' . url('admin/messages') . '?form=contact"',
+            $formsPage,
+            'the submission count links to the contact inbox'
+        );
+
+        [$status, $inbox] = inbox_http('GET', $base . '/admin/messages?form=contact', true);
+        assert_eq(200, $status);
+        assert_contains(
+            'href="' . url('admin/forms/edit') . '?slug=contact"',
+            $inbox,
+            'the inbox links to the form editor'
+        );
+        assert_contains(admin_trans('forms_manage_edit_form'), $inbox, 'the inbox link is labelled');
+
+        [$status, $edit] = inbox_http('GET', $base . '/admin/forms/edit?slug=contact', true);
+        assert_eq(200, $status);
+        assert_contains(
+            'href="' . url('admin/messages') . '?form=contact"',
+            $edit,
+            'the form editor links to its inbox'
+        );
+        assert_contains(admin_trans('forms_manage_view_submissions'), $edit, 'the form editor link is labelled');
+    } finally {
+        db()->prepare('DELETE FROM form_submissions WHERE id = :id')->execute(['id' => $id]);
+    }
 });
 
 t('filters narrow the list by form and status', function () use ($base) {

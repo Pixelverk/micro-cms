@@ -178,6 +178,11 @@ ob_start();
     </div>
 
     <div class="page-actions">
+        <?php if ($editing && admin_can_open('messages')): ?>
+            <a class="btn-secondary" href="<?= e(url('admin/messages') . '?form=' . urlencode($slug)) ?>">
+                <?= icon('mail-in', 16) ?><?= e(admin_trans('forms_manage_view_submissions')) ?>
+            </a>
+        <?php endif; ?>
         <a href="<?= e(url('admin/forms')) ?>" class="btn-muted"><?= e(admin_trans('common_cancel')) ?></a>
         <button type="submit" form="form-editor"><?= e(admin_trans('common_save')) ?></button>
     </div>
