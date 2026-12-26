@@ -12,20 +12,15 @@ function render_page(array $page): array
 {
     $theme = theme_config();
 
-    // Use page layout string, or fallback to site default. An empty string is
-    // treated like null: imported or legacy rows should still render.
-    $layoutName = trim((string) ($page['layout'] ?? ''));
-
-    if ($layoutName === '') {
-        $layoutName = get_setting('default_layout', null);
-    }
-
-    if (!is_string($layoutName) || trim($layoutName) === '') {
-        $layoutName = (string) ($theme['defaults']['layout'] ?? 'default');
-    }
+    // Use the page layout, then the site default, then the manifest fallback.
+    $layoutName = theme_page_layout($page, $theme);
 
     $collectedCss = [];
     $collectedJs  = [];
+
+    // Component structured data is collected while the body renders, then
+    // emitted by seo_json_ld() below. Start each page with a clean list.
+    seo_structured_data_reset();
 
     ob_start();
     render_layout($layoutName, $page, $collectedJs, $collectedCss);
@@ -537,4 +532,7 @@ function component(string $name, array $props, array $page, array &$collectedJs 
 
     // render component html
     $component['render']($props, $page, $collectedJs, $collectedCss);
+
+    // Optional JSON-LD for this instance; render_page() emits it in <head>.
+    seo_collect_component_structured_data($name, $component, $props, $page);
 }

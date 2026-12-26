@@ -117,6 +117,45 @@ function theme_manifest_problems(array $theme, string $themePath, array $setting
         }
     }
 
+    // -------------------------------------------------------- structured data
+    $schemaConfig = $theme['schema'] ?? false;
+
+    if (!is_bool($schemaConfig) && !is_array($schemaConfig)) {
+        $add('schema', 'fail', 'schema must be true, false or an array');
+    } elseif (is_array($schemaConfig)) {
+        $siteType = $schemaConfig['site_type'] ?? null;
+
+        if ($siteType !== null && (!is_string($siteType) || trim($siteType) === '')) {
+            $add('schema', 'fail', 'schema.site_type must be a schema.org type name');
+        }
+
+        foreach (['content_types', 'layouts'] as $scope) {
+            $map = $schemaConfig[$scope] ?? [];
+
+            if (!is_array($map)) {
+                $add('schema', 'fail', "schema.{$scope} must be a map of names to schema.org types");
+                continue;
+            }
+
+            foreach ($map as $name => $type) {
+                $name = (string) $name;
+
+                if (!is_string($type) || trim($type) === '') {
+                    $add('schema', 'fail', "schema.{$scope}.{$name} must be a schema.org type name");
+                    continue;
+                }
+
+                if ($scope === 'content_types' && !isset($contentTypes[$name])) {
+                    $add('schema', 'warn', "schema.content_types.{$name} names a content type the manifest does not declare");
+                }
+
+                if ($scope === 'layouts' && !isset($layoutFiles[$name])) {
+                    $add('schema', 'warn', "schema.layouts.{$name} names a layout that does not exist");
+                }
+            }
+        }
+    }
+
     // ---------------------------------------------------------- components
     $componentReferences = [];
     $available           = [];
@@ -644,6 +683,7 @@ function health_checks(): array
 
     $themeGroups = [
         'layouts'     => ['Theme layouts', 'Every declared layout resolves, and the settings select one that exists.'],
+        'schema'      => ['Structured data', 'Every structured-data mapping resolves, and each mapped value is a non-empty type name.'],
         'components'  => ['Theme components', 'Every declared header, footer, component and child name resolves.'],
         'meta fields' => ['Theme meta fields', 'Every field a content type declares is a type the editor can render.'],
         'assets'      => ['Theme assets', 'Every declared stylesheet, script and icon exists.'],

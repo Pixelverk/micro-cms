@@ -371,7 +371,7 @@ the normal password login remains the fallback. The exact token format is in
 * Activity log (audit trail) with configurable retention
 * Built-in analytics: page views, unique visitors, top pages and referrers, cache-hit ratio (no IPs stored)
 * Front-end search over titles and body text
-* SEO metadata: description, canonical, Open Graph, Twitter, JSON-LD
+* SEO metadata: description, canonical, Open Graph, Twitter, JSON-LD (manifest page types and component structured data)
 * XML sitemap generator
 * HTML page cache, minified in production
 * Consent-gated header/footer scripts with an editable Accept/Decline bar, a footer Cookie settings link, and consent-aware page cache variants

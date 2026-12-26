@@ -486,6 +486,96 @@ t('the homepage JSON-LD also identifies the organisation', function () {
     assert_not_contains('Organization', seo_json_ld(seo_page(['id' => $homepageId + 1])));
 });
 
+t('the manifest maps page schema types by content type and layout', function () {
+    set_setting('site_url', 'https://example.com');
+    settings_cache_clear();
+
+    $theme = theme_config();
+    $theme['schema'] = [
+        'content_types' => ['blog_post' => 'BlogPosting'],
+        'layouts'       => ['about-layout' => 'AboutPage'],
+    ];
+
+    $post = seo_json_ld(seo_page(['type' => 'blog_post']), $theme);
+    assert_contains('"@type":"BlogPosting"', $post, 'a content type can override the page type');
+    assert_contains('"datePublished"', $post, 'article-like types still carry their dates');
+
+    $about = seo_json_ld(seo_page(['layout' => 'about-layout']), $theme);
+    assert_contains('"@type":"AboutPage"', $about, 'a layout can override the page type');
+
+    $mapped = seo_json_ld(seo_page(['type' => 'blog_post', 'layout' => 'about-layout']), $theme);
+    assert_contains('"@type":"AboutPage"', $mapped, 'the layout mapping wins over the content type');
+    assert_not_contains('"@type":"BlogPosting"', $mapped);
+});
+
+t('the manifest picks the site entity type', function () {
+    set_setting('site_url', 'https://example.com');
+    settings_cache_clear();
+
+    $homepageId = (int) get_setting('homepage_id', 0);
+    $home = seo_page(['id' => $homepageId, 'slug' => '', 'path' => '']);
+
+    $theme = theme_config();
+    $theme['schema'] = ['site_type' => 'LocalBusiness'];
+
+    $html = seo_json_ld($home, $theme);
+
+    assert_contains('"@type":"LocalBusiness"', $html);
+    assert_not_contains('"@type":"Organization"', $html);
+});
+
+t('the manifest can disable JSON-LD', function () {
+    $theme = theme_config();
+    $theme['schema'] = false;
+
+    assert_eq('', seo_json_ld(seo_page(), $theme));
+});
+
+t('render_page() emits structured data declared by its components', function () {
+    set_setting('site_url', 'https://example.com');
+    settings_cache_clear();
+
+    $page = load_content_by_slug('about');
+    assert_true(is_array($page), 'the demo About page exists');
+
+    $page['components'][] = [
+        'type' => 'sample-component',
+        'props' => ['title' => 'A <B> & C'],
+    ];
+
+    $html = render_page($page)['body'];
+
+    assert_contains('"@type":"CreativeWork"', $html, 'the component node joins the page schema');
+    assert_contains('A \u003CB\u003E \u0026 C', $html, 'component values are JSON-escaped');
+    assert_not_contains('A <B> & C', $html, 'the raw value never reaches the page');
+
+    $editor = render_page($page + ['editor' => true])['body'];
+    assert_not_contains('"@type":"CreativeWork"', $editor, 'editor previews do not collect component schema');
+
+    seo_structured_data_reset();
+});
+
+t('a component builder may return several nodes', function () {
+    seo_structured_data_reset();
+
+    $page = seo_page();
+
+    seo_collect_component_structured_data('test-component', [
+        'structured_data' => static fn(array $props, array $page): array => [
+            ['@type' => 'Product', 'name' => 'One'],
+            ['@type' => 'Offer', 'price' => '10'],
+        ],
+    ], [], $page);
+
+    $html = seo_json_ld($page);
+
+    assert_contains('"@type":"Product"', $html);
+    assert_contains('"@type":"Offer"', $html);
+
+    seo_structured_data_reset();
+    assert_not_contains('"@type":"Product"', seo_json_ld($page), 'nodes do not leak into the next page');
+});
+
 t('seo_validate_canonical() only accepts same-origin absolute URLs', function () {
     set_setting('site_url', 'https://example.com');
     settings_cache_clear();

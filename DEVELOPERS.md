@@ -406,13 +406,13 @@ Archives add `taxonomy`, `items`, `pagination`; search adds `query`, `filters`,
 
 ### `render_page()`
 
-1. `render_layout()` in an output buffer (this is where component CSS/JS is
-   collected).
-2. Assembles `<head>`: charset/viewport, `seo_head_tags()`, `seo_json_ld()`,
-   pagination `rel=prev/next`, favicon, app/manifest tags, the core image
-   placeholder CSS, theme stylesheets, theme scripts, collected component CSS,
-   Settings custom CSS, collected component JS (wrapped in a
-   `DOMContentLoaded` handler).
+1. `render_layout()` in an output buffer (this is where component CSS/JS and
+   component `structured_data` are collected).
+2. Assembles `<head>`: charset/viewport, `seo_head_tags()`, `seo_json_ld()`
+   (the page schema plus collected component nodes), pagination
+   `rel=prev/next`, favicon, app/manifest tags, the core image placeholder CSS,
+   theme stylesheets, theme scripts, collected component CSS, Settings custom
+   CSS, collected component JS (wrapped in a `DOMContentLoaded` handler).
 3. Builds the document: skip link, the token-preview bar, the layout body.
 4. In `production`, `minify_html()`; then header/footer snippets from Settings
    are injected **after** minification (they are code, not markup).
@@ -427,7 +427,9 @@ It renders the header/footer with `component()` and the body with
 `component($name, $props, $page, ...)` resolves `theme/components/<name>.php`
 first, then `core/components/<name>.php`. It collects the component's `css`/`js`
 (de-duplicated by name), fills empty image props from the schema's `default`,
-and calls the spec's `render` closure. Every layout marks its `<main>` with
+and calls the spec's `render` closure. When the spec has a `structured_data`
+closure, the resolved props and page are passed to it after rendering and its
+nodes join the page's JSON-LD. Every layout marks its `<main>` with
 `id="main-content"` for the skip link.
 
 ### Asset versioning
@@ -452,7 +454,7 @@ editing a stylesheet or script needs no version bump. Admin assets use
 | `meta` | viewport, charset, `theme_color`/`background_color` (+ dark) |
 | `icons` | `favicon`, and `app` square PNGs for the manifest |
 | `styles`, `scripts` | Global assets, in order |
-| `schema` | Emit JSON-LD |
+| `schema` | JSON-LD; `true` for defaults, an array mapping `site_type`/`content_types`/`layouts`, or `false` to disable |
 
 A content type declares `label`, `default_layout`/`default_header`/
 `default_footer`, `available_components`, `url_prefix`, `taxonomies` (the
@@ -506,6 +508,9 @@ return [
     'allowed_children' => [...],   // only when children === 'some'
     'css' => '…',
     'js'  => '…',
+    'structured_data' => function (array $props, array $page): ?array {
+        return ['@type' => 'Product', 'name' => (string) ($props['name'] ?? '')];
+    },
     'render' => function (array $props, array $page, array &$collectedJs = [], array &$collectedCss = []) {
         extract($props, EXTR_SKIP);
         // echo markup with e() around output
@@ -522,6 +527,10 @@ unknown falls back to full width.
 `core/components/sample-component.php` is the commented contract. Add a
 component to a type's `available_components` and, optionally, a preview image
 at `theme/assets/previews/<name>.<ext>`.
+
+`structured_data` is optional and returns one schema.org node, a list of them,
+or null; core adds `@context`. It runs only when the component is rendered
+outside the editor, and its nodes are emitted with the page's JSON-LD.
 
 ### Form seed defaults
 

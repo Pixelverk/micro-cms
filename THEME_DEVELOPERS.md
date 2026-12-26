@@ -85,7 +85,7 @@ return [
 | Key | Meaning |
 | --- | --- |
 | `name` | Shown on the Health page and in the admin. |
-| `schema` | `true` emits JSON-LD structured data; the homepage also gets an Organization entry. |
+| `schema` | JSON-LD. `true` uses the defaults; an array maps the site entity, content types and layouts (below). |
 | `layouts` | Page layouts an editor may choose. The name maps to `layouts/<name>.php`. |
 | `headers`, `footers` | Header/footer components an editor may choose. |
 | `defaults` | The last fallback for a page's layout/header/footer. |
@@ -97,6 +97,26 @@ return [
 | `icons` | Fallback favicon, app icons and logo. Settings values win. |
 | `styles`, `scripts` | Global assets, loaded in the order given. |
 | `search_layout` | Optional; the layout for `/search` (default `search`). |
+
+### Structured data
+
+`schema` can stay `true` or become a map:
+
+```php
+'schema' => [
+    'site_type'     => 'LocalBusiness',            // default Organization
+    'content_types' => ['blog_post' => 'BlogPosting'],
+    'layouts'       => ['contact' => 'ContactPage'],
+],
+```
+
+`site_type` replaces the homepage's Organization entry; the name and URL still
+come from Settings. A layout mapping wins over a content-type mapping, and the
+fallbacks stay `Article` for `blog_post` and `WebPage` otherwise. The mapped
+names are checked by Health. Embedded entities such as Product, Review or Offer
+belong to the component that renders the data (§5).
+`false` or an omitted `schema` key emits no JSON-LD and ignores component
+builders.
 
 ### Content types
 
@@ -201,8 +221,10 @@ targets it, and the design test checks every layout for it.
 `component($name, $props, $page, &$js, &$css)` resolves `theme/components/<name>.php`
 first and falls back to `core/components/<name>.php`. It collects the
 component's `css` and `js` (de-duplicated by name), fills an empty image prop
-from its schema `default`, then calls the spec's `render` closure. A missing
-file or a spec that is not an array is a warning plus a visible placeholder.
+from its schema `default`, then calls the spec's `render` closure. A component
+may also define an optional `structured_data` closure; its nodes are collected
+while the page renders. A missing file or a spec that is not an array is a
+warning plus a visible placeholder.
 
 ---
 
@@ -304,6 +326,33 @@ is a neutral placeholder. The same folder is read for fallback components too.
 `'any'` allows any, `'none'` none. In the render closure the children arrive as
 `$props['children']`; render them with
 `render_components($props['children'], $page, $collectedJs, $collectedCss)`.
+
+### Structured data
+
+A component can contribute its own JSON-LD with an optional `structured_data`
+closure:
+
+```php
+'structured_data' => function (array $props, array $page): ?array {
+    return [
+        '@type' => 'Product',
+        'name'  => (string) ($props['name'] ?? ''),
+        'offers' => [
+            '@type'         => 'Offer',
+            'price'         => (string) ($props['price'] ?? ''),
+            'priceCurrency' => 'SEK',
+        ],
+    ];
+},
+```
+
+It receives the same resolved props as render (children included) and the page,
+and returns one node, a list of nodes, or null. Each node needs an `@type` (or
+a `@graph`); core adds `@context` and emits the nodes with the page's JSON-LD.
+It runs only for components that actually render, and editor previews never
+collect it. Use `resolve_image_value()` for image URLs. Only mark up content
+that is visible: reviews and ratings must be genuine, and Google does not show
+self-review snippets for a business's own Organization or LocalBusiness page.
 
 ---
 
@@ -594,6 +643,8 @@ Admin → Health reports the manifest as a set of rows; a theme is clean when
 they are all `ok`:
 
 * **Layouts** — every declared layout resolves, and the selected default does.
+* **Structured data** — mapped content types and layouts exist, and every
+  mapped value is a non-empty type name.
 * **Components** — every header, footer, component and child name resolves.
 * **Meta fields** — every content-type field is a type the editor can render.
 * **Assets** — every stylesheet, script and icon exists.

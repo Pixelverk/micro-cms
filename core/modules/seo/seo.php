@@ -376,20 +376,218 @@ function seo_head_tags(array $page): string
 
 
 /**
+ * The JSON-LD declaration from the theme manifest, normalised.
+ *
+ * `schema => true` keeps the defaults. An array enables JSON-LD and can name
+ * the site entity type and page types for content types and layouts. Any
+ * other value disables it.
+ *
+ * @return array{enabled: bool, site_type: string, content_types: array<string, string>, layouts: array<string, string>}
+ */
+function seo_schema_config(?array $theme = null): array
+{
+    $theme ??= theme_config();
+    $value = $theme['schema'] ?? false;
+
+    $config = [
+        'enabled'       => false,
+        'site_type'     => 'Organization',
+        'content_types' => [],
+        'layouts'       => [],
+    ];
+
+    if ($value === true) {
+        $config['enabled'] = true;
+
+        return $config;
+    }
+
+    if (!is_array($value)) {
+        return $config;
+    }
+
+    $config['enabled'] = true;
+
+    $siteType = $value['site_type'] ?? null;
+
+    if (is_string($siteType) && trim($siteType) !== '') {
+        $config['site_type'] = trim($siteType);
+    }
+
+    foreach (['content_types', 'layouts'] as $scope) {
+        $map = $value[$scope] ?? null;
+
+        if (!is_array($map)) {
+            continue;
+        }
+
+        foreach ($map as $name => $type) {
+            $name = trim((string) $name);
+            $type = is_string($type) ? trim($type) : '';
+
+            if ($name !== '' && $type !== '') {
+                $config[$scope][$name] = $type;
+            }
+        }
+    }
+
+    return $config;
+}
+
+
+/**
+ * The page-level schema.org type, from the theme's content-type/layout map.
+ *
+ * A layout mapping wins over a content-type mapping. Without a mapping the
+ * previous defaults remain: Article for blog posts, WebPage otherwise.
+ */
+function seo_page_schema_type(array $page, ?array $theme = null): string
+{
+    $theme ??= theme_config();
+    $config = seo_schema_config($theme);
+    $layout = theme_page_layout($page, $theme);
+
+    if ($layout !== '' && isset($config['layouts'][$layout])) {
+        return $config['layouts'][$layout];
+    }
+
+    $contentType = (string) ($page['type'] ?? '');
+
+    if ($contentType !== '' && isset($config['content_types'][$contentType])) {
+        return $config['content_types'][$contentType];
+    }
+
+    return $contentType === 'blog_post' ? 'Article' : 'WebPage';
+}
+
+
+/**
+ * Article-like schema.org types carry author and date properties.
+ */
+function seo_schema_is_article_type(string $type): bool
+{
+    return in_array($type, [
+        'Article',
+        'BlogPosting',
+        'NewsArticle',
+        'TechArticle',
+        'ScholarlyArticle',
+        'Report',
+        'SocialMediaPosting',
+    ], true);
+}
+
+
+/**
+ * Component structured data collected for the page being rendered.
+ *
+ * @return list<array<string, mixed>>
+ */
+function seo_structured_data_nodes(): array
+{
+    $nodes = $GLOBALS['cms_structured_data'] ?? [];
+
+    if (!is_array($nodes)) {
+        return [];
+    }
+
+    return array_values(array_filter($nodes, static fn($node): bool => is_array($node)));
+}
+
+
+/**
+ * Clear the component structured data before rendering a page.
+ */
+function seo_structured_data_reset(): void
+{
+    $GLOBALS['cms_structured_data'] = [];
+}
+
+
+/**
+ * Collect one rendered component's JSON-LD definition.
+ *
+ * The component's optional `structured_data` closure returns a schema.org
+ * node, a list of nodes, or null. Core drops entries without a type and adds
+ * @context when it writes the head. Editor previews never contribute.
+ *
+ * @param array<string, mixed> $component the component spec
+ * @param array<string, mixed> $props the resolved props, children included
+ * @param array<string, mixed> $page the page being rendered
+ */
+function seo_collect_component_structured_data(string $name, array $component, array $props, array $page): void
+{
+    if (!empty($page['editor']) || !seo_schema_config()['enabled']) {
+        return;
+    }
+
+    $builder = $component['structured_data'] ?? null;
+
+    if ($builder === null) {
+        return;
+    }
+
+    if (!is_callable($builder)) {
+        trigger_error("Component '{$name}' has a structured_data value that is not callable.", E_USER_WARNING);
+        return;
+    }
+
+    $result = $builder($props, $page);
+
+    if (!is_array($result) || $result === []) {
+        return;
+    }
+
+    $nodes = isset($result['@type']) || isset($result['@graph']) ? [$result] : $result;
+
+    if (!is_array($GLOBALS['cms_structured_data'] ?? null)) {
+        $GLOBALS['cms_structured_data'] = [];
+    }
+
+    foreach ($nodes as $node) {
+        if (!is_array($node) || (!isset($node['@type']) && !isset($node['@graph']))) {
+            continue;
+        }
+
+        $GLOBALS['cms_structured_data'][] = $node;
+    }
+}
+
+
+/**
+ * One JSON-LD script element, with a context when the node has none.
+ *
+ * @param array<string, mixed> $data
+ */
+function seo_json_ld_script(array $data): string
+{
+    if (!isset($data['@context'])) {
+        $data = ['@context' => 'https://schema.org'] + $data;
+    }
+
+    return "<script type='application/ld+json'>"
+        . json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP)
+        . "</script>\n";
+}
+
+
+/**
  * Optional JSON-LD structured data for a page.
  *
- * Only emitted when the theme enables it (`'schema' => true` in theme.php).
+ * Only emitted when the theme enables it (`'schema' => true` in theme.php, or
+ * an array with page-type and site-type mappings).
  */
-function seo_json_ld(array $page): string
+function seo_json_ld(array $page, ?array $theme = null): string
 {
-    $theme = theme_config();
+    $theme ??= theme_config();
+    $schema = seo_schema_config($theme);
 
-    if (empty($theme['schema'])) {
+    if (!$schema['enabled']) {
         return '';
     }
 
     $seo  = seo_metadata($page);
-    $type = ($page['type'] ?? '') === 'blog_post' ? 'Article' : 'WebPage';
+    $type = seo_page_schema_type($page, $theme);
 
     $data = [
         '@context' => 'https://schema.org',
@@ -409,7 +607,7 @@ function seo_json_ld(array $page): string
 
     $meta = is_array($page['meta'] ?? null) ? $page['meta'] : [];
 
-    if ($type === 'Article') {
+    if (seo_schema_is_article_type($type)) {
         if (!empty($meta['author'])) {
             $data['author'] = ['@type' => 'Person', 'name' => (string) $meta['author']];
         }
@@ -423,9 +621,11 @@ function seo_json_ld(array $page): string
         }
     }
 
-    $out = "<script type='application/ld+json'>"
-        . json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP)
-        . "</script>\n";
+    $out = seo_json_ld_script($data);
+
+    foreach (seo_structured_data_nodes() as $node) {
+        $out .= seo_json_ld_script($node);
+    }
 
     // The homepage also identifies the organisation behind the site, which is
     // what a brochure site's structured data is mostly for.
@@ -434,14 +634,12 @@ function seo_json_ld(array $page): string
     if (!empty($settings['homepage_id']) && (int) ($page['id'] ?? 0) === (int) $settings['homepage_id']) {
         $organization = [
             '@context' => 'https://schema.org',
-            '@type'    => 'Organization',
+            '@type'    => $schema['site_type'],
             'name'     => $seo['site_name'],
             'url'      => site_origin() . '/',
         ];
 
-        $out .= "<script type='application/ld+json'>"
-            . json_encode($organization, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP)
-            . "</script>\n";
+        $out .= seo_json_ld_script($organization);
     }
 
     return $out;

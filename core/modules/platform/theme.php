@@ -41,6 +41,27 @@ function theme_config(): array
 
 
 /**
+ * The layout a page renders with: the page, then Settings, then the manifest.
+ */
+function theme_page_layout(array $page, ?array $theme = null): string
+{
+    $theme ??= theme_config();
+
+    $layout = trim((string) ($page['layout'] ?? ''));
+
+    if ($layout === '') {
+        $layout = get_setting('default_layout', null);
+    }
+
+    if (!is_string($layout) || trim($layout) === '') {
+        $layout = (string) ($theme['defaults']['layout'] ?? 'default');
+    }
+
+    return trim((string) $layout);
+}
+
+
+/**
  * Stamp an asset URL with the file's modification time.
  *
  * Editing the file changes its URL, so a browser holding the old one fetches

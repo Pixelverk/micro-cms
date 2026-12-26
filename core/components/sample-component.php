@@ -63,4 +63,16 @@ JS,
     <?php
 },
 
+/** --------------------------------------------
+ * Structured data (optional)
+ * -------------------------------------------- */
+// Return one schema.org node or a list of them. Core adds @context and emits
+// the result with the page's JSON-LD. Only mark up visible content.
+'structured_data' => function (array $props, array $page): array {
+    return [
+        '@type' => 'CreativeWork',
+        'name'  => (string) ($props['title'] ?? ''),
+    ];
+},
+
 ];

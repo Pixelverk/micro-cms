@@ -157,7 +157,7 @@ function docs_content(): array
     'layouts' => ['default' => 'Default', 'blog' => 'Blog Post'],\n    'headers' => ['site-header' => 'Default Header'],\n    'footers' => ['site-footer' => 'Default Footer'],\n    'defaults' => ['layout' => 'default', 'header' => 'site-header', 'footer' => 'site-footer'],\n    'menu_locations' => ['main' => 'Main Menu', 'footer' => 'Footer Menu'],\n    'content_types' => [\n        'page' => [\n            'label' => 'Page',\n            'default_layout' => 'default',\n            'available_components' => ['hero-section', 'cta-section'],\n            'url_prefix' => '',\n        ],\n        'blog_post' => [\n            'label' => 'Blog Post',\n            'available_components' => ['quill-editor'],\n            'editor' => 'rich-text',\n            'url_prefix' => 'blog',\n        ],\n    ],\n    'form_types' => [ /* seed defaults for the admin */ ],\n    'styles' => ['utilities.css', 'style.css'],\n    'scripts' => [['src' => 'main.js', 'defer' => true]],\n    'icons' => ['favicon' => 'favicon.ico', 'app' => ['icon-192.png', 'icon-512.png']],\n];"],
                     ['p' => 'Content types drive the admin: the sidebar, the component library and URL prefixes all come from here. The type\'s url_prefix is the shared fallback; Settings → URL prefixes can override it for each enabled language.'],
                     ['p' => "A content type that is written rather than assembled adds 'editor' => 'rich-text'. The editor then shows the type's one rich-text component (the first in available_components whose schema has a quill field) as a single field, with no component list and nothing to add; the stored body is the same one-component list. The default when the key is absent is 'components', the component editor."],
-                    ['p' => "schema => true emits JSON-LD structured data in the head; the homepage also gets an Organization entry. icons.favicon and icons.logo are the fallbacks for the matching Settings fields."],
+                    ['p' => "schema => true emits JSON-LD structured data in the head; an array can map site_type, content_types and layouts to schema.org types (a layout mapping wins over a content type), and false or an omitted key emits none. The homepage also gets the site entity: Organization by default, or the declared site_type. icons.favicon and icons.logo are the fallbacks for the matching Settings fields."],
                     ['p' => "meta.theme_color is the colour a phone browser tints its chrome with, and meta.background_color the splash colour an installed site starts from; Settings can override the first. meta.theme_color_dark adds a dark-scheme variant when set."],
                     ['p' => "icons.app lists the square PNGs an installed site uses: the manifest offers them and the largest is the apple touch icon. An uploaded logo or favicon takes their place when Settings has one, so a theme only needs these as its fallback."],
                     ['p' => "/site.webmanifest is served from the site title, description, language, direction, colours and icons, so there is no manifest file to keep in step with Settings. A static export writes it and robots.txt out as files."],
@@ -171,7 +171,7 @@ function docs_content(): array
                     ['p' => 'The stock archive layouts render a term\'s localized description under the archive header when it is set.'],
                     ['code' => "'taxonomies' => [\n    'topic' => ['label' => 'Topic', 'url_prefix' => 'topic', 'url_prefixes' => ['sv' => 'amne'], 'multiple' => true, 'layout' => 'taxonomy'],\n],"],
                     ['p' => "A content type lists the taxonomies its editor offers under taxonomies; a type with none shows no taxonomy controls. Terms are shared, so every type that lists a taxonomy can pick any of its terms. Read an item's terms with content_taxonomies(\$page)[name], and link a term with taxonomy_url(name, slug, locale). Terms carry name, description and slug per locale; an untranslated locale falls back to the base term with noindex."],
-                    ['p' => "defaults is the last fallback for a page's layout, header and footer: the page's own value wins, then the content type, then the settings, then this. Everything the manifest names — layouts, headers, footers, components, child names, styles, scripts, icons, taxonomies and form fields — is checked on the Health page, which reports anything that does not resolve."],
+                    ['p' => "defaults is the last fallback for a page's layout, header and footer: the page's own value wins, then the content type, then the settings, then this. Everything the manifest names — layouts, headers, footers, components, child names, styles, scripts, icons, taxonomies, structured-data mappings and form fields — is checked on the Health page, which reports anything that does not resolve."],
                 ],
                 'Writing a component' => [
                     ['p' => 'A component is a single file in theme/components/ that returns an array. The render function receives props, the page, and the collected CSS/JS arrays.'],
@@ -188,9 +188,19 @@ function docs_content(): array
                         "an optional 'variants' key (key => label) adds choices to the section's Design tab; style them through the public .cms-variant-<key> wrapper",
                         "children: 'none', 'any', or 'some' with allowed_children listing permitted types",
                         "css and js ship only on pages that use the component",
+                        "an optional 'structured_data' closure adds this component's JSON-LD for each rendered instance",
                         'always escape output with e()',
                         'read optional props defensively: $props["x"] ?? ""',
                         'required => true is enforced when publishing: the missing value blocks the publish and the save is kept as a draft',
+                    ]],
+                ],
+                'Structured data' => [
+                    ['p' => 'theme/theme.php schema chooses the page-level types and the homepage entity type. A component adds embedded Product, Review, Offer, FAQ and similar markup by returning a structured_data closure from its component file.'],
+                    ['code' => "'structured_data' => function (array \$props, array \$page): ?array {\n    return [\n        '@type' => 'Product',\n        'name'  => (string) (\$props['name'] ?? ''),\n        'offers' => [\n            '@type'         => 'Offer',\n            'price'         => (string) (\$props['price'] ?? ''),\n            'priceCurrency' => 'SEK',\n        ],\n    ];\n},"],
+                    ['ul' => [
+                        'returns one node, a list of nodes, or null; core adds @context and emits it with the page JSON-LD',
+                        'runs only for components that render; editor previews never collect it',
+                        "only mark up visible content; reviews and ratings must be genuine, and Google does not show self-review snippets for a business's own Organization or LocalBusiness page",
                     ]],
                 ],
                 'Helpers available to themes' => [

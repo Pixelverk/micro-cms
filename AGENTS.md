@@ -157,7 +157,8 @@ Beyond what tests check:
 `theme/components/<name>.php` returns an array with `label`, `description` (the
 one line the Add section dialog shows), `schema`, optional `variants`
 (`key => label`), `children` (`'any'` | `'none'` | `'some'`),
-`allowed_children`, `css`, `js`, and `render`. Add the name
+`allowed_children`, `css`, `js`, optional `structured_data` (receives resolved
+props and the page, returns a schema.org node or list), and `render`. Add the name
 to `theme.php` under the relevant `content_types[...]['available_components']`,
 and a preview image at `theme/assets/previews/<name>.<ext>` if the library tile
 should show one — that folder is read for core components too. Schema input types

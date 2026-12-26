@@ -113,6 +113,7 @@ t('every theme component follows the component contract', function () {
         assert_true(is_array($component), "{$name} must return an array");
         assert_true(isset($component['schema']), "{$name} needs a schema");
         assert_true(is_callable($component['render'] ?? null), "{$name} needs a render function");
+        assert_true(!isset($component['structured_data']) || is_callable($component['structured_data']), "{$name} structured_data must be callable");
     }
 });
 
@@ -554,6 +555,11 @@ t('a consistent theme manifest reports no problems', function () {
         'footers'        => ['site-footer' => 'Footer'],
         'defaults'       => ['layout' => 'default', 'header' => 'site-header', 'footer' => 'site-footer'],
         'menu_locations' => ['main' => 'Main'],
+        'schema'         => [
+            'site_type'     => 'Organization',
+            'content_types' => ['page' => 'WebPage'],
+            'layouts'       => ['default' => 'WebPage'],
+        ],
         'content_types'  => [
             'page' => [
                 'default_layout'       => 'default',
@@ -582,6 +588,65 @@ t('a consistent theme manifest reports no problems', function () {
     }
 
     assert_count(0, $summary, implode('; ', $summary));
+});
+
+t('structured data mappings that do not resolve are reported', function () {
+    $path = theme_fixture([
+        'layouts/default.php'        => "<?php\nreturn [];\n",
+        'components/site-header.php' => "<?php\nreturn ['label' => 'Header'];\n",
+        'components/site-footer.php' => "<?php\nreturn ['label' => 'Footer'];\n",
+    ]);
+
+    $theme = [
+        'layouts'  => ['default' => 'Default'],
+        'headers'  => ['site-header' => 'Header'],
+        'footers'  => ['site-footer' => 'Footer'],
+        'defaults' => ['layout' => 'default', 'header' => 'site-header', 'footer' => 'site-footer'],
+        'content_types' => [
+            'page' => [
+                'default_layout'       => 'default',
+                'default_header'       => 'site-header',
+                'default_footer'       => 'site-footer',
+                'available_components' => [],
+            ],
+        ],
+        'schema' => [
+            'site_type'     => '',
+            'content_types' => [
+                'ghost_type' => 'WebPage',
+                'page'       => '',
+            ],
+            'layouts' => [
+                'ghost_layout' => 'AboutPage',
+                'default'      => 'AboutPage',
+            ],
+        ],
+    ];
+
+    $problems = theme_manifest_problems($theme, $path, [
+        'default_layout' => 'default',
+        'default_header' => 'site-header',
+        'default_footer' => 'site-footer',
+    ]);
+
+    $schema = theme_problem_messages($problems, 'schema');
+
+    assert_contains('schema.site_type', $schema);
+    assert_contains('schema.content_types.ghost_type', $schema);
+    assert_contains('schema.content_types.page', $schema);
+    assert_contains('schema.layouts.ghost_layout', $schema);
+    assert_not_contains('schema.layouts.default', $schema, 'a mapping to a real layout is fine');
+    assert_eq('warn', theme_problem_status($problems, 'schema', 'ghost_type'), 'an unknown content type only means the mapping never applies');
+    assert_eq('fail', theme_problem_status($problems, 'schema', 'schema.content_types.page'), 'an empty mapped type is malformed');
+
+    $theme['schema'] = 'yes';
+    $problems = theme_manifest_problems($theme, $path, [
+        'default_layout' => 'default',
+        'default_header' => 'site-header',
+        'default_footer' => 'site-footer',
+    ]);
+
+    assert_contains('schema must be true, false or an array', theme_problem_messages($problems, 'schema'));
 });
 
 t('a broken theme manifest names everything that does not resolve', function () {
