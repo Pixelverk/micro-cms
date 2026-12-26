@@ -409,7 +409,7 @@ function docs_content(): array
                     ['p' => 'Utilities → Restore Data restores data from a local backup or uploaded archive, but deliberately keeps code, theme and config.php with the deployment path. To move an installation, still unzip the backup and update config.php as above. To move content rather than an installation, use the content package.'],
                 ],
                 'Upgrading' => [
-                    ['p' => 'System → Updates replaces the CMS code from a release file or a version tag of the public GitHub repository. It is the self-hosted path; fleet installs keep using the control-plane release path.'],
+                    ['p' => 'System → Updates replaces the CMS code from a release file or a version tag of the public GitHub repository.'],
                     ['ul' => [
                         'Check release file uploads a release zip built by deploy/build-release.sh, or a tagged repository archive. Check GitHub lists the repository\'s version tags. Both show a confirmation with the source, installed and target VERSION, and exactly what is replaced and kept.',
                         'Only index.php, core/, admin/, bin/, config.example.php, VERSION, .htaccess and deploy/caddy/ are replaced. config.php, storage/ (database and media), theme/ and unrelated root files stay. The database is not replaced and migrations do not run during the update.',

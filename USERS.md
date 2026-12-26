@@ -14,12 +14,12 @@ Open `/admin/`. An administrator creates your account under **Users** and tells
 you the username and password; change the password from your account menu the
 first time.
 
-A hosted site is provisioned with two accounts: the **client** account (editor,
-for the site owner) and the **staff** account (administrator, for the operator).
-The install reports their generated passwords once; change them when the site
-is handed over. A local `--demo` install or the local web installer instead
-ships the three demo users `admin`/`admin`, `editor`/`editor` and
-`author`/`author`; never keep those on a public site.
+A standard CLI install creates two accounts: the **editor** account (role
+editor, for the site owner) and the **administrator** account (role
+administrator, for the operator). The installer reports their generated
+passwords once; change them when the site is handed over. A `--demo` install or
+the local web installer instead ships the three demo users `admin`/`admin`,
+`editor`/`editor` and `author`/`author`; never keep those on a public site.
 
 If the site offers SSO, use the provider's sign-in link. It signs you into your
 **existing** CMS account, and your CMS role stays what it is — the provider
@@ -37,8 +37,8 @@ never creates a session; use the normal login or ask the operator.
 
 | Role | Can do |
 | --- | --- |
-| **Administrator** | Everything: content, media, taxonomies, menus, forms, users, settings, activity. The fleet's `staff` account. |
-| **Editor** | All content including publishing and deletion, plus media, taxonomies, menus, form management and the forms inbox. The fleet's `client` account. |
+| **Administrator** | Everything: content, media, taxonomies, menus, forms, users, settings, activity. The standard CLI install's administrator account. |
+| **Editor** | All content including publishing and deletion, plus media, taxonomies, menus, form management and the forms inbox. The standard CLI install's editor account. |
 | **Author** | Their own content: write, save drafts and preview. Cannot publish, delete, or manage media. |
 
 The last remaining administrator cannot be demoted or deleted. An SSO login
@@ -449,8 +449,7 @@ the Save button at the top right. Saving settings clears the page cache.
 ## 17. Updates
 
 **System → Updates** replaces the CMS code itself from a prepared release file
-or a version tag of the public GitHub repository. It is the self-hosted update
-path; fleet installs keep using the control-plane release path.
+or a version tag of the public GitHub repository.
 
 * **Release file** — upload a release zip built by `deploy/build-release.sh`,
   or a tagged repository archive. The release may sit at the archive root or

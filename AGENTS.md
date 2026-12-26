@@ -9,18 +9,16 @@ A procedural PHP CMS. No classes, no composer, no framework, no build step, no
 bundler, no CDN, no ORM. Apache `.htaccess` and Caddy
 `deploy/caddy/site.caddy` route everything through `index.php`; the front end
 renders database content through theme components and layouts, and `admin/` is
-a separate server-rendered admin area. Caddy + PHP-FPM is the fleet target;
+a separate server-rendered admin area. Caddy + PHP-FPM is a supported target;
 Apache remains supported.
 
 Editors manage content. Design and structure live in `theme/`.
 
-## Plan of record
+## Planning
 
-`plan.md` is the single plan of record for what is next: scope, phase order, the
-verification bar and the non-goals. The completed programmes are kept as history:
-`old-plan-2.md` is the previous plan and `old-plan.md` is the programme before
-it — extend `plan.md` rather than adding another `*plan*.md`, never add phases to
-either old plan, and update `plan.md` when a phase ships.
+There is no separate plan file. `README.md` lists the shipped features and the
+short planned note; keep roadmap notes there rather than adding a new
+`*plan*.md`.
 
 ## Commands
 
@@ -36,7 +34,7 @@ php tests/run.php csrf
 CMS_CONFIG_FILE="$PWD/tests/config.server.php" \
   php -S 127.0.0.1:8080 tests/router.php
 
-# Fleet: install, cut over, release and upgrade (CMS_CONFIG_FILE is absolute)
+# Install, release and upgrade (CMS_CONFIG_FILE is absolute)
 CMS_CONFIG_FILE=/srv/site/config.php php bin/install.php --site-url=... ...
 CMS_CONFIG_FILE=/srv/site/config.php php bin/set-site-url.php https://example.com
 CMS_TEMPLATE_DIR=/srv/release ./deploy/build-release.sh
@@ -45,14 +43,14 @@ CMS_TEMPLATE_DIR=/srv/release bin/upgrade.sh /srv/site
 
 There is no linter, formatter, or asset build. Do not introduce one.
 
-Target runtime is PHP 8.0+. Apache shared hosting is supported; the fleet runs
-Caddy + PHP-FPM. Local dev currently runs PHP 8.5 with `pdo_sqlite` and
+Target runtime is PHP 8.0+. Apache shared hosting and Caddy + PHP-FPM are
+supported. Local dev currently runs PHP 8.5 with `pdo_sqlite` and
 `imagick`; `zip` is **not** installed.
 `pdo_sqlite` and `imagick` are real requirements — image variants and LQIP
 generation depend on Imagick.
 
-First run: a fleet site is installed with `bin/install.php` (theme demo + the
-`client` editor and `staff` admin accounts; `--empty` for no content; `--demo`
+First run: a site can be installed from the CLI with `bin/install.php` (theme
+demo + editor and administrator accounts; `--empty` for no content; `--demo`
 for the three local demo users). The local web installer still runs when
 `config.php` has `setup_completed => false`; it imports the theme demo and the
 three demo users `admin`/`admin`, `editor`/`editor`, `author`/`author`.
@@ -63,7 +61,7 @@ Never use those demo passwords on a public site.
 | Path | Role |
 | --- | --- |
 | `index.php` | Single front controller: installer check, then media / admin / front |
-| `config.example.php` | Provisioner's full config template |
+| `config.example.php` | Full config template |
 | `VERSION` | Release version |
 | `.htaccess` / `deploy/caddy/site.caddy` | Apache and Caddy request contracts |
 | `bin/` | `install.php`, `set-site-url.php`, `upgrade.sh` |
@@ -98,7 +96,8 @@ operations`); `tests/design.test.php` enforces that, so do not reach back up.
    `database_file_state()` distinguishes missing/empty/partial/stale/ready.
 2. An incomplete install is 503 in production and never deleted. Locally the
    web installer (`setup_web_run()`) creates the demo; a database with core
-   tables goes through migrations instead. The fleet uses `bin/install.php`.
+   tables goes through migrations instead. `bin/install.php` installs a fresh
+   site from the CLI.
 3. `/media`, `/admin`, and front-end requests take their own bootstrap.
 4. The front path boots the session, runs `migrate_before_read()`, checks the
    HTML cache, then renders fresh.
@@ -240,8 +239,8 @@ block before including the layout.
   `admin/assets/`; serve `theme/assets/`, `admin/assets/` and `/favicon.ico`
   directly; and send everything else through `index.php`. Caddy returns 404 for
   blocked paths, Apache 403; Apache allows `/.well-known/` for Certbot. The
-  app's Caddy site block owns host, TLS and `root`; the imported CMS fragment
-  owns the request contract.
+  Caddy site block owns host, TLS and `root`; the imported CMS fragment owns
+  the request contract.
 * **A new file under the web root must be world-readable (`644`).** Apache runs
   as `www-data`, which is not the developer's user, so a file created `600`
   cannot be read and a request touching it dies with a *blank 500* — no message,
@@ -289,38 +288,36 @@ block before including the layout.
   email only when notifications are enabled. Saving or deleting a form must
   call `invalidate_cache()`.
 
-## Fleet notes
+## Deployment notes
 
-* The provisioner writes `config.php` from `config.example.php`, including both
-  signing secrets, and keeps `CMS_CONFIG_FILE` absolute. The installer only
-  flips `setup_completed`; it does not rewrite the rest of the config.
-* The default install is the theme demo + `client` (editor) and `staff` (admin).
-  `--empty` is a deliberate headless start; `--demo` is local-only. A broken
-  theme demo fails the install; no theme demo is a warning and installs empty.
+* Write `config.php` from `config.example.php`, including both signing secrets,
+  and keep `CMS_CONFIG_FILE` absolute. The installer only flips
+  `setup_completed`; it does not rewrite the rest of the config.
+* The default CLI install is the theme demo + editor and administrator
+  accounts. `--empty` is a deliberate headless start; `--demo` is local-only. A
+  broken theme demo fails the install; no theme demo is a warning and installs
+  empty.
 * `deploy/build-release.sh` copies only the runtime manifest and writes
   `VERSION`; `bin/upgrade.sh` preserves `config.php`, `storage/` and `theme/`
   and does not reload Caddy/PHP-FPM.
-* System → Updates is the self-hosted code-update path. It replaces only the
+* System → Updates is the admin code-update path. It replaces only the
   release-owned runtime paths, backs up and rolls back with the restore lock,
-  and never runs migrations or reloads. Fleet installs keep the control-plane
-  path. Publish a `vX.Y.Z` tag for each release; the GitHub source lists tags,
-  not the default branch. The PHP-FPM user needs write access to the site root
-  and the release-owned paths; an update that cannot write must leave the
-  runtime unchanged.
+  and never runs migrations or reloads. Publish a `vX.Y.Z` tag for each release;
+  the GitHub source lists tags, not the default branch. The PHP-FPM user needs
+  write access to the site root and the release-owned paths; an update that
+  cannot write must leave the runtime unchanged.
 * `site_url` is the canonical origin; `config.url` is only a path prefix.
   `bin/set-site-url.php` and Settings update the setting, clear the cache and
-  regenerate the sitemap. The app updates its own `cms_url` at the same time;
-  set both before exposing the public host.
+  regenerate the sitemap.
 * SSO is optional. `/admin/sso` is POST-only, HMAC-authenticated, single-use,
   CSRF-exempt, and sessionless until success. `sub` is an existing CMS username;
   the stored role is authoritative. An empty or sub-32-character
   `security.sso_secret` disables it.
 * PHP-FPM needs `UMask=0002` and setgid site directories; the installer marks
   the database `0664`, and Health reports the database/WAL/SHM group bits and
-  the journal mode. The app owns Caddy's host/TLS/root/logs and reloads; the
-  imported `deploy/caddy/site.caddy` owns only the request contract.
-* No multi-site, theme switching, CMS API, client role or write access to the
-  app database.
+  the journal mode. The Caddy site block owns host/TLS/root/logs and reloads;
+  the imported `deploy/caddy/site.caddy` owns only the request contract.
+* No multi-site, theme switching or CMS API.
 
 ## Verification bar
 

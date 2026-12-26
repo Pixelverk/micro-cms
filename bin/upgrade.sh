@@ -6,7 +6,7 @@ usage() {
 usage: CMS_TEMPLATE_DIR=/path/to/release bin/upgrade.sh /path/to/site
 
 Re-sync the prepared release into the site root. config.php, storage/ and
-theme/ are preserved. Caddy and PHP-FPM are reloaded by the app, not here.
+theme/ are preserved. This script does not reload Caddy or PHP-FPM.
 TXT
     exit 2
 }
@@ -43,4 +43,4 @@ rsync -a --delete \
     "$TEMPLATE"/ "$SITE"/
 
 printf 'Upgraded %s from %s to %s\n' "$SITE" "$OLD" "$NEW"
-printf 'Reload Caddy and PHP-FPM from the app; this script does not.\n'
+printf 'Reload Caddy and PHP-FPM yourself; this script does not.\n'

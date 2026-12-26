@@ -1100,7 +1100,7 @@ return [
     'health_backup_unknown_error' => 'Okänt fel.',
     'health_sqlite_journal' => 'SQLite-journal',
     'health_sqlite_journal_ok' => 'WAL är aktiverat, så läsare blockerar inte skrivaren.',
-    'health_sqlite_journal_warn' => 'journal_mode är :mode; WAL är standard för driftmiljön.',
+    'health_sqlite_journal_warn' => 'journal_mode är :mode; WAL är standard.',
     'health_sqlite_journal_fix' => 'Använd lokal disk så att SQLite kan aktivera WAL.',
     'health_db_group_write' => 'Databasens gruppskrivning',
     'health_db_group_write_ok' => 'data.sqlite och dess WAL-filer är gruppskrivbara (eller saknas).',

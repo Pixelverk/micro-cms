@@ -6,9 +6,9 @@ declare(strict_types=1);
 | Config template
 |--------------------------------------------------------------------------
 |
-| The provisioner copies/renders this file to config.php. It is also the list
-| of every key the app writes: env, url, setup_completed, storage_path, the
-| two secrets and the runtime limits.
+| Copy this file to config.php and fill in the values. It lists every key the
+| CMS reads: env, url, setup_completed, storage_path, the two secrets and the
+| runtime limits.
 |
 | Do not serve this file; the request contracts block every .php except
 | index.php.
@@ -48,11 +48,11 @@ return [
         'password_min_length' => 10,
 
         // Signs the cache-safe tokens used by public forms (contact, newsletter).
-        // The app generates a random value per site.
+        // Generate a random value per site.
         'form_secret' => null,
 
-        // Signs the one-click login handoff. The app generates a random value
-        // per site; see the SSO contract in DEVELOPERS.md.
+        // Signs the one-click login handoff. Generate a random value per site;
+        // see the SSO contract in DEVELOPERS.md.
         'sso_secret' => null,
 
         // Login throttling

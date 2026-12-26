@@ -8,7 +8,7 @@ declare(strict_types=1);
 |
 | php bin/install.php with CMS_CONFIG_FILE pointing at the site's config.
 |
-| Default: the active theme's demo + the two fleet accounts.
+| Default: the active theme's demo + an editor and an administrator account.
 | --empty: no demo, no homepage.
 | --demo: the demo + the three local demo users.
 |
@@ -30,8 +30,8 @@ function install_usage(): string
     return <<<TXT
 Usage:
   php bin/install.php --site-url=URL --site-title=TITLE \\
-      --client-user=NAME --client-email=EMAIL \\
-      --staff-user=NAME --staff-email=EMAIL [options]
+      --editor-user=NAME --editor-email=EMAIL \\
+      --admin-user=NAME --admin-email=EMAIL [options]
 
   php bin/install.php --empty [same site and account options]
   php bin/install.php --demo
@@ -41,13 +41,13 @@ Options:
   --site-title=TITLE      Site title
   --language=CODE         Site language (default sv)
   --timezone=ZONE         IANA timezone (default Europe/Stockholm)
-  --contact-email=EMAIL   Contact address (default: the staff email)
+  --contact-email=EMAIL   Contact address (default: the administrator email)
   --admin-language=CODE   Admin language: en or sv (default: the site language
                           when it is supported, otherwise en)
-  --client-user=NAME      Site-owner account (role editor)
-  --client-email=EMAIL
-  --staff-user=NAME       Staff account (role admin)
-  --staff-email=EMAIL
+  --editor-user=NAME      Editor account (role editor)
+  --editor-email=EMAIL
+  --admin-user=NAME       Administrator account (role admin)
+  --admin-email=EMAIL
   --empty                 No theme demo; no homepage until one is set
   --demo                  Local demo: theme demo + admin/editor/author demo
                           users, with the local defaults
@@ -68,7 +68,7 @@ $flags   = [];
 
 $valueOptions = [
     'site-url', 'site-title', 'language', 'timezone', 'contact-email',
-    'client-user', 'client-email', 'staff-user', 'staff-email', 'admin-language',
+    'editor-user', 'editor-email', 'admin-user', 'admin-email', 'admin-language',
 ];
 $flagOptions = ['empty', 'demo', 'help'];
 
@@ -173,7 +173,7 @@ require CORE_PATH . '/bootstrap/setup.php';
 if ($demo) {
     $profile = setup_demo_profile();
 } else {
-    foreach (['site-url', 'site-title', 'client-user', 'client-email', 'staff-user', 'staff-email'] as $required) {
+    foreach (['site-url', 'site-title', 'editor-user', 'editor-email', 'admin-user', 'admin-email'] as $required) {
         if (!isset($options[$required]) || trim((string) $options[$required]) === '') {
             install_fail("--{$required} is required");
         }
@@ -183,11 +183,11 @@ if ($demo) {
     $siteTitle  = trim((string) $options['site-title']);
     $language   = (string) ($options['language'] ?? 'sv');
     $timezone   = (string) ($options['timezone'] ?? 'Europe/Stockholm');
-    $clientUser = trim((string) $options['client-user']);
-    $clientMail = trim((string) $options['client-email']);
-    $staffUser  = trim((string) $options['staff-user']);
-    $staffMail  = trim((string) $options['staff-email']);
-    $contact    = trim((string) ($options['contact-email'] ?? $staffMail));
+    $editorUser = trim((string) $options['editor-user']);
+    $editorMail = trim((string) $options['editor-email']);
+    $adminUser  = trim((string) $options['admin-user']);
+    $adminMail  = trim((string) $options['admin-email']);
+    $contact    = trim((string) ($options['contact-email'] ?? $adminMail));
 
     if (!validate_site_url($siteUrl)) {
         install_fail('--site-url must be an absolute origin such as https://example.com');
@@ -201,22 +201,22 @@ if ($demo) {
         install_fail('--timezone must be an IANA timezone');
     }
 
-    if (!validate_email($clientMail) || !validate_email($staffMail) || !validate_email($contact)) {
-        install_fail('the client, staff and contact emails must be valid');
+    if (!validate_email($editorMail) || !validate_email($adminMail) || !validate_email($contact)) {
+        install_fail('the editor, administrator and contact emails must be valid');
     }
 
-    if (!preg_match('/^[a-z0-9._-]{3,32}$/', $clientUser)
-        || !preg_match('/^[a-z0-9._-]{3,32}$/', $staffUser)
+    if (!preg_match('/^[a-z0-9._-]{3,32}$/', $editorUser)
+        || !preg_match('/^[a-z0-9._-]{3,32}$/', $adminUser)
     ) {
         install_fail('usernames must be 3-32 characters of a-z, 0-9, dot, underscore or dash');
     }
 
-    if ($clientUser === $staffUser) {
-        install_fail('the client and staff usernames must differ');
+    if ($editorUser === $adminUser) {
+        install_fail('the editor and administrator usernames must differ');
     }
 
-    if (strtolower($clientMail) === strtolower($staffMail)) {
-        install_fail('the client and staff emails must differ');
+    if (strtolower($editorMail) === strtolower($adminMail)) {
+        install_fail('the editor and administrator emails must differ');
     }
 
     $adminLanguage = (string) ($options['admin-language']
@@ -226,26 +226,26 @@ if ($demo) {
         install_fail('--admin-language must be en or sv');
     }
 
-    $clientPassword = bin2hex(random_bytes(16));
-    $staffPassword  = bin2hex(random_bytes(16));
+    $editorPassword = bin2hex(random_bytes(16));
+    $adminPassword  = bin2hex(random_bytes(16));
 
     $profile = [
-        'mode'                   => $empty ? 'empty' : 'fleet',
+        'mode'                   => $empty ? 'empty' : 'standard',
         'site_url'               => $siteUrl,
         'site_title'             => $siteTitle,
         'site_language'          => $language,
         'timezone'               => $timezone,
         'contact_email'          => $contact,
         'admin_default_language' => $adminLanguage,
-        'client' => [
-            'username' => $clientUser,
-            'email'    => $clientMail,
-            'password' => $clientPassword,
+        'editor' => [
+            'username' => $editorUser,
+            'email'    => $editorMail,
+            'password' => $editorPassword,
         ],
-        'staff' => [
-            'username' => $staffUser,
-            'email'    => $staffMail,
-            'password' => $staffPassword,
+        'admin' => [
+            'username' => $adminUser,
+            'email'    => $adminMail,
+            'password' => $adminPassword,
         ],
     ];
 }

@@ -480,7 +480,7 @@ function content_load_by_id_with_visibility(int $id, array $visible): ?array
 
 
 /**
- * Shape a stored row for the rest of the app.
+ * Shape a stored row for the rest of the CMS.
  */
 function content_from_row(array $row): array
 {

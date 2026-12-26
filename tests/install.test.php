@@ -7,8 +7,8 @@ declare(strict_types=1);
 |--------------------------------------------------------------------------
 |
 | Runs the real CLI in a subprocess against a temporary config and storage.
-| The default profile is the theme demo + two fleet accounts; --empty skips the
-| demo; --demo keeps the local demo users.
+| The default profile is the theme demo + an editor and administrator account;
+| --empty skips the demo; --demo keeps the local demo users.
 |
 */
 
@@ -81,10 +81,10 @@ function install_args(): array
         '--language=sv',
         '--timezone=Europe/Stockholm',
         '--contact-email=hello@example.test',
-        '--client-user=client',
-        '--client-email=client@example.test',
-        '--staff-user=staff',
-        '--staff-email=staff@example.test',
+        '--editor-user=editor',
+        '--editor-email=editor@example.test',
+        '--admin-user=admin',
+        '--admin-email=admin@example.test',
     ];
 }
 
@@ -113,10 +113,10 @@ function install_setting(PDO $pdo, string $key): ?string
     return $value === false ? null : (string) $value;
 }
 
-t('the default install seeds the theme demo and the two fleet accounts', function () {
+t('the default install seeds the theme demo and the two accounts', function () {
     $repoConfig = CMS_PATH . '/config.php';
     $before     = hash_file('sha256', $repoConfig);
-    $dir        = install_dir('fleet');
+    $dir        = install_dir('standard');
     $configFile = install_config($dir);
 
     $run = install_run($configFile, install_args());
@@ -126,34 +126,35 @@ t('the default install seeds the theme demo and the two fleet accounts', functio
 
     $result = json_decode($run['stdout'], true);
     assert_true(is_array($result), 'the result is JSON');
-    assert_eq('fleet', $result['mode']);
+    assert_eq('standard', $result['mode']);
     assert_eq('https://example.test', $result['site_url']);
     assert_true((int) $result['content'] > 0, 'the theme demo was imported');
     assert_eq('page:home', $result['homepage']);
 
     $byUser = array_column($result['users'], null, 'username');
-    assert_true(isset($byUser['client'], $byUser['staff']), 'the two accounts are reported');
-    assert_eq('editor', $byUser['client']['role']);
-    assert_eq('admin', $byUser['staff']['role']);
-    assert_true(strlen((string) $byUser['client']['password']) >= 16, 'the client password is generated');
-    assert_true(strlen((string) $byUser['staff']['password']) >= 16, 'the staff password is generated');
+    assert_true(isset($byUser['editor'], $byUser['admin']), 'the two accounts are reported');
+    assert_eq('editor', $byUser['editor']['role']);
+    assert_eq('admin', $byUser['admin']['role']);
+    assert_true(strlen((string) $byUser['editor']['password']) >= 16, 'the editor password is generated');
+    assert_true(strlen((string) $byUser['admin']['password']) >= 16, 'the administrator password is generated');
 
     assert_eq(true, install_config_array($configFile)['setup_completed'] ?? null, 'the loaded config is marked complete');
     assert_eq($before, hash_file('sha256', $repoConfig), 'the repo config was not touched');
 
     $pdo = install_db($dir);
     assert_eq(2, (int) $pdo->query('SELECT COUNT(*) FROM users')->fetchColumn(), 'exactly two users');
-    assert_eq(0, (int) $pdo->query("SELECT COUNT(*) FROM users WHERE username IN ('admin','editor','author')")->fetchColumn(), 'no demo users');
+    assert_eq(0, (int) $pdo->query("SELECT COUNT(*) FROM users WHERE username = 'author'")->fetchColumn(), 'no author demo user');
+    assert_eq(0, (int) $pdo->query('SELECT COUNT(*) FROM users WHERE last_login IS NOT NULL')->fetchColumn(), 'the generated accounts are not pre-signed-in');
 
     $users = $pdo->query('SELECT username, role FROM users ORDER BY username')->fetchAll();
-    assert_eq('client', $users[0]['username']);
-    assert_eq('editor', $users[0]['role']);
-    assert_eq('staff', $users[1]['username']);
-    assert_eq('admin', $users[1]['role']);
+    assert_eq('admin', $users[0]['username']);
+    assert_eq('admin', $users[0]['role']);
+    assert_eq('editor', $users[1]['username']);
+    assert_eq('editor', $users[1]['role']);
 
     $hashStmt = $pdo->prepare('SELECT password_hash FROM users WHERE username = :username');
 
-    foreach (['client', 'staff'] as $username) {
+    foreach (['admin', 'editor'] as $username) {
         $hashStmt->execute(['username' => $username]);
         assert_true(
             password_verify((string) $byUser[$username]['password'], (string) $hashStmt->fetchColumn()),
@@ -258,8 +259,8 @@ t('usage and account errors exit 2 without creating a database', function () {
     $assertNoDatabase();
 
     $duplicate = array_map(
-        static fn(string $arg): string => str_starts_with($arg, '--staff-email=')
-            ? '--staff-email=client@example.test'
+        static fn(string $arg): string => str_starts_with($arg, '--admin-email=')
+            ? '--admin-email=editor@example.test'
             : $arg,
         install_args()
     );

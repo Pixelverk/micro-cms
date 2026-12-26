@@ -1,6 +1,6 @@
 # Micro CMS request contract for Caddy v2.
 #
-# Import inside the app's site block, after the app sets root:
+# Import inside your site block, after root is set:
 #
 #   example.com {
 #       root * /srv/micro-cms/current
@@ -10,9 +10,10 @@
 # PHP_FPM_SOCKET must be in Caddy's environment, for example:
 #   PHP_FPM_SOCKET=/run/php/php8.3-fpm.sock
 #
-# The app owns hosts, TLS, root, logs and reloads. The CMS owns this contract.
-# /admin/sso is POST-only and the token travels in the body, never the URL; the
-# app keeps the path out of query-string access logging as defence in depth.
+# The enclosing site block owns hosts, TLS, root, logs and reloads. This
+# fragment owns only this request contract.
+# /admin/sso is POST-only and the token travels in the body, never the URL; keep
+# the path out of query-string access logging as defence in depth.
 
 route {
     # PHP under public asset directories is never executable.
@@ -23,7 +24,7 @@ route {
     @blocked path /core/* /storage/* /bin/* /deploy/* /tests/* /config.php /config.example.php
     respond @blocked 404
 
-    # Dotfiles, including .git and .env. ACME lives in the app's TLS config.
+    # Dotfiles, including .git and .env. ACME lives in the site block's TLS config.
     @dotfiles path_regexp dotfiles "(^|/)\."
     respond @dotfiles 404
 

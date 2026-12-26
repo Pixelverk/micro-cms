@@ -502,7 +502,7 @@ function setup_forms(PDO $pdo): void
 function setup_users(PDO $pdo, array $profile): array
 {
     $now  = time();
-    $mode = (string) ($profile['mode'] ?? 'fleet');
+    $mode = (string) ($profile['mode'] ?? 'standard');
     $users = [];
 
     if ($mode === 'demo') {
@@ -513,8 +513,8 @@ function setup_users(PDO $pdo, array $profile): array
         ];
     } else {
         $accounts = [
-            ['client', $profile['client'] ?? [], 'editor'],
-            ['staff',  $profile['staff'] ?? [],  'admin'],
+            ['editor', $profile['editor'] ?? [], 'editor'],
+            ['admin',  $profile['admin'] ?? [],  'admin'],
         ];
 
         foreach ($accounts as [$label, $account, $role]) {
@@ -663,17 +663,17 @@ function setup_mark_completed(string $configFile): bool
  * Run one install.
  *
  * Modes:
- *   fleet  theme demo + two fleet accounts; CLI settings win after the demo
- *   empty  no demo, no homepage; two fleet accounts
- *   demo   theme demo + the three local demo users
+ *   standard  theme demo + editor and admin accounts; CLI settings win after the demo
+ *   empty     no demo, no homepage; editor and admin accounts
+ *   demo      theme demo + the three local demo users
  *
  * @return array<string, mixed>
  */
 function setup_install(array $profile): array
 {
-    $mode = (string) ($profile['mode'] ?? 'fleet');
+    $mode = (string) ($profile['mode'] ?? 'standard');
 
-    if (!in_array($mode, ['fleet', 'empty', 'demo'], true)) {
+    if (!in_array($mode, ['standard', 'empty', 'demo'], true)) {
         throw new RuntimeException("Unknown install profile '{$mode}'.", 2);
     }
 
@@ -719,8 +719,8 @@ function setup_install(array $profile): array
             $warnings = $import['warnings'];
         }
 
-        if ($mode === 'fleet') {
-            // The demo's site title is "Awesome site"; the provisioned site's
+        if ($mode === 'standard') {
+            // The demo's site title is "Awesome site"; the installed site's
             // environment settings win.
             save_settings([
                 'site_title'             => (string) ($profile['site_title'] ?? ''),

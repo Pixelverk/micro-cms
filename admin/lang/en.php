@@ -1100,7 +1100,7 @@ return [
     'health_backup_unknown_error' => 'Unknown error.',
     'health_sqlite_journal' => 'SQLite journal',
     'health_sqlite_journal_ok' => 'WAL is enabled, so readers do not block the writer.',
-    'health_sqlite_journal_warn' => 'journal_mode is :mode; WAL is the fleet default.',
+    'health_sqlite_journal_warn' => 'journal_mode is :mode; WAL is the default.',
     'health_sqlite_journal_fix' => 'Use local disk so SQLite can enable WAL.',
     'health_db_group_write' => 'Database group write',
     'health_db_group_write_ok' => 'data.sqlite and its WAL sidecars are group-writable (or absent).',

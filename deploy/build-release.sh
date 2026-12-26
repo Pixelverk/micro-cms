@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-# Build the runtime template the app provisions from.
+# Build a runtime release template.
 #
 #   CMS_TEMPLATE_DIR=/srv/templates/site ./deploy/build-release.sh
 #

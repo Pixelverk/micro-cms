@@ -165,11 +165,11 @@ $setupComplete = ($config['setup_completed'] ?? false) === true;
 $needsInstall  = in_array($dbState, ['missing', 'empty', 'partial'], true);
 $production    = ($config['env'] ?? 'production') === 'production';
 
-// A production request never installs, deletes or repairs the database. The
-// app provisions the site and flips setup_completed through the CLI; until that
-// has happened (or when the file is missing/empty/partial), this is a 503. A
-// stale database continues below so migrate_before_read()/migrate_run() can
-// upgrade it or show the database-problem page.
+// A production request never installs, deletes or repairs the database. Run
+// bin/install.php to create it and flip setup_completed; until that has
+// happened (or when the file is missing/empty/partial), this is a 503. A stale
+// database continues below so migrate_before_read()/migrate_run() can upgrade
+// it or show the database-problem page.
 if ($production && (!$setupComplete || $needsInstall)) {
     http_response_code(503);
     header('Retry-After: 60');

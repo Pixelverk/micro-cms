@@ -50,7 +50,6 @@ This file is the overview. Each audience has its own guide with the detail:
 * [`DEVELOPERS.md`](DEVELOPERS.md) – for working on the CMS itself: the request
   lifecycle, modules, data model, admin and testing.
 * [`AGENTS.md`](AGENTS.md) – the rules and conventions a change must respect.
-* [`plan.md`](plan.md) – the plan of record: what is next.
 
 The same editor and theme-developer material is available inside the CMS at
 **Help → Documentation** (`/admin/docs`).
@@ -93,10 +92,9 @@ The componentName.php basically decides:
 * Imagick module (for image conversions)
 * Zip support for the static export and backups: the `zip` extension (preferred) or `phar`
 * File write permissions for `storage/`
-* Apache 2.4 with `.htaccess`, or Caddy 2 + PHP-FPM. Caddy is the fleet target;
-  its request contract is `deploy/caddy/site.caddy`. In the fleet, the app's
-  Caddy site block owns hosts, TLS and `root`; the CMS fragment owns only the
-  request contract.
+* Apache 2.4 with `.htaccess`, or Caddy 2 + PHP-FPM. The Caddy request contract
+  is `deploy/caddy/site.caddy`. In a Caddy deployment the site block owns the
+  host, TLS and `root`; the imported fragment owns only the request contract.
 
 ---
 
@@ -129,15 +127,17 @@ Demo accounts, one per role. The password is the username:
 * `editor` / `editor` — editor
 * `author` / `author` — author
 
-These three belong to `--demo` and the local web installer. A fleet install
-(`bin/install.php` without `--demo`) creates the two real accounts instead.
+These three belong to `--demo` and the local web installer. The default CLI
+install (`bin/install.php` without `--demo`) creates an editor and an
+administrator account instead.
 
 ---
 
 ## Install and deploy
 
-The fleet path is a headless install from a prepared release. The app owns the
-host block, TLS, `root` and reloads; the CMS ships the request contract.
+For server installs, `bin/install.php` performs a headless install from a
+prepared release. Your web server owns the host block, TLS, `root` and
+reloads; the CMS ships the request contract.
 
 ### Build a release
 
@@ -153,12 +153,11 @@ The output must be empty or new. `CMS_RELEASE_VERSION` can stamp a different
 docs, references, `.git` and the build script never enter the release.
 
 Tag every published release with its version (for example `v0.2.0`). The
-self-hosted **System → Updates** page lists those tags from the public
-repository; untagged commits and the default branch are never offered.
+**System → Updates** page lists those tags from the public repository; untagged
+commits and the default branch are never offered.
 
-Write the site's `config.php` from `config.example.php` (the app owns this,
-including both signing secrets), then run the installer with an absolute
-`CMS_CONFIG_FILE`:
+Write the site's `config.php` from `config.example.php` and set both signing
+secrets, then run the installer with an absolute `CMS_CONFIG_FILE`:
 
 ```bash
 CMS_CONFIG_FILE=/srv/micro-cms/site/config.php \
@@ -168,19 +167,20 @@ php /srv/micro-cms/site/bin/install.php \
   --language=sv \
   --timezone=Europe/Stockholm \
   --contact-email=hello@example.com \
-  --client-user=client --client-email=client@example.com \
-  --staff-user=staff   --staff-email=staff@example.com
+  --editor-user=editor --editor-email=editor@example.com \
+  --admin-user=admin   --admin-email=admin@example.com
 ```
 
 The default profile imports the active theme's demo, sets the CLI environment
-settings last, and creates the two fleet accounts — `client` (editor, the site
-owner) and `staff` (admin, the operator). It prints one JSON object with the
-generated passwords. Store them securely and change them when handing over.
+settings last, and creates an editor account (role editor) and an
+administrator account (role administrator). It prints one JSON object with
+the generated passwords. Store them securely and change them when handing
+over.
 
 * `--empty` installs the baseline with no demo and no homepage. `/` remains the
   404 fallback until the first page is published and set in Settings.
 * `--demo` is the local profile: the theme demo plus the three demo users.
-  Do not use it for a fleet site.
+  Do not use it on a public site.
 * A theme with no demo installs empty with a warning; a broken demo fails the
   install and leaves no half-installed database.
 * The installer refuses an existing database (exit 3) and leaves no database
@@ -188,10 +188,11 @@ generated passwords. Store them securely and change them when handing over.
   (config/permissions), 5 (database/schema) and 6 (theme demo).
 
 The PHP-FPM user needs write access to the site's `storage/`. The installer
-creates the directories `0775` with `umask 0002`, marks the database `0664`,
-and the app writes `config.php` `0640`. Set the FPM pool's `UMask=0002` and make
-the site directories setgid so the database, cache, sessions and WAL files stay
-group-writable. Health reports the modes it can see.
+creates the directories `0775` with `umask 0002` and marks the database `0664`.
+Set the FPM pool's `UMask=0002` and make the site directories setgid so the
+database, cache, sessions and WAL files stay group-writable. Health reports the
+modes it can see. Keep `config.php` readable only by the web server user (for
+example `0640`).
 
 ### Upgrade
 
@@ -202,10 +203,10 @@ CMS_TEMPLATE_DIR=/srv/micro-cms/templates/0.2.0 \
 
 The script rsyncs the prepared release into the site with `--delete`, keeping
 `config.php`, `storage/` and `theme/`, prints the old and new VERSION, and does
-**not** reload Caddy or PHP-FPM. Reload them from the app. If OPcache has
+**not** reload Caddy or PHP-FPM. Reload them yourself. If OPcache has
 `validate_timestamps=0`, reload FPM after writing config as well.
 
-### Self-hosted updates
+### Admin updates
 
 An administrator can install a release from **System → Updates** in the admin:
 upload a release zip (built by `deploy/build-release.sh`, or a tagged
@@ -224,12 +225,11 @@ from Utilities.
 This path needs the PHP `zip` or `phar` extension; the GitHub source also needs
 a working HTTPS client. The PHP user must be able to write the site root and
 the release-owned paths; if it cannot, the update fails before swapping.
-Fleet installs keep using the control-plane release path.
 
 ### Canonical origin
 
 `site_url` is the canonical origin; `config.url` is only the path prefix for a
-subfolder install. At cutover:
+subfolder install. To set or change it:
 
 ```bash
 CMS_CONFIG_FILE=/srv/micro-cms/site/config.php \
@@ -237,15 +237,14 @@ CMS_CONFIG_FILE=/srv/micro-cms/site/config.php \
 ```
 
 The command validates the origin, saves `site_url`, clears the HTML cache and
-regenerates the sitemap; it does not rewrite `config.php`. The app must update
-its own `cms_url` at the same time and set both before exposing the public host.
-The Settings page uses the same validation and refresh.
+regenerates the sitemap; it does not rewrite `config.php`. The Settings page
+uses the same validation and refresh.
 
 ### Caddy + PHP-FPM
 
-[`deploy/caddy/README.md`](deploy/caddy/README.md) has the interface, the app
-fragment example, the PHP-FPM contract and the curl matrix.
-[`deploy/caddy/site.caddy`](deploy/caddy/site.caddy) assumes the app block sets
+[`deploy/caddy/README.md`](deploy/caddy/README.md) has the interface, the
+site-block example, the PHP-FPM contract and the curl matrix.
+[`deploy/caddy/site.caddy`](deploy/caddy/site.caddy) assumes your site block sets
 `root` and that `PHP_FPM_SOCKET` is in Caddy's environment. It blocks `core/`,
 `storage/`, `bin/`, `deploy/`, `tests/`, both config files, dotfiles and asset
 PHP, serves only the public assets and routes everything else to `index.php`.
@@ -270,15 +269,14 @@ the normal password login remains the fallback. The exact token format is in
 1. Build the release, write `config.php` from `config.example.php`, and install
    with the theme demo (default) or `--empty`.
 2. Sign in and replace the demo Home/pages, media, menus and taxonomies with the
-   client's content. Publish the homepage and confirm it in Settings.
+   site's content. Publish the homepage and confirm it in Settings.
 3. Check `/`, `/admin/login`, the menus, forms, `/sitemap.xml` and
    `/robots.txt` on the staging origin.
-4. Run `bin/set-site-url.php https://public.example` and update the app's
-   `cms_url` while still on staging.
+4. Run `bin/set-site-url.php https://public.example` while still on staging.
 5. Point DNS and TLS at the site; reload Caddy/PHP-FPM; re-run the Caddy or
    Apache matrix from `deploy/caddy/README.md`.
-6. Remove any `--demo` users, change the two fleet passwords after handover,
-   and take a backup.
+6. Remove any `--demo` users, change the two generated account passwords after
+   handover, and take a backup.
 
 ---
 
@@ -328,8 +326,8 @@ the normal password login remains the fallback. The exact token format is in
 * Full backup download: the whole site — code, database, media library and sitemap — as a zip, for moving it to another server
 * Scheduled local backups with retention, listed under Utilities with download and delete, plus Health reporting of the last attempt
 * Restore Data from a local backup or uploaded archive, with archive validation, a safety backup, a restore lock and a forced sign-out
-* Headless CLI installer with the theme-demo, `--empty` and `--demo` profiles, plus two fleet accounts
-* Prepared releases, `bin/upgrade.sh` and the `site_url` cutover command
+* Headless CLI installer with the theme-demo, `--empty` and `--demo` profiles, plus editor and administrator accounts
+* Prepared releases, `bin/upgrade.sh` and the `site_url` command
 * Optional POST SSO for existing accounts, with a single-use HMAC token and local passwords as the fallback
 * Caddy + PHP-FPM request contract, with Apache `.htaccess` parity
 * In-app documentation for editors and theme developers
@@ -337,11 +335,11 @@ the normal password login remains the fallback. The exact token format is in
 
 ### Planned
 
-The plan of record is [`plan.md`](plan.md). The previous completed plan is [`old-plan-2.md`](old-plan-2.md); the original programme, including the deferred multi-language design, is [`old-plan.md`](old-plan.md).
+No further phases are planned.
 
 ### Maybe
 
-Unscheduled ideas are listed under Backlog in [`plan.md`](plan.md).
+No separate backlog is tracked in the repository; open an issue to propose a change.
 
 ---
 

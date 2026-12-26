@@ -1,21 +1,21 @@
 # Caddy + PHP-FPM
 
-Caddy is the fleet target; Apache with `.htaccess` remains supported. The app
-owns the host blocks, TLS, `root`, access logs and reloads. This directory owns
-the request contract inside the site block.
+Caddy + PHP-FPM is supported; Apache with `.htaccess` remains supported. Your
+Caddy site block owns the host, TLS, `root`, access logs and reloads. This
+directory supplies the request contract imported into the site block.
 
 ## Interface
 
 | Value | Owner | Meaning |
 | --- | --- | --- |
-| `root` | app fragment | The site release, e.g. `/srv/micro-cms/current` |
+| `root` | site block | The site release, e.g. `/srv/micro-cms/current` |
 | `PHP_FPM_SOCKET` | Caddy environment | Full socket path, e.g. `/run/php/php8.3-fpm.sock` |
 
 Set `PHP_FPM_SOCKET` in the Caddy service environment, not in the site file.
 The fragment uses `unix/{$PHP_FPM_SOCKET}`, which produces the usual
 `unix//run/php/...` address for an absolute socket path.
 
-Example app fragment:
+Example site block:
 
 ```caddyfile
 example.com {
@@ -25,26 +25,26 @@ example.com {
 ```
 
 If `current` is a symlink, the fragment's `resolve_root_symlink` makes PHP-FPM
-resolve the active release. The symlink must be swapped before a reload by the
-app; the CMS never reloads Caddy or PHP-FPM.
+resolve the active release. Swap the symlink before a reload; the CMS never
+reloads Caddy or PHP-FPM.
 
 ## PHP-FPM contract
 
 * Caddy's user must be in the FPM socket's group (or use a socket both can read).
 * Set `UMask = 0002` in the FPM pool. The site's `storage/` and its
   `cache/`, `sessions/`, `media/`, `logs/` and `imports/` directories are setgid
-  (for example `2775`) with the staff/deploy group. The installer chmods the
+  (for example `2775`) with the site group. The installer chmods the
   database to `0664`; Health reports the database, WAL and SHM group-write
   state, and the journal mode.
-* The fragment sets `env HTTPS on`. The app therefore issues `Secure` session
+* The fragment sets `env HTTPS on`. The CMS therefore issues `Secure` session
   cookies and `https` canonical URLs. Do not terminate TLS somewhere else
   without arranging an equivalent HTTPS signal.
-* `REMOTE_ADDR` is passed by Caddy from the client. The app's throttling and
+* `REMOTE_ADDR` is passed by Caddy from the client. The CMS's throttling and
   analytics use it; do not replace it with a header from an untrusted proxy.
-* If OPcache has `validate_timestamps=0`, reload FPM after the provisioner
-  writes `config.php`. The app cannot make FPM see a new config otherwise.
-* The app owns `/admin/sso` query-log handling. The POST token is in the body;
-  keep form/response bodies and `/admin/sso` query strings out of access logs.
+* If OPcache has `validate_timestamps=0`, reload FPM after changing
+  `config.php`. The CMS cannot make FPM see a new config otherwise.
+* The SSO POST token is in the body; keep form/response bodies and `/admin/sso`
+  query strings out of access logs.
 
 ## Validate
 
@@ -68,13 +68,13 @@ EOF
 caddy validate --config /tmp/micro-cms-Caddyfile
 ```
 
-The import path is the app's installed copy. `caddy fmt --diff` can format the
+The import path is your installed copy. `caddy fmt --diff` can format the
 complete test file.
 
 ## Manual matrix
 
-Use a provisioned site with the theme demo (or another published home page).
-`BASE` is the site's HTTPS origin.
+Use a site with the theme demo (or another published home page). `BASE` is the
+site's HTTPS origin.
 
 ```bash
 BASE=https://example.com

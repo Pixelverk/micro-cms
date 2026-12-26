@@ -4,7 +4,7 @@
  * Loaded only inside the admin editor's preview document, after the theme and
  * component styles. The wrapper is emitted by render_components() in editor
  * mode; it carries the component path and label. Keep this file free of theme
- * tokens: the preview document loads the tenant's CSS, not the admin's.
+ * tokens: the preview document loads the theme's CSS, not the admin's.
  */
 
 .cms-editor-section {

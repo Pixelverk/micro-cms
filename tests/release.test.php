@@ -3,11 +3,11 @@ declare(strict_types=1);
 
 /*
 |--------------------------------------------------------------------------
-| Release, upgrade and cutover
+| Release, upgrade and site URL
 |--------------------------------------------------------------------------
 |
 | Builds a runtime template from the working tree, upgrades a temp site from
-| it, and runs the site_url cutover command against a real temp install.
+| it, and runs the site_url command against a real temp install.
 |
 */
 
@@ -95,7 +95,7 @@ t('the release contains the runtime and excludes the rest', function () {
     }
 
     foreach ([
-        'config.php', 'tests', 'storage', 'plan.md', 'README.md', '.git',
+        'config.php', 'tests', 'storage', 'README.md', '.git',
         'deploy/build-release.sh',
     ] as $path) {
         assert_false(file_exists($template . '/' . $path), "release excludes {$path}");
@@ -154,10 +154,10 @@ t('set-site-url updates the canonical origin, cache and sitemap', function () {
         . ' ' . escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(CMS_PATH . '/bin/install.php')
         . ' ' . escapeshellarg('--site-url=https://staging.test')
         . ' ' . escapeshellarg('--site-title=Release site')
-        . ' ' . escapeshellarg('--client-user=client')
-        . ' ' . escapeshellarg('--client-email=client@example.test')
-        . ' ' . escapeshellarg('--staff-user=staff')
-        . ' ' . escapeshellarg('--staff-email=staff@example.test')
+        . ' ' . escapeshellarg('--editor-user=editor')
+        . ' ' . escapeshellarg('--editor-email=editor@example.test')
+        . ' ' . escapeshellarg('--admin-user=admin')
+        . ' ' . escapeshellarg('--admin-email=admin@example.test')
     );
 
     assert_true(is_file($dir . '/storage/data.sqlite'), 'the install created a database: ' . $installOutput);

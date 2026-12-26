@@ -137,7 +137,7 @@ function csp_nonce(): string
 /**
  * Start the session with hardened defaults.
  *
- * Session files live in storage/sessions so the app does not depend on the
+ * Session files live in storage/sessions so the CMS does not depend on the
  * host's (often read-only) PHP session directory. Tests point this elsewhere
  * by defining CMS_SESSION_PATH before boot.
  */

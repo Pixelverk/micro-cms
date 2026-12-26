@@ -60,7 +60,7 @@ function backup_entries(string $dbSnapshot): array
 
     // The loaded config may live outside the web root (CMS_CONFIG_FILE). The
     // archive still carries it as config.php, but the secret scrub must read
-    // the file the app actually uses.
+    // the file the CMS actually uses.
     $configFile = config_file_path();
 
     if (is_file($configFile)) {

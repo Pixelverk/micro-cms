@@ -1,8 +1,8 @@
 # Micro CMS — developer guide
 
 Orientation for someone about to change this codebase. It describes how the
-pieces fit and where to put a change; `README.md` is the product view,
-`AGENTS.md` is the short rulebook, and `plan.md` is the plan of record.
+pieces fit and where to put a change; `README.md` is the product view and
+carries the planned note, and `AGENTS.md` is the short rulebook.
 
 ---
 
@@ -16,7 +16,7 @@ The constraints are deliberate and are not an invitation to modernise:
 * **SQLite** through PDO. No ORM.
 * **Apache** with `.htaccess` and **Caddy** with
   `deploy/caddy/site.caddy`; every request routes through `index.php`. Caddy +
-  PHP-FPM is the fleet target; Apache remains supported.
+  PHP-FPM is a supported target; Apache remains supported.
 * **No build step, no bundler, no CDN.** Assets are plain files shipped in the
   repo.
 * All functions are **global** and grouped by area. A new helper gets a
@@ -24,8 +24,9 @@ The constraints are deliberate and are not an invitation to modernise:
 * **Imagick** is a real requirement (image variants and LQIP placeholders).
   The `zip` extension is optional; a Phar fallback covers it.
 
-Target runtime is PHP 8.0+. Apache shared hosting is supported; the fleet runs
-Caddy + PHP-FPM from a prepared release. The suite is still `php tests/run.php`.
+Target runtime is PHP 8.0+. Apache shared hosting and Caddy + PHP-FPM are
+supported; a prepared release can be deployed with `bin/upgrade.sh`. The suite
+is still `php tests/run.php`.
 
 ---
 
@@ -55,7 +56,7 @@ Two ideas carry most of the design:
 ```text
 index.php                 front controller (installer, cache firebreak, dispatch)
 config.php                env, url, session/security, cache lifetime, retention
-config.example.php        provisioner's full config template
+config.example.php        full config template
 VERSION                   release version
 .htaccess                 Apache request contract (see §4)
 bin/                      install.php, set-site-url.php, upgrade.sh
@@ -144,12 +145,11 @@ contract:
 * Everything else goes to `index.php`, preserving the query string.
 
 Caddy answers blocked paths with 404, Apache with 403, and `tests/router.php`
-with 403. Apache allows `/.well-known/` for Certbot; Caddy's TLS is owned by the
-app fragment. In the fleet, the app's site block owns the host, TLS, `root`,
-logs and reloads; the imported CMS fragment owns only this contract. It sets
-`HTTPS` for PHP, keeps `REMOTE_ADDR` as Caddy provides it, and uses
-`resolve_root_symlink` for a `current` symlink. `PHP_FPM_SOCKET` is a Caddy
-environment value.
+with 403. Apache allows `/.well-known/` for Certbot; Caddy's TLS is configured
+in the site block. The site block owns the host, TLS, `root`, logs and reloads;
+the imported CMS fragment owns only this contract. It sets `HTTPS` for PHP,
+keeps `REMOTE_ADDR` as Caddy provides it, and uses `resolve_root_symlink` for a
+`current` symlink. `PHP_FPM_SOCKET` is a Caddy environment value.
 
 `php -S` ignores `.htaccess`, so local development uses `tests/router.php`,
 which mirrors both production contracts.
@@ -164,8 +164,8 @@ which mirrors both production contracts.
    incomplete install is a 503 and nothing is deleted. Locally the web installer
    (`setup_web_run()`) replaces only `missing`/`empty`/`partial` (including
    `-wal`/`-shm`) and installs the demo; a database with core tables is `stale`
-   and goes through `migrate_before_read()` instead. The fleet never uses the
-   web installer: `bin/install.php` provisions a fresh site.
+   and goes through `migrate_before_read()` instead. The web installer is
+   local-only; `bin/install.php` installs a fresh site from the CLI.
 3. **Cache firebreak.** An anonymous `GET` with no session cookie, no
    `?preview`, not `/admin` or `/media`, not search, page ≤ 1, and no publish
    check due is served straight from `storage/cache/<path>.html` if it is
@@ -207,9 +207,10 @@ implementation behind the web and CLI entry points. The shared functions are
 `setup_mark_completed()`, `setup_install()` and `setup_web_run()`.
 
 * `setup_install()` takes a profile:
-  * `fleet` — the active theme's demo, then the CLI environment settings last
+  * `standard` — the active theme's demo, then the CLI environment settings last
     (site title/URL/language/timezone/contact/admin language, so they override
-    the demo title); two accounts: `client` (editor) and `staff` (admin).
+    the demo title); two accounts: `editor` (role editor) and `admin` (role
+    administrator).
   * `empty` — the baseline from the theme manifest, no demo and no homepage;
     the two accounts.
   * `demo` — the theme demo and the three local demo users.
@@ -218,7 +219,7 @@ implementation behind the web and CLI entry points. The shared functions are
   installs empty; a broken demo fails the install (exit 6) and removes the
   database, so there is no half-install.
 * Accounts get random passwords (returned only in the CLI JSON), distinct
-  usernames/emails, and `last_login = NULL` for the fleet profile. The demo
+  usernames/emails, and `last_login = NULL` for the standard profile. The demo
   profile uses the username as the password and marks them
   `last_login = now`.
 * `setup_mark_completed()` uses the loaded config path, rewrites only the
@@ -234,10 +235,10 @@ implementation behind the web and CLI entry points. The shared functions are
   database/schema, 6 theme demo.
 * `bin/install.php` requires an absolute `CMS_CONFIG_FILE`, reads the existing
   writable config, generates the passwords, calls `setup_install()`, and prints
-  one JSON object. The app owns the config/secrets and the reload; the CMS only
-  flips `setup_completed`.
+  one JSON object. The operator supplies `config.php` and its secrets; the
+  installer only flips `setup_completed`.
 
-### Release, upgrade and cutover
+### Release and upgrade
 
 `deploy/build-release.sh` takes an empty/new `CMS_TEMPLATE_DIR` and copies the
 explicit manifest: `index.php`, `admin/`, `core/`, `theme/`, `bin/`,
@@ -248,9 +249,9 @@ fails if a required path is missing. `CMS_RELEASE_VERSION` may stamp the staged
 
 `bin/upgrade.sh` rsyncs the prepared release into the site with `--delete`,
 preserving `config.php`, `storage/` and `theme/`, prints the old/new VERSION and
-does not reload Caddy/PHP-FPM. The app reloads them and updates `cms_url`.
+does not reload Caddy/PHP-FPM. Reload them yourself after upgrading.
 
-The self-hosted **System → Updates** page (`admin/updates.php`) uses the same
+The **System → Updates** page (`admin/updates.php`) uses the same
 release-owned paths from an uploaded archive or a version tag of the public
 GitHub repository. `update_archive_plan()` validates the archive, accepts the
 release at the archive root or under one top-level folder, and ignores
@@ -264,9 +265,7 @@ release so the GitHub source can list it.
 The canonical origin is `site_url`; `config.url` remains the path prefix for a
 subfolder install. `bin/set-site-url.php` validates the origin, saves the
 setting, clears the HTML cache and regenerates the sitemap; it never rewrites
-`config.php`. Settings performs the same validation and sitemap refresh. The
-app must update its own `cms_url` at the same time and set both before the
-public host is exposed.
+`config.php`. Settings performs the same validation and sitemap refresh.
 
 ### SSO handoff
 
@@ -785,11 +784,11 @@ CMS_CONFIG_FILE="$PWD/tests/config.server.php" \
   php -S 127.0.0.1:8080 tests/router.php
 ```
 
-First run: the fleet uses `bin/install.php` with an absolute `CMS_CONFIG_FILE`
-(theme demo + `client`/`staff`; `--empty` for no content; `--demo` for local
-work). The local web installer still runs when `setup_completed => false` and
-uses the three demo logins `admin`/`admin`, `editor`/`editor`,
-`author`/`author`.
+First run: a site can be installed from the CLI with `bin/install.php` and an
+absolute `CMS_CONFIG_FILE` (theme demo + editor and administrator accounts;
+`--empty` for no content; `--demo` for local work). The local web installer
+still runs when `setup_completed => false` and uses the three demo logins
+`admin`/`admin`, `editor`/`editor`, `author`/`author`.
 
 ---
 
@@ -822,7 +821,7 @@ Full steps are in `AGENTS.md`; the essentials:
   `umask 0002`, directories `0775`, the database `0664` and `config.php`
   `0640`; PHP-FPM needs `UMask=0002` and setgid site directories for WAL, cache
   and session files it creates later. The config's other secrets belong to the
-  provisioner, not the installer.
+  operator, not the installer.
 * **`url()` reads the global `$config`**, not `config()`. `index.php` sets it;
   prefer `config()` for new config reads.
 * **Cache decisions live in more than one place.** A new query-driven view must
@@ -843,8 +842,5 @@ Full steps are in `AGENTS.md`; the essentials:
 | --- | --- |
 | `README.md` | Product description, requirements, shipped features |
 | `AGENTS.md` | The rules and step-by-step for common changes |
-| `plan.md` | The single plan of record (what is next) |
-| `old-plan-2.md` | The previous completed plan; history, do not extend |
-| `old-plan.md` | The original completed programme; history, do not extend |
 | `tests/README.md` | Test isolation and the local-server recipe |
 | `/admin/docs` | In-app guide, with separate editor and theme-developer tabs |

@@ -742,7 +742,7 @@ function restore_remove_path(string $path): bool
  * Best-effort WAL mode for a restored database snapshot.
  *
  * VACUUM INTO (the snapshot in every backup) produces a delete-journal file.
- * The app's normal mode is WAL; preparing the extracted copy keeps Health and
+ * The CMS's normal mode is WAL; preparing the extracted copy keeps Health and
  * uploads consistent after a restore while still allowing a filesystem that
  * refuses WAL.
  */
