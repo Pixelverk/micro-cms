@@ -121,6 +121,12 @@ such as Product, Review or Offer belong to the component that renders the data
 (§5). `false` or an omitted `schema` key emits no JSON-LD and ignores component
 builders.
 
+The stock theme maps `blog_post` to `BlogPosting` and `portfolio_item` to
+`CreativeWork`. Its `team-member` component contributes `Person`, and its
+`services-section` contributes a `Service` for each child `feature-card`.
+`features-section` is left untyped so value-proposition cards are not marked as
+services.
+
 ### Content types
 
 ```php

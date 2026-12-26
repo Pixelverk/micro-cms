@@ -18,7 +18,12 @@ return [
     | an array can map the site entity, content types and layouts. The homepage
     | also carries the site entity (Organization by default).
     */
-    'schema' => true,
+    'schema' => [
+        'content_types' => [
+            'blog_post'      => 'BlogPosting',
+            'portfolio_item' => 'CreativeWork',
+        ],
+    ],
 
     /*
     |--------------------------------------------------------------------------
@@ -84,6 +89,7 @@ return [
                 'team-section',
                 'team-member',
                 'features-section',
+                'services-section',
                 'feature-card',
                 'cta-section',
                 'contact-section',

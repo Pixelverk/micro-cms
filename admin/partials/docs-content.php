@@ -202,6 +202,7 @@ function docs_content(): array
                         'returns one node, a list of nodes, or null; core adds @context and emits it with the page JSON-LD',
                         'runs only for components that render; editor previews never collect it',
                         'the stock breadcrumbs component reads theme_breadcrumb_trail() and contributes a BreadcrumbList only on layouts that render it',
+                        'the stock theme marks blog posts as BlogPosting, portfolio items as CreativeWork, team members as Person, and services sections as one Service per card',
                         "only mark up visible content; reviews and ratings must be genuine, and Google does not show self-review snippets for a business's own Organization or LocalBusiness page",
                     ]],
                 ],

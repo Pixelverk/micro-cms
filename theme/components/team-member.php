@@ -64,4 +64,31 @@ return [
     <?php
 },
 
+'structured_data' => function (array $props, array $page): ?array {
+    $name = trim((string) ($props['name'] ?? ''));
+
+    if ($name === '') {
+        return null;
+    }
+
+    $person = [
+        '@type' => 'Person',
+        'name'  => $name,
+    ];
+
+    $role = trim((string) ($props['role'] ?? ''));
+
+    if ($role !== '') {
+        $person['jobTitle'] = $role;
+    }
+
+    $image = resolve_image_value((string) ($props['image'] ?? ''), 512);
+
+    if ($image !== '') {
+        $person['image'] = absolute_url($image);
+    }
+
+    return $person;
+},
+
 ];

@@ -489,13 +489,13 @@ t('JSON-LD is emitted for a page when the theme enables it', function () {
     assert_contains('"@type":"WebPage"', $html);
     assert_contains('"url":"https://example.com/about"', $html);
 
-    // A blog post is an Article carrying its author and dates.
+    // A blog post is a BlogPosting carrying its author and dates.
     $article = seo_json_ld(seo_page([
         'type' => 'blog_post',
         'meta' => ['author' => 'Ada Lovelace'],
     ]));
 
-    assert_contains('"@type":"Article"', $article);
+    assert_contains('"@type":"BlogPosting"', $article);
     assert_contains('"@type":"Person"', $article);
     assert_contains('"name":"Ada Lovelace"', $article);
 });
@@ -685,6 +685,43 @@ t('a component builder may return several nodes', function () {
 
     seo_structured_data_reset();
     assert_not_contains('"@type":"Product"', seo_json_ld($page), 'nodes do not leak into the next page');
+});
+
+t('the stock theme adds its page and component schema', function () {
+    set_setting('site_url', 'https://example.com');
+    settings_cache_clear();
+
+    $post = load_content_by_slug('blog/welcome-to-our-blog');
+    assert_true(is_array($post), 'the demo blog post loads');
+    assert_contains('"@type":"BlogPosting"', render_page($post)['body']);
+
+    $project = load_content_by_slug('portfolio/project-one');
+    assert_true(is_array($project), 'the demo portfolio item loads');
+    assert_contains('"@type":"CreativeWork"', render_page($project)['body']);
+
+    $about = load_content_by_slug('about');
+    assert_true(is_array($about), 'the demo About page loads');
+    $aboutHtml = render_page($about)['body'];
+    assert_contains('"@type":"Person"', $aboutHtml);
+    assert_contains('"name":"Ibbie Eckart"', $aboutHtml);
+    assert_contains('"jobTitle":"Founder \u0026 CEO"', $aboutHtml);
+
+    $services = load_content_by_slug('services');
+    assert_true(is_array($services), 'the demo Services page loads');
+    $servicesHtml = render_page($services)['body'];
+    assert_contains('"@type":"Service"', $servicesHtml);
+    assert_contains('"name":"Strategy \u0026 Planning"', $servicesHtml);
+    assert_contains('"name":"Execution \u0026 Delivery"', $servicesHtml);
+
+    $home = load_content_by_slug('home');
+    assert_true(is_array($home), 'the demo homepage loads');
+    assert_not_contains(
+        '"@type":"Service"',
+        render_page($home)['body'],
+        'feature sections are not marked as services'
+    );
+
+    seo_structured_data_reset();
 });
 
 t('seo_validate_canonical() only accepts same-origin absolute URLs', function () {
