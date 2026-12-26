@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require __DIR__ . '/consent.php';
+
 /*
 |--------------------------------------------------------------------------
 | Render Full Page
@@ -28,6 +30,8 @@ function render_page(array $page): array
     ob_start();
     render_layout($layoutName, $page, $collectedJs, $collectedCss);
     $bodyContent = ob_get_clean();
+
+    $consentBar = render_consent_bar($page, $collectedJs, $collectedCss);
 
     $head = '';
 
@@ -132,6 +136,7 @@ function render_page(array $page): array
     }
 
     $html .= $bodyContent;
+    $html .= $consentBar;
     $html .= "</body>\n</html>";
 
     // Minify based on environment, defaults to 'production'
@@ -160,13 +165,22 @@ function render_page(array $page): array
 |--------------------------------------------------------------------------
 | Two raw snippets from Settings, placed just before the closing head and
 | body tags. Called after minify_html() on purpose: the snippets are code,
-| and the HTML minifier has no business touching them.
+| and the HTML minifier has no business touching them. The consent-gated
+| snippets follow the unconditional ones only after the visitor accepts.
 */
 function inject_site_scripts(string $html): string
 {
+    $header = (string) get_setting('header_scripts', '');
+    $footer = (string) get_setting('footer_scripts', '');
+
+    if (consent_gating_active() && consent_accepted()) {
+        $header .= "\n" . (string) get_setting('consent_header_scripts', '');
+        $footer .= "\n" . (string) get_setting('consent_footer_scripts', '');
+    }
+
     $placements = [
-        '</head>' => (string) get_setting('header_scripts', ''),
-        '</body>' => (string) get_setting('footer_scripts', ''),
+        '</head>' => $header,
+        '</body>' => $footer,
     ];
 
     foreach ($placements as $tag => $code) {

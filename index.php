@@ -134,7 +134,8 @@ if (!str_starts_with($path, '/admin')
     && !$publishCheckDue
 ) {
     require_once CORE_PATH . '/modules/platform/cache.php';
-    $cacheFile = cache_file_for($request);
+    require_once CORE_PATH . '/modules/platform/consent.php';
+    $cacheFile = cache_file_for($request, consent_candidate_variant());
 
     // The database only has to exist: a cache hit reads nothing from it, but a
     // missing or empty one means the installer still has to run.

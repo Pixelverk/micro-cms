@@ -50,7 +50,7 @@ function check_cache($request, $config)
         return false;
     }
 
-    $cacheFile = cache_file_for($request);
+    $cacheFile = cache_file_for($request, consent_cache_variant());
 
     if ($_SERVER['REQUEST_METHOD'] === 'GET'
         && file_exists($cacheFile)
@@ -130,7 +130,7 @@ function serve_fresh($request)
         && !$isArchivePage
         && !$isQueryView
     ) {
-        cache_write($request, $response['body']);
+        cache_write($request, $response['body'], consent_cache_variant());
     }
 
     // Traffic counting is deferred to a shutdown write. Signed-in users and

@@ -202,6 +202,7 @@ function bootstrap_core(): void
     // platform — the foundation every other module may call.
     require_once CORE_PATH . '/modules/platform/db.php';
     require_once CORE_PATH . '/modules/platform/settings.php';
+    require_once CORE_PATH . '/modules/platform/consent.php';
     require_once CORE_PATH . '/modules/platform/maintenance.php';
     require_once CORE_PATH . '/modules/platform/cache.php';
     require_once CORE_PATH . '/modules/platform/migrate.php';

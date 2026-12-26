@@ -607,7 +607,7 @@ rollback, but a content mistake or a lost database needs a quick, safe restore.
 
 # Track Q — Consent-aware scripts
 
-**Status:** planned.
+**Status:** Q1 shipped; Q2 planned.
 
 ## Why
 
@@ -640,19 +640,21 @@ says accepted. No optional snippet is ever present in the HTML before consent.
 
 * Add the two consent-gated header/footer script settings and a Settings group
   for the consent bar: an enable/disable setting (default: active only when a
-  gated field is non-empty), the policy-link URL and the banner wording source.
-  The existing header/footer fields and their behavior do not change. The new
+  gated field is non-empty), the policy-link URL and the banner wording next to
+  the gated script inputs. The wording covers the message, the accept/decline
+  labels and the policy link label, and is shared by all site languages. The
+  existing header/footer fields and their behavior do not change. The new
   fields are labelled in both language files with help explaining the split.
 * Add a first-party consent cookie with `accepted`/`declined` values, a
   one-year lifetime, `SameSite=Lax`, `Secure` on HTTPS and `Path=/`; it is
   readable by the public script so the bar can show only when needed. No
   third-party script is emitted before acceptance.
 * Render a small consent bar on public pages when gated scripts are configured:
-  the shipped theme gets a partial with theme-language text and a policy link;
-  a minimal core fallback covers themes without the partial. Accept sets the
-  cookie and reloads so the server can emit the gated snippets; Decline sets the
-  cookie and reloads so the bar is suppressed. This is the one reload a choice
-  requires. Public pages already assume JavaScript.
+  the shipped theme gets a partial and a minimal core fallback covers themes
+  without one. The message, button labels and policy link come from Settings.
+  Accept sets the cookie and reloads so the server can emit the gated snippets;
+  Decline sets the cookie and reloads so the bar is suppressed. This is the one
+  reload a choice requires. Public pages already assume JavaScript.
 * `inject_site_scripts()` checks the accepted state and inserts the gated
   snippets after the unconditional ones.
 * **Cache:** the page cache gains a consent variant when gated scripts are
@@ -671,10 +673,10 @@ says accepted. No optional snippet is ever present in the HTML before consent.
 * Add a **Cookie settings** link/button (theme helper/partial; shipped theme
   footer) that reopens the bar so a visitor can change their choice. Changing it
   updates the cookie and reloads; no account is involved.
-* Add banner wording in the shipped theme's language files and its CSS; theme
-  docs describe the partial, the language keys and the policy link. Add the
-  banner and privacy settings to `USERS.md`; the admin guide describes what
-  belongs in each script field.
+* Add the theme CSS for the consent bar and theme docs for the partial and the
+  policy link. The banner wording is in Settings. Add the consent and privacy
+  settings to `USERS.md`; the admin guide describes what belongs in each script
+  field.
 * Health reports whether consent gating is active and warns that the
   unconditional fields are still emitted before consent.
 * Verify: consent tests for the preferences link, theme partial/fallback and
@@ -696,9 +698,8 @@ says accepted. No optional snippet is ever present in the HTML before consent.
 * The consent bar is active when a gated field is non-empty, with an explicit
   disable setting if an operator wants to hide it. Recommended: active based on
   content, with a visible setting to turn it off.
-* Banner text comes from the theme's language files (developer/theme-owned),
-  with the policy link in Settings. If site-owner-editable wording is required,
-  that is a separate localized-settings change.
+* Banner wording and labels are shared site settings in the Consent group next
+  to the gated script inputs. Per-language wording remains a future extension.
 
 ---
 

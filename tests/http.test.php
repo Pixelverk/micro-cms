@@ -171,6 +171,35 @@ function http_preview_token(): string
     return $matches[1];
 }
 
+/**
+ * Request a public path with a temporary anonymous cookie jar.
+ *
+ * The jar holds the consent cookie only, with no session. A null choice sends
+ * no cookie at all.
+ */
+function http_with_consent(string $base, ?string $choice, string $path): array
+{
+    global $cookieJar;
+
+    $original = $cookieJar;
+    $jar = test_tmp_root() . '/consent-cookies-' . bin2hex(random_bytes(4)) . '.txt';
+    $lines = "# Netscape HTTP Cookie File\n";
+
+    if ($choice !== null) {
+        $lines .= "127.0.0.1\tFALSE\t/\tFALSE\t0\t" . consent_cookie_name() . "\t{$choice}\n";
+    }
+
+    file_put_contents($jar, $lines);
+    $cookieJar = $jar;
+
+    try {
+        return http('GET', $base . $path, true);
+    } finally {
+        $cookieJar = $original;
+        @unlink($jar);
+    }
+}
+
 function http_content_status(int $id): string
 {
     $stmt = db()->prepare("SELECT status FROM content WHERE id = :id");
@@ -561,6 +590,110 @@ t('the security baseline survives a cache hit', function () use ($base) {
 
     assert_contains('X-Cache: HIT', $headers, 'precondition: the page is cached');
     assert_contains('X-Content-Type-Options: nosniff', $headers, 'the firebreak carries the headers');
+});
+
+t('consent gating serves the right cache variant and never leaks gated scripts', function () use ($base) {
+    $keys = [
+        'consent_header_scripts',
+        'consent_footer_scripts',
+        'consent_banner_text',
+        'consent_accept_label',
+        'consent_decline_label',
+        'consent_policy_label',
+        'consent_policy_url',
+        'consent_bar_enabled',
+    ];
+    $old = [];
+
+    foreach ($keys as $key) {
+        $old[$key] = get_setting($key);
+    }
+
+    try {
+        save_settings([
+            'consent_header_scripts' => '<script id="cms-http-gated-head"></script>',
+            'consent_footer_scripts' => '<script id="cms-http-gated-foot"></script>',
+            'consent_banner_text'    => 'HTTP consent message',
+            'consent_accept_label'   => 'Allow optional',
+            'consent_decline_label'  => 'Deny optional',
+            'consent_policy_label'   => 'Policy',
+            'consent_policy_url'     => '/privacy/',
+            'consent_bar_enabled'    => true,
+        ]);
+        test_clear_cache_files();
+
+        [$status, $body, $headers] = http_with_consent($base, null, '/about/');
+        assert_eq(200, $status);
+        assert_contains('data-cms-consent-bar', $body, 'the bar is rendered without a choice');
+        assert_contains('HTTP consent message', $body, 'the configured wording is rendered');
+        assert_not_contains('cms-http-gated-head', $body, 'a visitor without a choice gets no gated script');
+        assert_not_contains('cms-http-gated-foot', $body, 'a visitor without a choice gets no gated footer script');
+        assert_true(is_file(cache_file_for('about')), 'the base cache variant is written');
+        assert_false(is_file(cache_file_for('about', 'accepted')), 'no accepted variant exists yet');
+        assert_not_contains('Set-Cookie', $headers, 'anonymous consent visits stay sessionless');
+
+        [$status, $body, $headers] = http_with_consent($base, null, '/about/');
+        assert_eq(200, $status);
+        assert_contains('X-Cache: HIT', $headers, 'the unaccepted variant is a cache hit');
+        assert_not_contains('cms-http-gated-head', $body);
+
+        [$status, $body] = http_with_consent($base, 'accepted', '/about/');
+        assert_eq(200, $status);
+        assert_contains('cms-http-gated-head', $body, 'an accepted visitor gets the gated header script');
+        assert_contains('cms-http-gated-foot', $body, 'an accepted visitor gets the gated footer script');
+        assert_true(is_file(cache_file_for('about', 'accepted')), 'the accepted cache variant is written');
+        assert_not_contains(
+            'cms-http-gated-head',
+            (string) file_get_contents(cache_file_for('about')),
+            'the base cache still has no gated script'
+        );
+
+        [$status, $body, $headers] = http_with_consent($base, 'accepted', '/about/');
+        assert_eq(200, $status);
+        assert_contains('X-Cache: HIT', $headers, 'the accepted variant is a cache hit');
+        assert_contains('cms-http-gated-head', $body);
+
+        [$status, $body] = http_with_consent($base, 'declined', '/about/');
+        assert_eq(200, $status);
+        assert_not_contains('cms-http-gated-head', $body, 'a declined visitor gets no gated script');
+        assert_not_contains('cms-http-gated-foot', $body, 'a declined visitor gets no gated footer script');
+        assert_contains(
+            'data-cms-consent-bar',
+            $body,
+            'the base variant carries the bar markup, suppressed by its script for a declined choice'
+        );
+
+        http_login($base);
+        [$status, $admin] = http('GET', $base . '/admin/');
+        assert_eq(200, $status);
+        assert_not_contains('data-cms-consent-bar', $admin, 'admin pages do not carry the public consent bar');
+        assert_not_contains('cms-http-gated-head', $admin, 'admin pages do not carry gated public scripts');
+
+        save_settings(['consent_header_scripts' => '', 'consent_footer_scripts' => '']);
+        test_clear_cache_files();
+
+        [$status, $body] = http_with_consent($base, 'accepted', '/about/');
+        assert_eq(200, $status);
+        assert_not_contains('cms-http-gated-head', $body, 'no gated script is emitted when no gated code is configured');
+        assert_not_contains('data-cms-consent-bar', $body, 'no bar is rendered when no gated code is configured');
+        assert_true(is_file(cache_file_for('about')), 'the base cache is written without gated scripts');
+        assert_false(
+            is_file(cache_file_for('about', 'accepted')),
+            'an accepted cookie does not create a cache variant without gated scripts'
+        );
+    } finally {
+        foreach ($old as $key => $value) {
+            if ($value === null) {
+                db()->prepare('DELETE FROM settings WHERE `key` = :key')->execute(['key' => $key]);
+            } else {
+                set_setting($key, $value);
+            }
+        }
+
+        load_settings(true);
+        test_clear_cache_files();
+        http_login($base);
+    }
 });
 
 t('uploaded media is served nosniff', function () use ($base) {

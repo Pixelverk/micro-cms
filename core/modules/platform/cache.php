@@ -7,7 +7,8 @@ declare(strict_types=1);
 |--------------------------------------------------------------------------
 |
 | Usage:
-| - cache_file_for('/about');    // Cache-file path for a request path
+| - cache_file_for('/about');              // Cache-file path for a request path
+| - cache_file_for('/about', 'accepted');  // Consent variant
 | - invalidate_cache();          // Clear all cached pages
 | - invalidate_cache('/about'); // Clear one page by path
 |
@@ -18,13 +19,15 @@ declare(strict_types=1);
  *
  * The single source of the cache-key rule. The reader (core/bootstrap/front.php)
  * and the invalidator below must agree on it, or an edit leaves a stale page
- * behind.
+ * behind. The accepted consent variant gets a suffix so the base filename
+ * (and every call that predates consent) stays unchanged.
  */
-function cache_file_for(string $request): string
+function cache_file_for(string $request, string $variant = ''): string
 {
     $key = trim($request, '/') ?: 'home';
+    $suffix = $variant === 'accepted' ? '.consent-accepted' : '';
 
-    return STORAGE_PATH . '/cache/' . preg_replace('/[^a-zA-Z0-9_\-]/', '_', $key) . '.html';
+    return STORAGE_PATH . '/cache/' . preg_replace('/[^a-zA-Z0-9_\-]/', '_', $key) . $suffix . '.html';
 }
 
 function invalidate_cache(string $path = '', string $type = ''): void
@@ -54,10 +57,10 @@ function invalidate_cache(string $path = '', string $type = ''): void
     $prefix = $type !== '' ? content_url_prefix($type, default_locale()) : '';
     $cachePath = $prefix ? "{$prefix}/{$path}" : $path;
 
-    $cacheFile = cache_file_for($cachePath);
-
-    if (file_exists($cacheFile)) {
-        @unlink($cacheFile);
+    foreach ([cache_file_for($cachePath), cache_file_for($cachePath, 'accepted')] as $cacheFile) {
+        if (file_exists($cacheFile)) {
+            @unlink($cacheFile);
+        }
     }
 }
 
@@ -67,11 +70,12 @@ function invalidate_cache(string $path = '', string $type = ''): void
  * Written to a temporary file and renamed, so a visitor never reads a
  * half-written page. Shared by the front-end cache write and cache warm-up.
  *
+ * @param string $variant the consent variant, empty for the default page
  * @return bool false when the cache directory is not writable.
  */
-function cache_write(string $request, string $html): bool
+function cache_write(string $request, string $html, string $variant = ''): bool
 {
-    $file = cache_file_for($request);
+    $file = cache_file_for($request, $variant);
     $temp = $file . '.tmp';
 
     if (file_put_contents($temp, $html) === false) {

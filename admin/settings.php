@@ -308,6 +308,57 @@ $settingFields = [
     ],
 
     // ----------------------------
+    // Consent-gated code and banner
+    'consent_header_scripts' => [
+        'type'    => 'textarea',
+        'label'   => 'settings_consent_header_scripts',
+        'help'    => 'settings_consent_header_scripts_help',
+        'default' => '',
+    ],
+    'consent_footer_scripts' => [
+        'type'    => 'textarea',
+        'label'   => 'settings_consent_footer_scripts',
+        'help'    => 'settings_consent_footer_scripts_help',
+        'default' => '',
+    ],
+    'consent_banner_text' => [
+        'type'    => 'textarea',
+        'label'   => 'settings_consent_banner_text',
+        'help'    => 'settings_consent_banner_text_help',
+        'default' => consent_default_banner_text(),
+    ],
+    'consent_accept_label' => [
+        'type'    => 'text',
+        'label'   => 'settings_consent_accept_label',
+        'help'    => 'settings_consent_accept_label_help',
+        'default' => consent_default_accept_label(),
+    ],
+    'consent_decline_label' => [
+        'type'    => 'text',
+        'label'   => 'settings_consent_decline_label',
+        'help'    => 'settings_consent_decline_label_help',
+        'default' => consent_default_decline_label(),
+    ],
+    'consent_policy_label' => [
+        'type'    => 'text',
+        'label'   => 'settings_consent_policy_label',
+        'help'    => 'settings_consent_policy_label_help',
+        'default' => consent_default_policy_label(),
+    ],
+    'consent_policy_url' => [
+        'type'    => 'text',
+        'label'   => 'settings_consent_policy_url',
+        'help'    => 'settings_consent_policy_url_help',
+        'default' => '',
+    ],
+    'consent_bar_enabled' => [
+        'type'    => 'checkbox',
+        'label'   => 'settings_consent_bar_enabled',
+        'help'    => 'settings_consent_bar_enabled_help',
+        'default' => true,
+    ],
+
+    // ----------------------------
     // Maintenance
     'maintenance_mode' => [
         'type'    => 'checkbox',
@@ -400,6 +451,21 @@ $settingGroups = [
         'columns' => 2,
         'fields'  => ['header_scripts', 'footer_scripts', 'custom_css'],
     ],
+    'consent' => [
+        'label'   => 'settings_group_consent',
+        'icon'    => 'eye-slash',
+        'columns' => 2,
+        'fields'  => [
+            'consent_header_scripts',
+            'consent_footer_scripts',
+            'consent_banner_text',
+            'consent_accept_label',
+            'consent_decline_label',
+            'consent_policy_label',
+            'consent_policy_url',
+            'consent_bar_enabled',
+        ],
+    ],
     'maintenance' => [
         'label'   => 'settings_group_maintenance',
         'icon'    => 'warning-triangle',
@@ -417,7 +483,17 @@ $settingGroups = [
 
 // Fields that take the whole row rather than one track: the long ones, and the
 // comma list that would otherwise sit under a checkbox column.
-$settingSpanFields = ['locales', 'media_sizes', 'robots_extra', 'maintenance_message', 'site_description', 'custom_css'];
+$settingSpanFields = [
+    'locales',
+    'media_sizes',
+    'robots_extra',
+    'maintenance_message',
+    'site_description',
+    'custom_css',
+    'consent_header_scripts',
+    'consent_footer_scripts',
+    'consent_banner_text',
+];
 
 // ----------------------------
 // Dynamic prefix fields
@@ -1355,6 +1431,7 @@ ob_start();
     <li><?= e(admin_trans('settings_help_media')) ?></li>
     <li><?= e(admin_trans('settings_help_seo')) ?></li>
     <li><?= e(admin_trans('settings_help_code')) ?></li>
+    <li><?= e(admin_trans('settings_help_consent')) ?></li>
     <li><?= e(admin_trans('settings_help_maintenance')) ?></li>
 </ul>
 <?php

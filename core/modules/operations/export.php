@@ -190,43 +190,45 @@ function warm_cache(): array
     $rendered = 0;
     $failed   = [];
 
-    foreach ($requests as $request) {
-        $label = $request === '' ? '/' : $request;
+    consent_without_cookie(static function () use ($requests, $homepageId, &$rendered, &$failed): void {
+        foreach ($requests as $request) {
+            $label = $request === '' ? '/' : $request;
 
-        try {
-            ['path' => $path, 'locale' => $locale] = locale_path_split($request);
-            locale_set_current($locale);
+            try {
+                ['path' => $path, 'locale' => $locale] = locale_path_split($request);
+                locale_set_current($locale);
 
-            $page = $path === ''
-                ? load_content_by_id($homepageId, $locale)
-                : load_content_by_slug($path, null, $locale);
+                $page = $path === ''
+                    ? load_content_by_id($homepageId, $locale)
+                    : load_content_by_slug($path, null, $locale);
 
-            if (!$page || ($page['status'] ?? '') !== 'published') {
+                if (!$page || ($page['status'] ?? '') !== 'published') {
+                    $failed[] = $label;
+                    continue;
+                }
+
+                // The path drives canonical URLs; the default front page has none.
+                $page['path'] = $request;
+
+                $response = render_page($page);
+
+                if (($response['status'] ?? 200) !== 200) {
+                    $failed[] = $label;
+                    continue;
+                }
+
+                if (!cache_write($request, (string) $response['body'], '')) {
+                    $failed[] = $label;
+                    continue;
+                }
+
+                $rendered++;
+            } catch (Throwable $exception) {
+                debug_log("cache warm failed for '{$label}': " . $exception->getMessage());
                 $failed[] = $label;
-                continue;
             }
-
-            // The path drives canonical URLs; the default front page has none.
-            $page['path'] = $request;
-
-            $response = render_page($page);
-
-            if (($response['status'] ?? 200) !== 200) {
-                $failed[] = $label;
-                continue;
-            }
-
-            if (!cache_write($request, (string) $response['body'])) {
-                $failed[] = $label;
-                continue;
-            }
-
-            $rendered++;
-        } catch (Throwable $exception) {
-            debug_log("cache warm failed for '{$label}': " . $exception->getMessage());
-            $failed[] = $label;
         }
-    }
+    });
 
     locale_set_current($oldLocale);
 
@@ -343,31 +345,33 @@ function static_export_entries(): array
 
     $oldLocale = current_locale();
 
-    foreach (static_taxonomy_archives() as $archive) {
-        try {
-            locale_set_current($archive['locale']);
+    consent_without_cookie(static function () use ($base, &$entries): void {
+        foreach (static_taxonomy_archives() as $archive) {
+            try {
+                locale_set_current($archive['locale']);
 
-            $page = load_taxonomy_archive($archive['type'], $archive['slug']);
+                $page = load_taxonomy_archive($archive['type'], $archive['slug']);
 
-            if (!is_array($page) || ($page['status'] ?? '') !== 'published') {
-                continue;
+                if (!is_array($page) || ($page['status'] ?? '') !== 'published') {
+                    continue;
+                }
+
+                $page['path'] = $archive['request'];
+                $response = render_page($page);
+
+                if (($response['status'] ?? 200) !== 200) {
+                    continue;
+                }
+
+                $entries[] = [
+                    'name'    => trim($archive['request'], '/') . '/index.html',
+                    'content' => static_rewrite_urls((string) $response['body'], $base, $archive['request']),
+                ];
+            } catch (Throwable $exception) {
+                debug_log("static export failed for taxonomy archive '{$archive['request']}': " . $exception->getMessage());
             }
-
-            $page['path'] = $archive['request'];
-            $response = render_page($page);
-
-            if (($response['status'] ?? 200) !== 200) {
-                continue;
-            }
-
-            $entries[] = [
-                'name'    => trim($archive['request'], '/') . '/index.html',
-                'content' => static_rewrite_urls((string) $response['body'], $base, $archive['request']),
-            ];
-        } catch (Throwable $exception) {
-            debug_log("static export failed for taxonomy archive '{$archive['request']}': " . $exception->getMessage());
         }
-    }
+    });
 
     locale_set_current($oldLocale);
 
