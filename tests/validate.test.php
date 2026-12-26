@@ -106,4 +106,40 @@ t('validate_email_list() accepts a comma-separated list', function () {
     assert_false(validate_email_list('a@example.com,,b@example.com'), 'an empty entry is not an address');
 });
 
+t('validate_url_lines() accepts one absolute URL per line', function () {
+    assert_eq([], validate_url_lines(''), 'blank is allowed');
+    assert_eq(
+        ['https://example.com/a', 'https://example.com/b'],
+        validate_url_lines(" https://example.com/a \n\n https://example.com/b "),
+        'surrounding whitespace and blank lines are ignored'
+    );
+    assert_eq(
+        ['https://example.com/a'],
+        validate_url_lines("https://example.com/a\nhttps://example.com/a"),
+        'duplicates collapse'
+    );
+    assert_eq(null, validate_url_lines("https://example.com/a\nnot-a-url"), 'one bad line rejects the list');
+    assert_eq(null, validate_url_lines('ftp://example.com/a'), 'only http(s) is accepted');
+});
+
+t('opening_hours_parse() accepts day ranges and day lists', function () {
+    assert_eq([], opening_hours_parse(''), 'blank means no hours');
+    assert_eq(
+        [
+            ['days' => ['Mo', 'Tu', 'We', 'Th', 'Fr'], 'opens' => '09:00', 'closes' => '17:00'],
+            ['days' => ['Sa', 'Su'], 'opens' => '10:00', 'closes' => '14:00'],
+        ],
+        opening_hours_parse("Mo-Fr 09:00-17:00\nSa,Su 10:00-14:00"),
+        'ranges and day lists are expanded'
+    );
+    assert_eq(
+        [['days' => ['Mo', 'We', 'Fr'], 'opens' => '09:00', 'closes' => '12:00']],
+        opening_hours_parse('Mo, We, Fr 9:00 - 12:00'),
+        'spaced lists and one-digit hours are accepted'
+    );
+    assert_eq(null, opening_hours_parse('Mo-Fr 9-5'), 'a line without proper times is invalid');
+    assert_eq(null, opening_hours_parse('Fr-Mo 09:00-17:00'), 'a range may not wrap around the week');
+    assert_eq(null, opening_hours_parse('Mo-Fr 24:00-17:00'), 'times are checked');
+});
+
 exit(test_summary());

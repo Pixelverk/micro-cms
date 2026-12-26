@@ -161,6 +161,54 @@ $settingFields = [
         'help'    => 'settings_site_description_help',
         'default' => '',
     ],
+    'business_phone' => [
+        'type'    => 'text',
+        'label'   => 'settings_business_phone',
+        'help'    => 'settings_business_phone_help',
+        'default' => '',
+    ],
+    'business_street' => [
+        'type'    => 'text',
+        'label'   => 'settings_business_street',
+        'help'    => 'settings_business_street_help',
+        'default' => '',
+    ],
+    'business_locality' => [
+        'type'    => 'text',
+        'label'   => 'settings_business_locality',
+        'help'    => 'settings_business_locality_help',
+        'default' => '',
+    ],
+    'business_region' => [
+        'type'    => 'text',
+        'label'   => 'settings_business_region',
+        'help'    => 'settings_business_region_help',
+        'default' => '',
+    ],
+    'business_postal_code' => [
+        'type'    => 'text',
+        'label'   => 'settings_business_postal_code',
+        'help'    => 'settings_business_postal_code_help',
+        'default' => '',
+    ],
+    'business_country' => [
+        'type'    => 'text',
+        'label'   => 'settings_business_country',
+        'help'    => 'settings_business_country_help',
+        'default' => '',
+    ],
+    'business_same_as' => [
+        'type'    => 'textarea',
+        'label'   => 'settings_business_same_as',
+        'help'    => 'settings_business_same_as_help',
+        'default' => '',
+    ],
+    'business_opening_hours' => [
+        'type'    => 'textarea',
+        'label'   => 'settings_business_opening_hours',
+        'help'    => 'settings_business_opening_hours_help',
+        'default' => '',
+    ],
     'timezone' => [
         'type'    => 'text',
         'label'   => 'settings_timezone',
@@ -439,6 +487,21 @@ $settingGroups = [
         'columns' => 2,
         'fields'  => ['twitter_site', 'theme_color', 'robots_extra'],
     ],
+    'business' => [
+        'label'   => 'settings_group_business',
+        'icon'    => 'building',
+        'columns' => 2,
+        'fields'  => [
+            'business_phone',
+            'business_locality',
+            'business_region',
+            'business_postal_code',
+            'business_country',
+            'business_street',
+            'business_same_as',
+            'business_opening_hours',
+        ],
+    ],
     'media' => [
         'label'   => 'settings_group_media',
         'icon'    => 'media-image',
@@ -498,6 +561,9 @@ $settingSpanFields = [
     'robots_extra',
     'maintenance_message',
     'site_description',
+    'business_street',
+    'business_same_as',
+    'business_opening_hours',
     'custom_css',
     'consent_header_scripts',
     'consent_footer_scripts',
@@ -1022,6 +1088,37 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $errors[$key] = admin_trans('settings_error_email');
                 continue;
             }
+        } elseif ($key === 'business_phone') {
+            if ($value !== '' && !preg_match('/^[0-9+()\-.\s]{3,40}$/', (string) $value)) {
+                $errors[$key] = admin_trans('settings_error_phone');
+                continue;
+            }
+        } elseif ($key === 'business_same_as') {
+            $urls = validate_url_lines((string) $value);
+
+            if ($urls === null) {
+                $errors[$key] = admin_trans('settings_error_profile_urls');
+                continue;
+            }
+
+            $value = implode("\n", $urls);
+        } elseif ($key === 'business_opening_hours') {
+            if (opening_hours_parse((string) $value) === null) {
+                $errors[$key] = admin_trans('settings_error_opening_hours');
+                continue;
+            }
+
+            $lines = [];
+
+            foreach (preg_split('/\R/', (string) $value) ?: [] as $line) {
+                $line = trim($line);
+
+                if ($line !== '') {
+                    $lines[] = $line;
+                }
+            }
+
+            $value = implode("\n", $lines);
         } elseif ($key === 'homepage_id') {
             if ($value === null || $value === '' || $value === 0) {
                 $errors[$key] = admin_trans('settings_error_homepage');
@@ -1318,7 +1415,7 @@ foreach ($settingGroups as $groupKey => $group) {
 $settingNavGroups = [
     'site' => [
         'label'    => 'settings_nav_site',
-        'sections' => ['identity', 'general', 'design', 'seo', 'languages', 'urls'],
+        'sections' => ['identity', 'general', 'design', 'seo', 'business', 'languages', 'urls'],
     ],
     'email' => [
         'label'    => 'settings_nav_email',

@@ -5365,7 +5365,7 @@ t('the settings page groups its sections and saves from a sticky toolbar', funct
     $groupedSections = $xpath->query('//form[@id="settings"]/div[contains(@class,"settings-cluster")]//fieldset[contains(@class,"settings-section")]');
 
     assert_eq(4, $groups->length, 'the form has four section groups');
-    assert_eq(14, $allSections->length, 'the form keeps every settings section and the test email');
+    assert_eq(15, $allSections->length, 'the form keeps every settings section and the test email');
     assert_eq($allSections->length, $groupedSections->length, 'every settings section is inside a group');
     assert_eq(1, $xpath->query('//div[@id="settings-group-email"]//fieldset[@id="settings-mail-test"]')->length, 'the test email sits in the Email group');
     assert_eq(1, $xpath->query('//fieldset[@id="settings-mail-test" and @form="mail-test-form"]')->length, 'the test email belongs to its own form');
@@ -5415,6 +5415,74 @@ t('a failed settings save keeps the submitted values', function () use ($base) {
     $after = load_settings(true);
     assert_eq($before['site_url'] ?? '', $after['site_url'] ?? '', 'the invalid value is not saved');
     assert_eq($before['date_format'] ?? '', $after['date_format'] ?? '', 'the other value is not saved');
+});
+
+t('business details settings are shown, saved and validated', function () use ($base) {
+    http_login($base);
+    $before = load_settings(true);
+    $keys = [
+        'business_phone',
+        'business_street',
+        'business_locality',
+        'business_region',
+        'business_postal_code',
+        'business_country',
+        'business_same_as',
+        'business_opening_hours',
+    ];
+
+    try {
+        [$status, $page] = http('GET', $base . '/admin/settings', true);
+        assert_eq(200, $status);
+        assert_contains('Business details', $page);
+        assert_contains('name="business_phone"', $page);
+        assert_contains('name="business_street"', $page);
+        assert_contains('name="business_same_as"', $page);
+        assert_contains('name="business_opening_hours"', $page);
+
+        $fields = http_settings_form_fields($page);
+        $fields['business_phone'] = '+46 8 123 456';
+        $fields['business_street'] = 'Main Street 1';
+        $fields['business_locality'] = 'Stockholm';
+        $fields['business_postal_code'] = '111 22';
+        $fields['business_country'] = 'SE';
+        $fields['business_same_as'] = "https://example.com/a\n\nhttps://example.com/b";
+        $fields['business_opening_hours'] = "Mo-Fr 09:00-17:00\nSa 10:00-14:00";
+
+        [$status, , $headers] = http('POST', $base . '/admin/settings', true, $fields);
+        assert_eq(302, $status, 'a valid settings save redirects');
+        [$status] = http_follow_redirect($base, $headers);
+        assert_eq(200, $status);
+
+        $after = load_settings(true);
+        assert_eq('+46 8 123 456', $after['business_phone'] ?? null);
+        assert_eq('Main Street 1', $after['business_street'] ?? null);
+        assert_eq("https://example.com/a\nhttps://example.com/b", $after['business_same_as'] ?? null, 'blank lines are normalized away');
+        assert_eq("Mo-Fr 09:00-17:00\nSa 10:00-14:00", $after['business_opening_hours'] ?? null);
+
+        $fields['business_same_as'] = 'not-a-url';
+        $fields['business_opening_hours'] = 'Mo-Fr 9-5';
+
+        [$status, , $headers] = http('POST', $base . '/admin/settings', true, $fields);
+        assert_eq(302, $status, 'an invalid business-details save redirects');
+        [$status, $retry] = http_follow_redirect($base, $headers);
+        assert_eq(200, $status);
+        assert_contains(admin_trans('settings_error_profile_urls'), $retry);
+        assert_contains(admin_trans('settings_error_opening_hours'), $retry);
+
+        $after = load_settings(true);
+        assert_eq("https://example.com/a\nhttps://example.com/b", $after['business_same_as'] ?? null, 'invalid values are not saved');
+    } finally {
+        foreach ($keys as $key) {
+            if (array_key_exists($key, $before)) {
+                set_setting($key, $before[$key]);
+            } else {
+                db()->prepare('DELETE FROM settings WHERE `key` = :key')->execute(['key' => $key]);
+            }
+        }
+
+        settings_cache_clear();
+    }
 });
 
 t('a failed form save keeps the builder values', function () use ($base) {

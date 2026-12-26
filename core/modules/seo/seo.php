@@ -572,6 +572,240 @@ function seo_json_ld_script(array $data): string
 
 
 /**
+ * The site logo as an absolute URL, from Settings then the manifest fallback.
+ */
+function seo_site_logo_url(): string
+{
+    $value = trim((string) get_setting('logo', ''));
+
+    if ($value !== '') {
+        return seo_resolve_image($value);
+    }
+
+    $fallback = trim((string) (theme_config()['icons']['logo'] ?? ''));
+
+    return $fallback !== '' ? absolute_url(asset($fallback)) : '';
+}
+
+
+/**
+ * The postal address configured in Settings, or [] when it is empty.
+ *
+ * @return array<string, mixed>
+ */
+function seo_postal_address(): array
+{
+    $fields = [
+        'streetAddress'   => 'business_street',
+        'addressLocality' => 'business_locality',
+        'addressRegion'   => 'business_region',
+        'postalCode'      => 'business_postal_code',
+        'addressCountry'  => 'business_country',
+    ];
+    $address = [];
+
+    foreach ($fields as $property => $setting) {
+        $value = trim((string) get_setting($setting, ''));
+
+        if ($value !== '') {
+            $address[$property] = $value;
+        }
+    }
+
+    return $address === [] ? [] : ['@type' => 'PostalAddress'] + $address;
+}
+
+
+/**
+ * Profile URLs for sameAs: the configured list plus the site's X handle.
+ *
+ * @return list<string>
+ */
+function seo_same_as_urls(): array
+{
+    $urls = validate_url_lines((string) get_setting('business_same_as', '')) ?? [];
+    $handle = ltrim(trim((string) get_setting('twitter_site', '')), '@');
+
+    if ($handle !== '' && preg_match('/^[A-Za-z0-9_]{1,30}$/', $handle)) {
+        $urls[] = 'https://x.com/' . $handle;
+    }
+
+    return array_values(array_unique($urls));
+}
+
+
+/**
+ * OpeningHoursSpecification nodes from the configured opening-hours lines.
+ *
+ * @return list<array<string, mixed>>
+ */
+function seo_opening_hours_specification(): array
+{
+    $entries = opening_hours_parse((string) get_setting('business_opening_hours', ''));
+
+    if ($entries === null || $entries === []) {
+        return [];
+    }
+
+    $dayNames = [
+        'Mo' => 'Monday',
+        'Tu' => 'Tuesday',
+        'We' => 'Wednesday',
+        'Th' => 'Thursday',
+        'Fr' => 'Friday',
+        'Sa' => 'Saturday',
+        'Su' => 'Sunday',
+    ];
+    $specifications = [];
+
+    foreach ($entries as $entry) {
+        $daysOfWeek = [];
+
+        foreach ($entry['days'] as $day) {
+            if (isset($dayNames[$day])) {
+                $daysOfWeek[] = 'https://schema.org/' . $dayNames[$day];
+            }
+        }
+
+        if ($daysOfWeek === []) {
+            continue;
+        }
+
+        $specifications[] = [
+            '@type'    => 'OpeningHoursSpecification',
+            'dayOfWeek' => $daysOfWeek,
+            'opens'    => $entry['opens'],
+            'closes'   => $entry['closes'],
+        ];
+    }
+
+    return $specifications;
+}
+
+
+function seo_organization_id(): string
+{
+    return site_origin() . '/#organization';
+}
+
+
+function seo_website_id(): string
+{
+    return site_origin() . '/#website';
+}
+
+
+/**
+ * The homepage's site entity, with the details configured in Settings.
+ *
+ * @return array<string, mixed>
+ */
+function seo_site_entity_node(array $seo, array $schema): array
+{
+    $node = [
+        '@context' => 'https://schema.org',
+        '@type'    => $schema['site_type'],
+        '@id'      => seo_organization_id(),
+        'name'     => $seo['site_name'],
+        'url'      => site_origin() . '/',
+    ];
+
+    $description = trim((string) localized_setting('site_description', (string) ($seo['locale'] ?? current_locale()), ''));
+
+    if ($description !== '') {
+        $node['description'] = $description;
+    }
+
+    $logo = seo_site_logo_url();
+
+    if ($logo !== '') {
+        $node['logo'] = ['@type' => 'ImageObject', 'url' => $logo];
+    }
+
+    $emails = trim((string) get_setting('contact_email', ''));
+
+    if ($emails !== '') {
+        $email = trim(explode(',', $emails)[0]);
+
+        if (validate_email($email)) {
+            $node['email'] = $email;
+        }
+    }
+
+    $phone = trim((string) get_setting('business_phone', ''));
+
+    if ($phone !== '') {
+        $node['telephone'] = $phone;
+    }
+
+    $address = seo_postal_address();
+
+    if ($address !== []) {
+        $node['address'] = $address;
+    }
+
+    $sameAs = seo_same_as_urls();
+
+    if ($sameAs !== []) {
+        $node['sameAs'] = $sameAs;
+    }
+
+    if ($schema['site_type'] !== 'Organization') {
+        $hours = seo_opening_hours_specification();
+
+        if ($hours !== []) {
+            $node['openingHoursSpecification'] = $hours;
+        }
+    }
+
+    return $node;
+}
+
+
+/**
+ * The WebSite entity for the homepage.
+ *
+ * @return array<string, mixed>
+ */
+function seo_website_node(array $seo): array
+{
+    return [
+        '@context'  => 'https://schema.org',
+        '@type'     => 'WebSite',
+        '@id'       => seo_website_id(),
+        'name'      => $seo['site_name'],
+        'url'       => site_origin() . '/',
+        'inLanguage' => $seo['locale'],
+        'publisher' => ['@id' => seo_organization_id()],
+    ];
+}
+
+
+/**
+ * The publisher reference embedded in an Article.
+ *
+ * @return array<string, mixed>
+ */
+function seo_publisher_node(array $seo, array $schema): array
+{
+    $node = [
+        '@type' => $schema['site_type'],
+        '@id'   => seo_organization_id(),
+        'name'  => $seo['site_name'],
+        'url'   => site_origin() . '/',
+    ];
+
+    $logo = seo_site_logo_url();
+
+    if ($logo !== '') {
+        $node['logo'] = ['@type' => 'ImageObject', 'url' => $logo];
+    }
+
+    return $node;
+}
+
+
+/**
  * Optional JSON-LD structured data for a page.
  *
  * Only emitted when the theme enables it (`'schema' => true` in theme.php, or
@@ -608,6 +842,23 @@ function seo_json_ld(array $page, ?array $theme = null): string
     $meta = is_array($page['meta'] ?? null) ? $page['meta'] : [];
 
     if (seo_schema_is_article_type($type)) {
+        $headline = trim((string) ($page['title'] ?? ''));
+
+        $data['headline'] = $headline !== '' ? $headline : $seo['title'];
+        $data['publisher'] = seo_publisher_node($seo, $schema);
+        $data['mainEntityOfPage'] = [
+            '@type' => 'WebPage',
+            '@id'   => $seo['canonical'],
+        ];
+
+        if ($seo['article_section'] !== '') {
+            $data['articleSection'] = $seo['article_section'];
+        }
+
+        if (!empty($seo['article_tags'])) {
+            $data['keywords'] = implode(', ', $seo['article_tags']);
+        }
+
         if (!empty($meta['author'])) {
             $data['author'] = ['@type' => 'Person', 'name' => (string) $meta['author']];
         }
@@ -632,14 +883,8 @@ function seo_json_ld(array $page, ?array $theme = null): string
     $settings = load_settings();
 
     if (!empty($settings['homepage_id']) && (int) ($page['id'] ?? 0) === (int) $settings['homepage_id']) {
-        $organization = [
-            '@context' => 'https://schema.org',
-            '@type'    => $schema['site_type'],
-            'name'     => $seo['site_name'],
-            'url'      => site_origin() . '/',
-        ];
-
-        $out .= seo_json_ld_script($organization);
+        $out .= seo_json_ld_script(seo_website_node($seo));
+        $out .= seo_json_ld_script(seo_site_entity_node($seo, $schema));
     }
 
     return $out;

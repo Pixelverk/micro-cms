@@ -40,6 +40,36 @@ function seo_reset_settings(): void
 
 seo_reset_settings();
 
+/**
+ * Run a test with temporary settings, restoring every row afterwards.
+ *
+ * @param array<string, mixed> $values
+ */
+function seo_with_settings(array $values, callable $body): void
+{
+    $old = load_settings();
+
+    try {
+        foreach ($values as $key => $value) {
+            set_setting((string) $key, $value);
+        }
+
+        settings_cache_clear();
+        $body();
+    } finally {
+        foreach ($values as $key => $value) {
+            if (array_key_exists($key, $old)) {
+                set_setting((string) $key, $old[$key]);
+            } else {
+                db()->prepare('DELETE FROM settings WHERE `key` = :key')->execute(['key' => $key]);
+            }
+        }
+
+        settings_cache_clear();
+        site_origin(true);
+    }
+}
+
 t('site_origin() prefers the setting, then the request', function () {
     set_setting('site_url', 'https://example.com/');
     assert_eq('https://example.com', site_origin(), 'trailing slash is trimmed');
@@ -480,10 +510,91 @@ t('the homepage JSON-LD also identifies the organisation', function () {
     $html = seo_json_ld(seo_page(['id' => $homepageId, 'slug' => '', 'path' => '']));
 
     assert_contains('"@type":"Organization"', $html);
+    assert_contains('"@type":"WebSite"', $html);
+    assert_contains('"@id":"https://example.com/#website"', $html);
     assert_contains('"url":"https://example.com/"', $html);
 
     // Other pages do not repeat it.
-    assert_not_contains('Organization', seo_json_ld(seo_page(['id' => $homepageId + 1])));
+    $other = seo_json_ld(seo_page(['id' => $homepageId + 1]));
+    assert_not_contains('Organization', $other);
+    assert_not_contains('WebSite', $other);
+});
+
+t('the homepage entity carries the configured business details', function () {
+    $homepageId = (int) get_setting('homepage_id', 0);
+    assert_true($homepageId > 0, 'the demo site has a homepage');
+
+    $theme = theme_config();
+    $theme['schema'] = ['site_type' => 'LocalBusiness'];
+    $page = seo_page(['id' => $homepageId, 'slug' => '', 'path' => '', 'locale' => 'en']);
+
+    seo_with_settings([
+        'site_url'               => 'https://example.com',
+        'logo'                   => 'https://example.com/logo.png',
+        'site_description'       => 'A small studio.',
+        'contact_email'          => 'hello@example.com, billing@example.com',
+        'business_phone'         => '+46 8 123 456',
+        'business_street'        => 'Main Street 1',
+        'business_locality'      => 'Stockholm',
+        'business_region'        => 'Stockholm',
+        'business_postal_code'   => '111 22',
+        'business_country'       => 'SE',
+        'business_same_as'       => "https://www.linkedin.com/company/example\nhttps://github.com/example",
+        'twitter_site'           => '@example',
+        'business_opening_hours' => "Mo-Fr 09:00-17:00\nSa 10:00-14:00",
+    ], function () use ($page, $theme) {
+        $html = seo_json_ld($page, $theme);
+
+        assert_contains('"@type":"LocalBusiness"', $html);
+        assert_contains('"@type":"WebSite"', $html);
+        assert_contains('"logo":{"@type":"ImageObject","url":"https://example.com/logo.png"}', $html);
+        assert_contains('"description":"A small studio."', $html);
+        assert_contains('"email":"hello@example.com"', $html, 'the first contact email is used');
+        assert_contains('"telephone":"+46 8 123 456"', $html);
+        assert_contains('"streetAddress":"Main Street 1"', $html);
+        assert_contains('"addressLocality":"Stockholm"', $html);
+        assert_contains('"postalCode":"111 22"', $html);
+        assert_contains('"addressCountry":"SE"', $html);
+        assert_contains('"sameAs":["https://www.linkedin.com/company/example","https://github.com/example","https://x.com/example"]', $html);
+        assert_contains('"openingHoursSpecification":[', $html);
+        assert_contains('"dayOfWeek":["https://schema.org/Monday"', $html);
+        assert_contains('"opens":"09:00","closes":"17:00"', $html);
+
+        // A plain Organization keeps its address and contact data, but not
+        // LocalBusiness-only opening hours.
+        $organization = seo_json_ld($page, ['schema' => true]);
+        assert_contains('"@type":"Organization"', $organization);
+        assert_not_contains('openingHoursSpecification', $organization);
+    });
+});
+
+t('the Article node carries headline, publisher and article metadata', function () {
+    $page = seo_page([
+        'title'      => 'A <B> article',
+        'type'       => 'blog_post',
+        'meta'       => ['author' => 'Ada Lovelace'],
+        'taxonomies' => [
+            'category' => [['name' => 'News', 'slug' => 'news']],
+            'tag'      => [['name' => 'Web Design', 'slug' => 'web-design']],
+        ],
+    ]);
+
+    $theme = theme_config();
+    $theme['schema'] = true;
+
+    seo_with_settings([
+        'site_url' => 'https://example.com',
+        'logo'     => 'https://example.com/logo.png',
+    ], function () use ($page, $theme) {
+        $html = seo_json_ld($page, $theme);
+
+        assert_contains('"headline":"A \u003CB\u003E article"', $html);
+        assert_contains('"publisher":{"@type":"Organization","@id":"https://example.com/#organization"', $html);
+        assert_contains('"logo":{"@type":"ImageObject","url":"https://example.com/logo.png"}', $html);
+        assert_contains('"mainEntityOfPage":{"@type":"WebPage","@id":"https://example.com/about"}', $html);
+        assert_contains('"articleSection":"News"', $html);
+        assert_contains('"keywords":"Web Design"', $html);
+    });
 });
 
 t('the manifest maps page schema types by content type and layout', function () {

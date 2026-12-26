@@ -110,12 +110,15 @@ return [
 ],
 ```
 
-`site_type` replaces the homepage's Organization entry; the name and URL still
-come from Settings. A layout mapping wins over a content-type mapping, and the
-fallbacks stay `Article` for `blog_post` and `WebPage` otherwise. The mapped
-names are checked by Health. Embedded entities such as Product, Review or Offer
-belong to the component that renders the data (§5).
-`false` or an omitted `schema` key emits no JSON-LD and ignores component
+`site_type` chooses the homepage entity type (default `Organization`). The
+homepage also gets a `WebSite` entity, and the site entity is filled from
+Settings: site title and description, logo, contact email, business phone and
+address, profile URLs (including the X handle) and LocalBusiness opening hours
+when `site_type` is not `Organization`. A layout mapping wins over a
+content-type mapping, and the fallbacks stay `Article` for `blog_post` and
+`WebPage` otherwise. The mapped names are checked by Health. Embedded entities
+such as Product, Review or Offer belong to the component that renders the data
+(§5). `false` or an omitted `schema` key emits no JSON-LD and ignores component
 builders.
 
 ### Content types

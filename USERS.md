@@ -398,10 +398,11 @@ signs out any session opened with the old password.
 ## 16. Settings
 
 **Settings** is grouped by what you are changing: Site, Email, Languages, Site
-title and SEO, Editor account, Layout, SEO and social, Media uploads, Backups,
-Custom code, Consent, Maintenance, and URL prefixes (content types and
-taxonomies, with per-language overrides). Related fields sit side by side, with
-the Save button at the top right. Saving settings clears the page cache.
+title and SEO, Editor account, Layout, SEO and social, Business details, Media
+uploads, Backups, Custom code, Consent, Maintenance, and URL prefixes (content
+types and taxonomies, with per-language overrides). Related fields sit side by
+side, with the Save button at the top right. Saving settings clears the page
+cache.
 
 * **Site URL** matters most: set it to the site's real address so canonical
   URLs, the sitemap and social sharing are correct. Leave it blank and the CMS
@@ -427,6 +428,13 @@ the Save button at the top right. Saving settings clears the page cache.
   (shared) values and each language's overrides. A blank translation field
   falls back to the shared value; changing the default language is refused
   while these overrides exist.
+* **Business details** — the public phone, postal address, profile URLs and
+  opening hours that feed the site's structured data (the homepage site entity
+  and article publishers). Leave a field blank when the business does not
+  publish it. Profile URLs are one per line. Opening hours are one range per
+  line, e.g. `Mo-Fr 09:00-17:00`; the days are `Mo`, `Tu`, `We`, `Th`, `Fr`,
+  `Sa` and `Su`. The theme decides whether the site entity is `Organization` or
+  a `LocalBusiness` type; opening hours are emitted only for the latter.
 * **Custom code and custom CSS** are written into every public page exactly as
   typed, so treat them as trusted-administrator-only input.
 * **Consent** — the second pair of script fields loads only after a visitor

@@ -281,6 +281,139 @@ function validate_url(string $url, bool $allowEmpty = false): bool
 }
 
 /**
+ * One absolute http(s) URL per line.
+ *
+ * @return list<string>|null null when any non-empty line is not a valid URL
+ */
+function validate_url_lines(string $value): ?array
+{
+    $urls = [];
+
+    foreach (preg_split('/\R/', trim($value)) ?: [] as $line) {
+        $line = trim($line);
+
+        if ($line === '') {
+            continue;
+        }
+
+        if (!validate_url($line)) {
+            return null;
+        }
+
+        $urls[] = $line;
+    }
+
+    return array_values(array_unique($urls));
+}
+
+/**
+ * Parse business opening hours.
+ *
+ * Lines look like "Mo-Fr 09:00-17:00" or "Sa,Su 10:00-14:00"; a day range may
+ * not wrap around the week. Returns null for an invalid line, and [] for an
+ * empty value.
+ *
+ * @return list<array{days: list<string>, opens: string, closes: string}>|null
+ */
+function opening_hours_parse(string $value): ?array
+{
+    $value = trim($value);
+
+    if ($value === '') {
+        return [];
+    }
+
+    $days = [
+        'mo' => 'Mo',
+        'tu' => 'Tu',
+        'we' => 'We',
+        'th' => 'Th',
+        'fr' => 'Fr',
+        'sa' => 'Sa',
+        'su' => 'Su',
+    ];
+    $order  = array_values($days);
+    $entries = [];
+
+    foreach (preg_split('/\R/', $value) ?: [] as $line) {
+        $line = trim($line);
+
+        if ($line === '') {
+            continue;
+        }
+
+        if (!preg_match('/^(.+?)\s+(\d{1,2}):(\d{2})\s*[-–]\s*(\d{1,2}):(\d{2})$/', $line, $match)) {
+            return null;
+        }
+
+        $dayText = preg_replace('/\s+/', '', $match[1]) ?? '';
+        $selected = [];
+
+        foreach (explode(',', $dayText) as $range) {
+            if ($range === '') {
+                return null;
+            }
+
+            $parts = explode('-', $range);
+
+            if (count($parts) === 1) {
+                $day = $days[strtolower($parts[0])] ?? null;
+
+                if ($day === null) {
+                    return null;
+                }
+
+                $selected[] = $day;
+                continue;
+            }
+
+            if (count($parts) !== 2) {
+                return null;
+            }
+
+            $from = $days[strtolower($parts[0])] ?? null;
+            $to   = $days[strtolower($parts[1])] ?? null;
+
+            if ($from === null || $to === null) {
+                return null;
+            }
+
+            $fromIndex = array_search($from, $order, true);
+            $toIndex   = array_search($to, $order, true);
+
+            if ($fromIndex === false || $toIndex === false || $fromIndex > $toIndex) {
+                return null;
+            }
+
+            for ($i = $fromIndex; $i <= $toIndex; $i++) {
+                $selected[] = $order[$i];
+            }
+        }
+
+        $opensHour    = (int) $match[2];
+        $opensMinute  = (int) $match[3];
+        $closesHour   = (int) $match[4];
+        $closesMinute = (int) $match[5];
+
+        if (
+            $selected === []
+            || $opensHour > 23 || $opensMinute > 59
+            || $closesHour > 23 || $closesMinute > 59
+        ) {
+            return null;
+        }
+
+        $entries[] = [
+            'days'   => array_values(array_unique($selected)),
+            'opens'  => sprintf('%02d:%02d', $opensHour, $opensMinute),
+            'closes' => sprintf('%02d:%02d', $closesHour, $closesMinute),
+        ];
+    }
+
+    return $entries;
+}
+
+/**
  * Parse and sanity-check a comma separated list of image widths.
  *
  * @return int[]|null null when the input is invalid
