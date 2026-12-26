@@ -417,7 +417,7 @@ ob_start();
     </div>
 </div>
 
-<form id="utilities-form" method="post">
+<form method="post" data-utilities-form>
     <?= csrf_field() ?>
 
     <fieldset class="settings-group">
@@ -434,7 +434,7 @@ ob_start();
                 </div>
                 <p><?= e(admin_trans('utilities_clear_cache_help')) ?></p>
                 <button type="button" data-action="clear_cache" class="btn">
-                    <?= icon('trash', 16) ?><?= e(admin_trans('utilities_clear_cache')) ?>
+                    <?= icon('clock', 16) ?><?= e(admin_trans('utilities_clear_cache')) ?>
                 </button>
             </div>
 
@@ -459,16 +459,7 @@ ob_start();
                     <?= icon('page-star', 16) ?><?= e(admin_trans('utilities_sitemap')) ?>
                 </button>
             </div>
-        </div>
-    </fieldset>
 
-    <fieldset class="settings-group">
-        <legend>
-            <?= icon('post', 18) ?>
-            <?= e(admin_trans('utilities_group_content')) ?>
-        </legend>
-
-        <div class="utility-grid">
             <div class="utility-action">
                 <div class="utility-action-head">
                     <span class="tile-icon" aria-hidden="true"><?= icon('mail-in', 20) ?></span>
@@ -490,36 +481,16 @@ ob_start();
                     <?= icon('search', 16) ?><?= e(admin_trans('utilities_search_reindex')) ?>
                 </button>
             </div>
+        </div>
+    </fieldset>
 
-            <div class="utility-action">
-                <div class="utility-action-head">
-                    <span class="tile-icon" aria-hidden="true"><?= icon('post', 20) ?></span>
-                    <h3><?= e(admin_trans('utilities_clear_trash')) ?></h3>
-                </div>
-                <?php if ($trashCount): ?>
-                    <p><?= e(admin_trans('utilities_clear_trash_help', ['count' => $trashCount])) ?></p>
-                    <button type="button" data-action="clear_trash" class="btn">
-                        <?= icon('warning-triangle', 16, 'icon-danger') ?><?= e(admin_trans('utilities_clear_trash')) ?>
-                    </button>
-                <?php else: ?>
-                    <p><?= e(admin_trans('utilities_clear_trash_empty')) ?></p>
-                    <button type="button" class="btn btn-muted" disabled>
-                        <?= icon('warning-triangle', 16) ?><?= e(admin_trans('utilities_clear_trash')) ?>
-                    </button>
-                <?php endif; ?>
-            </div>
+    <fieldset class="settings-group">
+        <legend>
+            <?= icon('search', 18) ?>
+            <?= e(admin_trans('utilities_group_checks')) ?>
+        </legend>
 
-            <div class="utility-action">
-                <div class="utility-action-head">
-                    <span class="tile-icon" aria-hidden="true"><?= icon('clipboard-check', 20) ?></span>
-                    <h3><?= e(admin_trans('utilities_reset_analytics')) ?></h3>
-                </div>
-                <p><?= e(admin_trans('utilities_reset_analytics_help')) ?></p>
-                <button type="button" data-action="reset_analytics" class="btn">
-                    <?= icon('warning-triangle', 16, 'icon-danger') ?><?= e(admin_trans('utilities_reset_analytics')) ?>
-                </button>
-            </div>
-
+        <div class="utility-grid">
             <?php /* Read-only scans: a link runs the scan and the request renders
                      the report in a dialog. */ ?>
             <div class="utility-action">
@@ -548,8 +519,8 @@ ob_start();
 
     <fieldset class="settings-group">
         <legend>
-            <?= icon('book', 18) ?>
-            <?= e(admin_trans('utilities_group_system')) ?>
+            <?= icon('download', 18) ?>
+            <?= e(admin_trans('utilities_group_backups')) ?>
         </legend>
 
         <div class="utility-grid">
@@ -591,37 +562,19 @@ ob_start();
 
             <div class="utility-action">
                 <div class="utility-action-head">
-                    <span class="tile-icon" aria-hidden="true"><?= icon('settings', 20) ?></span>
-                    <h3><?= e(admin_trans('utilities_migrations')) ?></h3>
+                    <span class="tile-icon" aria-hidden="true"><?= icon('download', 20) ?></span>
+                    <h3><?= e(admin_trans('utilities_export')) ?></h3>
                 </div>
-                <p><?= e(admin_trans('utilities_migrations_help')) ?></p>
-                <button type="button" data-action="run_migrations" class="btn">
-                    <?= icon('wrench', 16) ?><?= e(admin_trans('utilities_migrations_button')) ?>
+                <p><?= e(admin_trans('utilities_export_help')) ?></p>
+                <button type="button" class="btn" data-modal="package-export">
+                    <?= icon('download', 16) ?><?= e(admin_trans('utilities_export_open')) ?>
                 </button>
-            </div>
-
-            <div class="utility-action">
-                <div class="utility-action-head">
-                    <span class="tile-icon" aria-hidden="true"><?= icon('restore', 20) ?></span>
-                    <h3><?= e(admin_trans('utilities_restore')) ?></h3>
-                </div>
-                <p><?= e(admin_trans('utilities_restore_help')) ?></p>
-                <?php if (zip_available()): ?>
-                    <button type="button" class="btn" data-modal="restore-data">
-                        <?= icon('restore', 16) ?><?= e(admin_trans('utilities_restore_open')) ?>
-                    </button>
-                <?php else: ?>
-                    <p class="text-muted text-small"><?= e(admin_trans('utilities_zip_required')) ?></p>
-                    <button type="button" class="btn btn-muted" data-modal="restore-data" disabled>
-                        <?= icon('restore', 16) ?><?= e(admin_trans('utilities_restore_open')) ?>
-                    </button>
-                <?php endif; ?>
             </div>
         </div>
     </fieldset>
 
     <!-- Hidden input for submitting the chosen action -->
-    <input type="hidden" name="utility_action" id="utility-action-input">
+    <input type="hidden" name="utility_action">
 </form>
 
 <fieldset class="settings-group">
@@ -681,6 +634,100 @@ ob_start();
         </table>
     <?php endif; ?>
 </fieldset>
+
+<form method="post" data-utilities-form>
+    <?= csrf_field() ?>
+
+    <fieldset class="settings-group">
+        <legend>
+            <?= icon('settings', 18) ?>
+            <?= e(admin_trans('utilities_group_system')) ?>
+        </legend>
+
+        <div class="utility-grid">
+            <div class="utility-action">
+                <div class="utility-action-head">
+                    <span class="tile-icon" aria-hidden="true"><?= icon('settings', 20) ?></span>
+                    <h3><?= e(admin_trans('utilities_migrations')) ?></h3>
+                </div>
+                <p><?= e(admin_trans('utilities_migrations_help')) ?></p>
+                <button type="button" data-action="run_migrations" class="btn">
+                    <?= icon('wrench', 16) ?><?= e(admin_trans('utilities_migrations_button')) ?>
+                </button>
+            </div>
+        </div>
+    </fieldset>
+
+    <fieldset class="settings-group utility-danger-zone">
+        <legend>
+            <?= icon('warning-triangle', 18) ?>
+            <?= e(admin_trans('utilities_group_danger')) ?>
+        </legend>
+        <p class="utility-danger-note"><?= e(admin_trans('utilities_danger_help')) ?></p>
+
+        <div class="utility-grid">
+            <div class="utility-action">
+                <div class="utility-action-head">
+                    <span class="tile-icon" aria-hidden="true"><?= icon('post', 20) ?></span>
+                    <h3><?= e(admin_trans('utilities_clear_trash')) ?></h3>
+                </div>
+                <?php if ($trashCount): ?>
+                    <p><?= e(admin_trans('utilities_clear_trash_help', ['count' => $trashCount])) ?></p>
+                    <button type="button" data-action="clear_trash" class="btn btn-danger">
+                        <?= icon('warning-triangle', 16) ?><?= e(admin_trans('utilities_clear_trash')) ?>
+                    </button>
+                <?php else: ?>
+                    <p><?= e(admin_trans('utilities_clear_trash_empty')) ?></p>
+                    <button type="button" class="btn btn-muted" disabled>
+                        <?= icon('warning-triangle', 16) ?><?= e(admin_trans('utilities_clear_trash')) ?>
+                    </button>
+                <?php endif; ?>
+            </div>
+
+            <div class="utility-action">
+                <div class="utility-action-head">
+                    <span class="tile-icon" aria-hidden="true"><?= icon('clipboard-check', 20) ?></span>
+                    <h3><?= e(admin_trans('utilities_reset_analytics')) ?></h3>
+                </div>
+                <p><?= e(admin_trans('utilities_reset_analytics_help')) ?></p>
+                <button type="button" data-action="reset_analytics" class="btn btn-danger">
+                    <?= icon('warning-triangle', 16) ?><?= e(admin_trans('utilities_reset_analytics')) ?>
+                </button>
+            </div>
+
+            <div class="utility-action">
+                <div class="utility-action-head">
+                    <span class="tile-icon" aria-hidden="true"><?= icon('open-in-browser', 20) ?></span>
+                    <h3><?= e(admin_trans('utilities_import')) ?></h3>
+                </div>
+                <p><?= e(admin_trans('utilities_import_help')) ?></p>
+                <button type="button" class="btn btn-danger" data-modal="package-import">
+                    <?= icon('open-in-browser', 16) ?><?= e(admin_trans('utilities_import_open')) ?>
+                </button>
+            </div>
+
+            <div class="utility-action">
+                <div class="utility-action-head">
+                    <span class="tile-icon" aria-hidden="true"><?= icon('restore', 20) ?></span>
+                    <h3><?= e(admin_trans('utilities_restore')) ?></h3>
+                </div>
+                <p><?= e(admin_trans('utilities_restore_help')) ?></p>
+                <?php if (zip_available()): ?>
+                    <button type="button" class="btn btn-danger" data-modal="restore-data">
+                        <?= icon('restore', 16) ?><?= e(admin_trans('utilities_restore_open')) ?>
+                    </button>
+                <?php else: ?>
+                    <p class="text-muted text-small"><?= e(admin_trans('utilities_zip_required')) ?></p>
+                    <button type="button" class="btn btn-muted" data-modal="restore-data" disabled>
+                        <?= icon('restore', 16) ?><?= e(admin_trans('utilities_restore_open')) ?>
+                    </button>
+                <?php endif; ?>
+            </div>
+        </div>
+    </fieldset>
+
+    <input type="hidden" name="utility_action">
+</form>
 
 <?php $restoreOpen = $restorePreview !== null || $restoreError !== ''; ?>
 <div id="restore-data" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="restore-data-title"<?= $restoreOpen ? ' style="display:flex"' : ' hidden' ?>>
@@ -772,40 +819,6 @@ ob_start();
         </div>
     </div>
 </div>
-
-<?php /* The content package is two cards, each opening a dialog: what to
-         include, and where a package comes from, are decisions for the dialog
-         rather than controls sitting open on the page. */ ?>
-<fieldset class="settings-group">
-    <legend>
-        <?= icon('clipboard-check', 18) ?>
-        <?= e(admin_trans('utilities_group_package')) ?>
-    </legend>
-
-    <div class="utility-grid">
-        <div class="utility-action">
-            <div class="utility-action-head">
-                <span class="tile-icon" aria-hidden="true"><?= icon('download', 20) ?></span>
-                <h3><?= e(admin_trans('utilities_export')) ?></h3>
-            </div>
-            <p><?= e(admin_trans('utilities_export_help')) ?></p>
-            <button type="button" class="btn" data-modal="package-export">
-                <?= icon('download', 16) ?><?= e(admin_trans('utilities_export_open')) ?>
-            </button>
-        </div>
-
-        <div class="utility-action">
-            <div class="utility-action-head">
-                <span class="tile-icon" aria-hidden="true"><?= icon('open-in-browser', 20) ?></span>
-                <h3><?= e(admin_trans('utilities_import')) ?></h3>
-            </div>
-            <p><?= e(admin_trans('utilities_import_help')) ?></p>
-            <button type="button" class="btn" data-modal="package-import">
-                <?= icon('open-in-browser', 16) ?><?= e(admin_trans('utilities_import_open')) ?>
-            </button>
-        </div>
-    </div>
-</fieldset>
 
 <?php /* Export dialog: one document per button, so there is nothing to tick and
          nothing to zip. */ ?>
@@ -1084,8 +1097,7 @@ $importReady   = $importPreview && !$importRefused;
 </div>
 
 <script nonce="<?= e(csp_nonce()) ?>">
-const form = document.getElementById('utilities-form');
-const actionInput = document.getElementById('utility-action-input');
+const utilityForms = document.querySelectorAll('form[data-utilities-form]');
 
 const confirmations = <?= json_encode([
     'clear_cache'        => admin_trans('utilities_clear_cache_confirm'),
@@ -1101,21 +1113,27 @@ const confirmations = <?= json_encode([
 ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
 
 // Attach click handlers to buttons
-form.querySelectorAll('button[data-action]').forEach(btn => {
-    btn.addEventListener('click', async (e) => {
-        const action = btn.dataset.action;
+utilityForms.forEach(form => {
+    const actionInput = form.querySelector('input[name="utility_action"]');
 
-        e.preventDefault();
+    if (!actionInput) return;
 
-        const ok = await confirmModal({
-            title: 'Confirm action',
-            message: confirmations[action] || 'Are you sure?'
+    form.querySelectorAll('button[data-action]').forEach(btn => {
+        btn.addEventListener('click', async (e) => {
+            const action = btn.dataset.action;
+
+            e.preventDefault();
+
+            const ok = await confirmModal({
+                title: window.adminTranslations?.common_confirm_action || 'Confirm action',
+                message: confirmations[action] || window.adminTranslations?.common_are_you_sure || 'Are you sure?'
+            });
+
+            if (ok) {
+                actionInput.value = action;
+                form.submit();
+            }
         });
-
-        if (ok) {
-            actionInput.value = action;
-            form.submit();
-        }
     });
 });
 

@@ -1789,6 +1789,77 @@ t('the utilities page can rebuild the search index', function () use ($base) {
     assert_contains('Search index rebuilt', $page, 'the toast reports the result');
 });
 
+t('the utilities page separates routine actions from data-danger actions', function () use ($base) {
+    http_login($base);
+
+    [$status, $page] = http('GET', $base . '/admin/utilities', true);
+    assert_eq(200, $status);
+
+    $dom = new DOMDocument();
+    @$dom->loadHTML($page);
+    $xpath = new DOMXPath($dom);
+
+    foreach ([
+        'utilities_group_maintenance',
+        'utilities_group_checks',
+        'utilities_group_backups',
+        'utilities_group_system',
+        'utilities_group_danger',
+    ] as $key) {
+        assert_contains(admin_trans($key), $page, $key . ' is shown as a group');
+    }
+
+    $danger = $xpath->query('//fieldset[contains(@class,"utility-danger-zone")]')->item(0);
+    assert_true($danger !== null, 'the danger zone is rendered');
+    assert_contains(admin_trans('utilities_danger_help'), $danger->textContent, 'the danger zone explains the risk');
+
+    foreach ([
+        'utilities_clear_trash',
+        'utilities_reset_analytics',
+        'utilities_import',
+        'utilities_restore',
+    ] as $key) {
+        assert_contains(admin_trans($key), $danger->textContent, $key . ' is in the danger zone');
+    }
+
+    assert_eq(1, $xpath->query('.//button[@data-action="reset_analytics"]', $danger)->length, 'Reset Analytics is in the danger zone');
+    assert_eq(1, $xpath->query('.//button[@data-modal="package-import"]', $danger)->length, 'package import is in the danger zone');
+    assert_eq(1, $xpath->query('.//button[@data-modal="restore-data"]', $danger)->length, 'restore is in the danger zone');
+
+    foreach ([
+        'clear_cache',
+        'warm_cache',
+        'regenerate_sitemap',
+        'publish_due',
+        'search_reindex',
+        'export_static',
+        'export_backup',
+        'run_migrations',
+    ] as $action) {
+        assert_eq(0, $xpath->query('.//button[@data-action="' . $action . '"]', $danger)->length, $action . ' is not in the danger zone');
+    }
+
+    assert_eq(0, $xpath->query('.//button[@data-modal="package-export"]', $danger)->length, 'package export is not in the danger zone');
+
+    $reset = $xpath->query('.//button[@data-action="reset_analytics"]', $danger)->item(0);
+    assert_contains('btn-danger', $reset->getAttribute('class'), 'destructive actions use danger buttons');
+    $import = $xpath->query('.//button[@data-modal="package-import"]', $danger)->item(0);
+    assert_contains('btn-danger', $import->getAttribute('class'), 'package import uses a danger button');
+    $restore = $xpath->query('.//button[@data-modal="restore-data"]', $danger)->item(0);
+    if (!$restore->hasAttribute('disabled')) {
+        assert_contains('btn-danger', $restore->getAttribute('class'), 'restore uses a danger button when available');
+    }
+
+    $forms = $xpath->query('//form[@data-utilities-form]');
+    assert_eq(2, $forms->length, 'action cards are split around the local backups');
+    assert_eq(0, $xpath->query('//form[@data-utilities-form]//form')->length, 'action forms are not nested');
+    assert_eq(2, $xpath->query('//form[@data-utilities-form]//input[@name="utility_action"]')->length, 'each action form carries its hidden action');
+
+    foreach ($xpath->query('//button[@data-action]') as $button) {
+        assert_eq(1, $xpath->query('ancestor::form[@data-utilities-form]', $button)->length, 'every action button belongs to an action form');
+    }
+});
+
 t('<html lang> falls back to the default when site_language is unset', function () use ($base) {
     $original = (string) get_setting('site_language', 'en');
 

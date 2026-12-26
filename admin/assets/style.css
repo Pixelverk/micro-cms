@@ -1253,10 +1253,10 @@ html.dark .menu-item .remove {
     margin-bottom: 0.6rem;
 }
 
-/* Utilities sit in a grid of equally sized cards, grouped by what they touch. */
+/* Utilities sit in a grid of equally sized cards, grouped by risk. */
 .utility-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(19rem, 100%), 1fr));
     gap: 1.25rem;
 }
 
@@ -1265,6 +1265,33 @@ html.dark .menu-item .remove {
 .utility-grid .utility-action {
     margin-bottom: 0;
     box-shadow: var(--shadow-sm);
+}
+
+/* Destructive utilities sit apart from the routine cards. The border and red
+   actions make the risk visible before a button is pressed. */
+.settings-group.utility-danger-zone {
+    padding: 1rem;
+    border: 1px solid var(--danger);
+    border-radius: var(--radius-md);
+}
+
+.settings-group.utility-danger-zone legend {
+    color: var(--danger);
+    border-bottom-color: var(--danger);
+}
+
+.settings-group.utility-danger-zone legend svg {
+    color: var(--danger);
+}
+
+.utility-danger-note {
+    margin: 0 0 1rem;
+    color: var(--danger);
+    font-size: 0.9rem;
+}
+
+.settings-group.utility-danger-zone .utility-action {
+    border-color: var(--danger);
 }
 
 /* Menu editor shell (admin/menu/edit.php). A sidebar holds the menu's own
