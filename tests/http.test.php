@@ -2281,6 +2281,27 @@ t('the editor keeps technical section design fields under Advanced', function ()
     assert_eq(1, $xpath->query('//template[@id="component-template"]//select[contains(@class,"design-variant")]')->length, 'the variant remains visible');
 });
 
+t('the editor exposes section view state and save feedback', function () use ($base) {
+    http_login($base);
+
+    [$status, $editor] = http('GET', $base . '/admin/content/edit?type=page');
+    assert_eq(200, $status);
+
+    $dom = new DOMDocument();
+    @$dom->loadHTML($editor);
+    $xpath = new DOMXPath($dom);
+
+    $content = $xpath->query('//button[@data-editor-section-view="content"]')->item(0);
+    $design  = $xpath->query('//button[@data-editor-section-view="design"]')->item(0);
+    assert_true($content !== null && $design !== null, 'the Content and Design tabs are present');
+    assert_eq('true', $content->getAttribute('aria-pressed'), 'Content starts selected');
+    assert_eq('false', $design->getAttribute('aria-pressed'), 'Design starts unselected');
+
+    $saveState = $xpath->query('//span[@data-editor-save-state]')->item(0);
+    assert_true($saveState !== null, 'the editor save state is present');
+    assert_eq('status', $saveState->getAttribute('role'), 'the save state is a live status region');
+});
+
 t('an autosave draft can be dismissed from the editor', function () use ($base) {
     http_login($base);
 
@@ -5101,6 +5122,15 @@ t('multi-link sidebar sections are collapsible and open the active group', funct
     assert_eq(0, $query->query('//nav[contains(@class,"sidebar")]//details[contains(@class,"sidebar-group") and @open]')->length, 'no group is open on the dashboard');
     assert_eq(0, $query->query('//nav[contains(@class,"sidebar")]//details[contains(@class,"sidebar-group")]//a[contains(@class,"active")]')->length, 'the dashboard link stays in its single-link section');
 
+    $current = $query->query('//nav[@id="admin-sidebar"]//a[@aria-current="page"]');
+    assert_eq(1, $current->length, 'the sidebar marks the current admin page for assistive technology');
+    assert_eq('Dashboard', $current->item(0)->getAttribute('data-label'), 'the Dashboard link is current');
+
+    $mobileMenu = $query->query('//button[@id="mobile-menu"]')->item(0);
+    assert_true($mobileMenu !== null, 'the mobile menu toggle is present');
+    assert_eq('admin-sidebar', $mobileMenu->getAttribute('aria-controls'), 'the mobile toggle controls the sidebar');
+    assert_eq('false', $mobileMenu->getAttribute('aria-expanded'), 'the mobile toggle starts closed');
+
     [$status, $utilities] = http('GET', $base . '/admin/utilities');
     assert_eq(200, $status);
 
@@ -5109,6 +5139,7 @@ t('multi-link sidebar sections are collapsible and open the active group', funct
 
     assert_true($active !== null, 'the active link sits in the open group');
     assert_eq('Utilities', $active->getAttribute('data-label'), 'the active Utilities link is visible');
+    assert_eq('page', $active->getAttribute('aria-current'), 'the active Utilities link is current');
 });
 
 t('top-level admin pages do not repeat the top-bar title in the page body', function () use ($base) {

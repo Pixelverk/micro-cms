@@ -58,7 +58,10 @@ if (root) {
         sectionPanel.dataset.sectionView = view;
 
         sectionTabs.forEach((button) => {
-            button.classList.toggle('is-active', button.dataset.editorSectionView === view);
+            const active = button.dataset.editorSectionView === view;
+
+            button.classList.toggle('is-active', active);
+            button.setAttribute('aria-pressed', active ? 'true' : 'false');
         });
     };
 

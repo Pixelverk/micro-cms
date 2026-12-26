@@ -4102,12 +4102,18 @@ body.sidebar-collapsed .sidebar-icon {
         inset-inline-start: 0;
         inset-inline-end: auto;
         z-index: var(--z-modal);
+        visibility: hidden;
         transform: translateX(-100%);
-        transition: transform var(--transition-normal) var(--ease);
+        transition: transform var(--transition-normal) var(--ease),
+                    visibility 0s linear var(--transition-normal);
         overflow-y: auto;
     }
 
-    body.mobile-nav-open .sidebar { transform: translateX(0); }
+    body.mobile-nav-open .sidebar {
+        visibility: visible;
+        transform: translateX(0);
+        transition: transform var(--transition-normal) var(--ease);
+    }
 
     body.mobile-nav-open::after {
         content: "";
@@ -4815,9 +4821,15 @@ body.editor-shell .main-container {
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .editor-panel,
-    .cms-editor-tools {
-        transition: none;
+    *,
+    *::before,
+    *::after {
+        animation-delay: 0s !important;
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        scroll-behavior: auto !important;
+        transition-delay: 0s !important;
+        transition-duration: 0.01ms !important;
     }
 }
 

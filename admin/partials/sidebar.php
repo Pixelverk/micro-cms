@@ -36,7 +36,7 @@ $sidebarSectionClose = static function (int $linkCount): void {
 
 ?>
 
-<nav class="sidebar" aria-label="<?= e(admin_trans('nav_aria_main')) ?>">
+<nav class="sidebar" id="admin-sidebar" aria-label="<?= e(admin_trans('nav_aria_main')) ?>">
 
     <div class="sidebar-header">
         <a class="sidebar-brand" href="<?= url('admin/dashboard') ?>">
@@ -48,7 +48,7 @@ $sidebarSectionClose = static function (int $linkCount): void {
     <div class="sidebar-section">
         <div class="sidebar-title"><?= e(admin_trans('nav_welcome')) ?></div>
         
-        <a href="<?= url('admin/dashboard') ?>" class="sidebar-link <?= admin_nav_active('dashboard', $currentPath) ?>" data-label="Dashboard">
+        <a href="<?= url('admin/dashboard') ?>" <?= admin_nav_link_attributes(admin_nav_active('dashboard', $currentPath)) ?> data-label="Dashboard">
             <span class="sidebar-icon"><?= icon('view-grid', 20) ?></span>
             <?= e(admin_trans('nav_dashboard')) ?>
         </a>
@@ -61,7 +61,7 @@ $sidebarSectionClose = static function (int $linkCount): void {
     ?>
         <?php foreach ($contentTypes as $type => $config): ?>
             <a href="<?= url('admin/content') . '?type=' . $type ?>"
-               class="sidebar-link <?= admin_nav_content_type_active($type, $currentPath, $currentType) ?>"
+               <?= admin_nav_link_attributes(admin_nav_content_type_active($type, $currentPath, $currentType)) ?>
                data-label="<?= e($config['label']) ?>"
                >
                <span class="sidebar-icon"><?= icon('post', 20) ?></span>
@@ -79,7 +79,7 @@ $sidebarSectionClose = static function (int $linkCount): void {
 
         <?php foreach ($taxonomies as $taxonomyName => $taxonomyConfig): ?>
         <a href="<?= url('admin/taxonomy') . '?type=' . urlencode($taxonomyName) ?>"
-           class="sidebar-link <?= admin_nav_taxonomy_active($taxonomyName, $currentPath) ?>"
+           <?= admin_nav_link_attributes(admin_nav_taxonomy_active($taxonomyName, $currentPath)) ?>
            data-label="<?= e(taxonomy_label($taxonomyName, true)) ?>">
             <span class="sidebar-icon"><?= icon(!empty($taxonomyConfig['multiple']) ? 'label' : 'bookmark-book', 20) ?></span>
             <?= e(taxonomy_label($taxonomyName, true)) ?>
@@ -102,7 +102,7 @@ $sidebarSectionClose = static function (int $linkCount): void {
 
         <?php if (admin_can_open('forms')): ?>
             <a href="<?= url('admin/forms') ?>"
-               class="sidebar-link <?= admin_nav_active('forms', $currentPath) ?>"
+               <?= admin_nav_link_attributes(admin_nav_active('forms', $currentPath)) ?>
                data-label="<?= e(admin_trans('nav_manage_forms')) ?>">
                 <span class="sidebar-icon"><?= icon('edit', 20) ?></span>
                 <?= e(admin_trans('nav_manage_forms')) ?>
@@ -112,7 +112,7 @@ $sidebarSectionClose = static function (int $linkCount): void {
         <?php if (admin_can_open('messages')): ?>
             <?php foreach ($formTypes as $type => $config): ?>
                 <a href="<?= url('admin/messages') . '?form=' . e($type) ?>"
-                class="sidebar-link <?= admin_nav_form_type_active($type, $currentPath, $formTypes) ?>"
+                <?= admin_nav_link_attributes(admin_nav_form_type_active($type, $currentPath, $formTypes)) ?>
                 data-label="<?= e($config['label'] ?? ucfirst($type)) ?>"
                 >
                     <span class="sidebar-icon"><?= icon('mail-in', 20) ?></span>
@@ -137,21 +137,21 @@ $sidebarSectionClose = static function (int $linkCount): void {
     ?>
 
         <?php if (admin_can_open('media')): ?>
-        <a href="<?= url('admin/media') ?>" class="sidebar-link <?= admin_nav_active('media', $currentPath) ?>" data-label="Media">
+        <a href="<?= url('admin/media') ?>" <?= admin_nav_link_attributes(admin_nav_active('media', $currentPath)) ?> data-label="Media">
             <span class="sidebar-icon"><?= icon('media-image', 20) ?></span>
             <?= e(admin_trans('nav_media')) ?>
         </a>
         <?php endif; ?>
 
         <?php if (admin_can_open('menu')): ?>
-        <a href="<?= url('admin/menu/edit') ?>" class="sidebar-link <?= admin_nav_active('menu', $currentPath) ?>" data-label="Menus">
+        <a href="<?= url('admin/menu/edit') ?>" <?= admin_nav_link_attributes(admin_nav_active('menu', $currentPath)) ?> data-label="Menus">
             <span class="sidebar-icon"><?= icon('menu', 20) ?></span>
             <?= e(admin_trans('nav_menus')) ?>
         </a>
         <?php endif; ?>
 
         <?php if (admin_can_open('redirects')): ?>
-        <a href="<?= url('admin/redirects') ?>" class="sidebar-link <?= admin_nav_active('redirects', $currentPath) ?>" data-label="<?= e(admin_trans('nav_redirects')) ?>">
+        <a href="<?= url('admin/redirects') ?>" <?= admin_nav_link_attributes(admin_nav_active('redirects', $currentPath)) ?> data-label="<?= e(admin_trans('nav_redirects')) ?>">
             <span class="sidebar-icon"><?= icon('open-in-browser', 20) ?></span>
             <?= e(admin_trans('nav_redirects')) ?>
         </a>
@@ -169,20 +169,20 @@ $sidebarSectionClose = static function (int $linkCount): void {
     $sidebarSectionOpen('reports', admin_trans('nav_reports'), $reportsLinkCount, $reportsOpen);
     ?>
 
-        <a href="<?= url('admin/analytics') ?>" class="sidebar-link <?= admin_nav_active('analytics', $currentPath) ?>" data-label="Analytics">
+        <a href="<?= url('admin/analytics') ?>" <?= admin_nav_link_attributes(admin_nav_active('analytics', $currentPath)) ?> data-label="Analytics">
             <span class="sidebar-icon"><?= icon('clipboard-check', 20) ?></span>
             <?= e(admin_trans('nav_analytics')) ?>
         </a>
 
         <?php if (admin_can_open('activity')): ?>
-        <a href="<?= url('admin/activity') ?>" class="sidebar-link <?= admin_nav_active('activity', $currentPath) ?>" data-label="<?= e(admin_trans('nav_activity')) ?>">
+        <a href="<?= url('admin/activity') ?>" <?= admin_nav_link_attributes(admin_nav_active('activity', $currentPath)) ?> data-label="<?= e(admin_trans('nav_activity')) ?>">
             <span class="sidebar-icon"><?= icon('clock', 20) ?></span>
             <?= e(admin_trans('nav_activity')) ?>
         </a>
         <?php endif; ?>
 
         <?php if (admin_can_open('health')): ?>
-        <a href="<?= url('admin/health') ?>" class="sidebar-link <?= admin_nav_active('health', $currentPath) ?>" data-label="<?= e(admin_trans('nav_health')) ?>">
+        <a href="<?= url('admin/health') ?>" <?= admin_nav_link_attributes(admin_nav_active('health', $currentPath)) ?> data-label="<?= e(admin_trans('nav_health')) ?>">
             <span class="sidebar-icon"><?= icon('heart-pulse', 20) ?></span>
             <?= e(admin_trans('nav_health')) ?>
         </a>
@@ -203,35 +203,35 @@ $sidebarSectionClose = static function (int $linkCount): void {
     ?>
 
         <?php if (admin_can_open('settings')): ?>
-        <a href="<?= url('admin/settings') ?>" class="sidebar-link <?= admin_nav_active('settings', $currentPath) ?>" data-label="Settings">
+        <a href="<?= url('admin/settings') ?>" <?= admin_nav_link_attributes(admin_nav_active('settings', $currentPath)) ?> data-label="Settings">
             <span class="sidebar-icon"><?= icon('settings', 20) ?></span>
             <?= e(admin_trans('nav_settings')) ?>
         </a>
         <?php endif; ?>
 
         <?php if (admin_can_open('user')): ?>
-        <a href="<?= url('admin/user') ?>" class="sidebar-link <?= admin_nav_active('user', $currentPath) ?>" data-label="Users">
+        <a href="<?= url('admin/user') ?>" <?= admin_nav_link_attributes(admin_nav_active('user', $currentPath)) ?> data-label="Users">
             <span class="sidebar-icon"><?= icon('group', 20) ?></span>
             <?= e(admin_trans('nav_users')) ?>
         </a>
         <?php endif; ?>
 
         <?php if (admin_can_open('utilities')): ?>
-        <a href="<?= url('admin/utilities') ?>" class="sidebar-link <?= admin_nav_active('utilities', $currentPath) ?>" data-label="Utilities">
+        <a href="<?= url('admin/utilities') ?>" <?= admin_nav_link_attributes(admin_nav_active('utilities', $currentPath)) ?> data-label="Utilities">
             <span class="sidebar-icon"><?= icon('wrench', 20) ?></span>
             <?= e(admin_trans('nav_utilities')) ?>
         </a>
         <?php endif; ?>
 
         <?php if (admin_can_open('updates')): ?>
-        <a href="<?= url('admin/updates') ?>" class="sidebar-link <?= admin_nav_active('updates', $currentPath) ?>" data-label="Updates">
+        <a href="<?= url('admin/updates') ?>" <?= admin_nav_link_attributes(admin_nav_active('updates', $currentPath)) ?> data-label="Updates">
             <span class="sidebar-icon"><?= icon('download', 20) ?></span>
             <?= e(admin_trans('nav_updates')) ?>
         </a>
         <?php endif; ?>
 
         <?php if (admin_can_open('promote') && config('env') === 'local'): ?>
-        <a href="<?= url('admin/promote') ?>" class="sidebar-link <?= admin_nav_active('promote', $currentPath) ?>" data-label="<?= e(admin_trans('nav_go_live')) ?>">
+        <a href="<?= url('admin/promote') ?>" <?= admin_nav_link_attributes(admin_nav_active('promote', $currentPath)) ?> data-label="<?= e(admin_trans('nav_go_live')) ?>">
             <span class="sidebar-icon"><?= icon('arrow-up', 20) ?></span>
             <?= e(admin_trans('nav_go_live')) ?>
         </a>
@@ -244,7 +244,7 @@ $sidebarSectionClose = static function (int $linkCount): void {
     <div class="sidebar-section">
         <div class="sidebar-title"><?= e(admin_trans('nav_help')) ?></div>
 
-        <a href="<?= url('admin/docs') ?>" class="sidebar-link <?= admin_nav_active('docs', $currentPath) ?>" data-label="<?= e(admin_trans('nav_docs')) ?>">
+        <a href="<?= url('admin/docs') ?>" <?= admin_nav_link_attributes(admin_nav_active('docs', $currentPath)) ?> data-label="<?= e(admin_trans('nav_docs')) ?>">
             <span class="sidebar-icon"><?= icon('book', 20) ?></span>
             <?= e(admin_trans('nav_docs')) ?>
         </a>

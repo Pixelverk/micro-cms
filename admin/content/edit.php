@@ -745,8 +745,8 @@ $seoPreviewAttrs = 'data-seo-preview'
                 <h2 class="editor-section-heading" data-editor-section-heading></h2>
 
                 <div class="editor-section-tabs" role="group" aria-label="<?= e(admin_trans('editor_section_tabs')) ?>">
-                    <button type="button" class="is-active" data-editor-section-view="content"><?= e(admin_trans('editor_panel_content')) ?></button>
-                    <button type="button" data-editor-section-view="design"><?= e(admin_trans('editor_design_tab')) ?></button>
+                    <button type="button" class="is-active" data-editor-section-view="content" aria-pressed="true"><?= e(admin_trans('editor_panel_content')) ?></button>
+                    <button type="button" data-editor-section-view="design" aria-pressed="false"><?= e(admin_trans('editor_design_tab')) ?></button>
                 </div>
             </section>
         <?php else: ?>
@@ -1169,7 +1169,7 @@ $seoPreviewAttrs = 'data-seo-preview'
             </div>
 
             <div class="editor-canvas-actions">
-                <span class="editor-save-state" data-editor-save-state><?= e(admin_trans('editor_save_state_saved')) ?></span>
+                <span class="editor-save-state" data-editor-save-state role="status"><?= e(admin_trans('editor_save_state_saved')) ?></span>
                 <?php if ($isEdit): ?>
                     <a class="btn-small btn-preview" href="<?= e($editorPreviewUrl) ?>" target="_blank" rel="noopener" title="<?= e(admin_trans('editor_preview_title')) ?>"><?= e(admin_trans('common_preview')) ?></a>
                 <?php endif; ?>

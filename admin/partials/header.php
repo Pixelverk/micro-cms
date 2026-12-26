@@ -21,9 +21,9 @@ $headerMobileTitle = $headerMobileTitle ?? '';
 ?>
 <header>
     <div class="header-left">
-        <button type="button" id="sidebar-collapse" class="header-icon hide-on-mobile" aria-label="<?= e(admin_trans('nav_aria_collapse')) ?>"><?= icon('sidebar-collapse', 20) ?></button>
-        <button type="button" id="sidebar-expand" class="header-icon hide-on-mobile" aria-label="<?= e(admin_trans('nav_aria_expand')) ?>"><?= icon('sidebar-expand', 20) ?></button>
-        <button type="button" id="mobile-menu" class="header-icon only-mobile" aria-label="<?= e(admin_trans('nav_aria_menu')) ?>"><?= icon('menu', 20) ?></button>
+        <button type="button" id="sidebar-collapse" class="header-icon hide-on-mobile" aria-controls="admin-sidebar" aria-label="<?= e(admin_trans('nav_aria_collapse')) ?>"><?= icon('sidebar-collapse', 20) ?></button>
+        <button type="button" id="sidebar-expand" class="header-icon hide-on-mobile" aria-controls="admin-sidebar" aria-label="<?= e(admin_trans('nav_aria_expand')) ?>"><?= icon('sidebar-expand', 20) ?></button>
+        <button type="button" id="mobile-menu" class="header-icon only-mobile" aria-controls="admin-sidebar" aria-expanded="false" aria-label="<?= e(admin_trans('nav_aria_menu')) ?>"><?= icon('menu', 20) ?></button>
 
         <h1 class="header-title">
             <span class="header-title-desktop"><?= e($pageTitle ?? admin_trans('nav_dashboard')) ?></span>
@@ -91,8 +91,9 @@ $headerMobileTitle = $headerMobileTitle ?? '';
     });
 
     document.addEventListener('keydown', e => {
-        if (e.key === 'Escape') {
+        if (e.key === 'Escape' && !menu.hidden) {
             setOpen(false);
+            toggle.focus();
         }
     });
 })();

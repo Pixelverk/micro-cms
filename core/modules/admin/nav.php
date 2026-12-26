@@ -19,6 +19,21 @@ function admin_nav_active(string $path, string $current): string
 }
 
 /**
+ * Markup attributes for a sidebar link.
+ *
+ * The active state is visual; aria-current tells assistive technology where
+ * the current admin section sits.
+ */
+function admin_nav_link_attributes(string $active): string
+{
+    if ($active !== 'active') {
+        return 'class="sidebar-link"';
+    }
+
+    return 'class="sidebar-link active" aria-current="page"';
+}
+
+/**
  * "active" when browsing (or editing) the given content type.
  */
 function admin_nav_content_type_active(string $type, string $current, string $currentType): string

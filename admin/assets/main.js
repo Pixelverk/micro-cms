@@ -39,8 +39,14 @@ if (savedTheme) {
 // ----------------------------
 // Click handlers (manual choice)
 // ----------------------------
-darkBtn.addEventListener('click', () => applyTheme('dark'));
-lightBtn.addEventListener('click', () => applyTheme('light'));
+darkBtn.addEventListener('click', () => {
+    applyTheme('dark');
+    lightBtn.focus();
+});
+lightBtn.addEventListener('click', () => {
+    applyTheme('light');
+    darkBtn.focus();
+});
 
 
 
@@ -142,8 +148,14 @@ const saved = localStorage.getItem(SIDEBAR_KEY) === '1';
 setSidebar(saved);
 
 // Click handlers
-shrinkBtn.addEventListener('click', () => setSidebar(true));
-growBtn.addEventListener('click',   () => setSidebar(false));
+shrinkBtn.addEventListener('click', () => {
+    setSidebar(true);
+    growBtn.focus();
+});
+growBtn.addEventListener('click', () => {
+    setSidebar(false);
+    shrinkBtn.focus();
+});
 
 // A summary click toggles the group natively; record the result after that
 // default action has happened.
@@ -180,9 +192,18 @@ if (sideBar) {
 
 const mobileMenuBtn = document.getElementById('mobile-menu');
 
-function setMobileNav(open) {
+function setMobileNav(open, returnFocus = false) {
     document.body.classList.toggle('mobile-nav-open', open);
     mobileMenuBtn?.setAttribute('aria-expanded', open ? 'true' : 'false');
+
+    if (open) {
+        window.requestAnimationFrame(() => {
+            if (!document.body.classList.contains('mobile-nav-open')) return;
+            sideBar?.querySelector('a, button, summary')?.focus();
+        });
+    } else if (returnFocus) {
+        mobileMenuBtn?.focus();
+    }
 }
 
 mobileMenuBtn?.addEventListener('click', () => {
@@ -199,12 +220,14 @@ document.addEventListener('click', event => {
     }
 
     if (!event.target.closest('.sidebar') && !event.target.closest('#mobile-menu')) {
-        setMobileNav(false);
+        setMobileNav(false, true);
     }
 });
 
 document.addEventListener('keydown', event => {
-    if (event.key === 'Escape') setMobileNav(false);
+    if (event.key === 'Escape' && document.body.classList.contains('mobile-nav-open')) {
+        setMobileNav(false, true);
+    }
 });
 
 window.addEventListener('resize', () => {

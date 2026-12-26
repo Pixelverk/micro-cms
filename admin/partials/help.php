@@ -39,5 +39,12 @@
             setOpen(false);
         }
     });
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && panel.style.display === 'block') {
+            setOpen(false);
+            fab.focus();
+        }
+    });
 })();
 </script>
