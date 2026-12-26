@@ -269,6 +269,28 @@ $settingFields = [
     ],
 
     // ----------------------------
+    // Backups
+    'backup_schedule' => [
+        'type'    => 'select',
+        'label'   => 'settings_backup_schedule',
+        'help'    => 'settings_backup_schedule_help',
+        'options' => [
+            'off'    => admin_trans('settings_backup_schedule_off'),
+            'daily'  => admin_trans('settings_backup_schedule_daily'),
+            'weekly' => admin_trans('settings_backup_schedule_weekly'),
+        ],
+        'default' => 'off',
+    ],
+    'backup_keep' => [
+        'type'    => 'number',
+        'label'   => 'settings_backup_keep',
+        'help'    => 'settings_backup_keep_help',
+        'default' => 7,
+        'min'     => 1,
+        'max'     => 30,
+    ],
+
+    // ----------------------------
     // Header/footer code
     // Written raw into every public page, so this is trusted-admin-only input
     // (the page already requires settings.manage).
@@ -365,6 +387,12 @@ $settingGroups = [
         'icon'    => 'media-image',
         'columns' => 2,
         'fields'  => ['generate_webp', 'quality_webp', 'strip_metadata', 'allow_svg', 'media_sizes'],
+    ],
+    'backups' => [
+        'label'   => 'settings_group_backups',
+        'icon'    => 'download',
+        'columns' => 2,
+        'fields'  => ['backup_schedule', 'backup_keep'],
     ],
     'code' => [
         'label'   => 'settings_group_code',

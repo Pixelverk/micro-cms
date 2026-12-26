@@ -9,13 +9,16 @@ $pageTitle = admin_trans('nav_utilities');
 $message = '';
 $toastType = 'success';
 $importPreview = null;
+$restorePreview = null;
+$restoreError = '';
+$restoreLocalChoice = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     $action = $_POST['utility_action'] ?? '';
 
     // Allow only known actions
-    $allowedActions = ['clear_cache', 'warm_cache', 'export_static', 'export_backup', 'reset_analytics', 'clear_trash', 'regenerate_sitemap', 'publish_due', 'run_migrations', 'search_reindex', 'export_package', 'import_preview', 'import_apply', 'clean_media'];
+    $allowedActions = ['clear_cache', 'warm_cache', 'export_static', 'export_backup', 'download_backup', 'delete_backup', 'restore_preview', 'restore_apply', 'reset_analytics', 'clear_trash', 'regenerate_sitemap', 'publish_due', 'run_migrations', 'search_reindex', 'export_package', 'import_preview', 'import_apply', 'clean_media'];
 
     if (in_array($action, $allowedActions, true)) {
         switch ($action) {
@@ -172,6 +175,158 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 @unlink($archive);
                 exit;
 
+            case 'download_backup':
+                $name = is_string($_POST['backup_file'] ?? null) ? $_POST['backup_file'] : '';
+                $path = backup_local_path($name);
+
+                if ($path === null) {
+                    redirect_with_toast('utilities', 'error', admin_trans('utilities_backup_invalid'));
+                }
+
+                log_activity('utility.backup_download', 'utility', null, basename($path), ['bytes' => filesize($path)]);
+
+                header('Content-Type: application/zip');
+                header('Content-Disposition: attachment; filename="' . basename($path) . '"');
+                header('Content-Length: ' . filesize($path));
+                readfile($path);
+                exit;
+
+            case 'delete_backup':
+                $name = is_string($_POST['backup_file'] ?? null) ? $_POST['backup_file'] : '';
+                $path = backup_local_path($name);
+
+                if ($path === null) {
+                    redirect_with_toast('utilities', 'error', admin_trans('utilities_backup_invalid'));
+                }
+
+                if (!@unlink($path)) {
+                    redirect_with_toast('utilities', 'error', admin_trans('utilities_backup_delete_failed'));
+                }
+
+                log_activity('utility.backup_deleted', 'utility', null, basename($path), []);
+                $message = admin_trans('utilities_backup_deleted');
+                break;
+
+            case 'restore_preview':
+                restore_stash_prune();
+
+                $local  = is_string($_POST['restore_local'] ?? null) ? trim($_POST['restore_local']) : '';
+                $upload = $_FILES['restore_file'] ?? null;
+                $hasUpload = is_array($upload)
+                    && ($upload['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE;
+                $restoreLocalChoice = $local;
+                $stashToken = '';
+
+                try {
+                    if ($local !== '' && $hasUpload) {
+                        throw new RuntimeException(admin_trans('utilities_restore_one_source'));
+                    }
+
+                    if ($local === '' && !$hasUpload) {
+                        throw new RuntimeException(admin_trans('utilities_restore_choose_source'));
+                    }
+
+                    if ($local !== '') {
+                        $path = backup_local_path($local);
+
+                        if ($path === null) {
+                            throw new RuntimeException(admin_trans('utilities_restore_missing'));
+                        }
+
+                        restore_validate_archive($path);
+
+                        $restorePreview = [
+                            'source' => 'local',
+                            'name'   => $local,
+                            'local'  => $local,
+                            'token'  => '',
+                        ];
+                    } else {
+                        if (($upload['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+                            throw new RuntimeException(admin_trans('utilities_restore_upload_failed'));
+                        }
+
+                        $uploadName = basename((string) ($upload['name'] ?? ''));
+
+                        if ($uploadName === '' || strtolower(pathinfo($uploadName, PATHINFO_EXTENSION)) !== 'zip') {
+                            throw new RuntimeException(admin_trans('utilities_restore_zip_only'));
+                        }
+
+                        if (!is_uploaded_file((string) ($upload['tmp_name'] ?? ''))) {
+                            throw new RuntimeException(admin_trans('utilities_restore_upload_failed'));
+                        }
+
+                        restore_validate_archive((string) $upload['tmp_name']);
+                        $stashToken = restore_stash_store($upload);
+
+                        $restorePreview = [
+                            'source' => 'upload',
+                            'name'   => $uploadName,
+                            'local'  => '',
+                            'token'  => $stashToken,
+                        ];
+                    }
+                } catch (Throwable $exception) {
+                    if ($stashToken !== '') {
+                        restore_stash_forget($stashToken);
+                    }
+
+                    $restorePreview = null;
+                    $restoreError = $exception->getMessage();
+                }
+
+                break;
+
+            case 'restore_apply':
+                $source = is_string($_POST['restore_source'] ?? null) ? $_POST['restore_source'] : '';
+                $local  = is_string($_POST['restore_local'] ?? null) ? trim($_POST['restore_local']) : '';
+                $token  = is_string($_POST['restore_token'] ?? null) ? trim($_POST['restore_token']) : '';
+                $stashToken = '';
+
+                $restoreFailure = admin_trans('utilities_restore_failed');
+                $restoreSuccess = admin_trans('utilities_restore_done');
+
+                if ($source === 'local') {
+                    $path = backup_local_path($local);
+
+                    if ($path === null) {
+                        redirect_with_toast('utilities', 'error', admin_trans('utilities_restore_missing'));
+                    }
+                } elseif ($source === 'upload') {
+                    $stashToken = $token;
+                    $path       = restore_stash_path($token);
+
+                    if ($path === null) {
+                        redirect_with_toast('utilities', 'error', admin_trans('utilities_restore_upload_expired'));
+                    }
+                } else {
+                    redirect_with_toast('utilities', 'error', admin_trans('utilities_restore_choose_source'));
+                }
+
+                try {
+                    restore_apply($path);
+                } catch (Throwable $exception) {
+                    if ($stashToken !== '') {
+                        restore_stash_forget($stashToken);
+                    }
+
+                    redirect_with_toast('utilities', 'error', $restoreFailure . ' ' . $exception->getMessage());
+                }
+
+                if ($stashToken !== '') {
+                    restore_stash_forget($stashToken);
+                }
+
+                session_forget_identity();
+                // The restore removed every session file, including this
+                // request's. Move to a fresh ID so the success toast can be
+                // saved and the browser stops using the old admin session ID.
+                if (session_status() === PHP_SESSION_ACTIVE) {
+                    session_regenerate_id(true);
+                }
+                redirect_with_toast('login', 'success', $restoreSuccess);
+                break;
+
             case 'regenerate_sitemap':
                 save_sitemap();
                 log_activity('utility.sitemap', 'utility', null, admin_trans('utilities_log_sitemap'), []);
@@ -239,6 +394,7 @@ $scan = in_array($scan, ['media', 'links'], true) ? $scan : '';
 
 $mediaScan = $scan === 'media' ? media_orphans() : null;
 $linkScan  = $scan === 'links' ? content_broken_links() : null;
+$localBackups = backup_local_list();
 
 $humanBytes = static function (int $bytes): string {
     if ($bytes >= 1048576) {
@@ -444,12 +600,179 @@ ob_start();
                     <?= icon('wrench', 16) ?><?= e(admin_trans('utilities_migrations_button')) ?>
                 </button>
             </div>
+
+            <div class="utility-action">
+                <div class="utility-action-head">
+                    <span class="tile-icon" aria-hidden="true"><?= icon('restore', 20) ?></span>
+                    <h3><?= e(admin_trans('utilities_restore')) ?></h3>
+                </div>
+                <p><?= e(admin_trans('utilities_restore_help')) ?></p>
+                <?php if (zip_available()): ?>
+                    <button type="button" class="btn" data-modal="restore-data">
+                        <?= icon('restore', 16) ?><?= e(admin_trans('utilities_restore_open')) ?>
+                    </button>
+                <?php else: ?>
+                    <p class="text-muted text-small"><?= e(admin_trans('utilities_zip_required')) ?></p>
+                    <button type="button" class="btn btn-muted" data-modal="restore-data" disabled>
+                        <?= icon('restore', 16) ?><?= e(admin_trans('utilities_restore_open')) ?>
+                    </button>
+                <?php endif; ?>
+            </div>
         </div>
     </fieldset>
 
     <!-- Hidden input for submitting the chosen action -->
     <input type="hidden" name="utility_action" id="utility-action-input">
 </form>
+
+<fieldset class="settings-group">
+    <legend>
+        <?= icon('download', 18) ?>
+        <?= e(admin_trans('utilities_local_backups')) ?>
+    </legend>
+
+    <p><?= e(admin_trans('utilities_local_backups_help')) ?></p>
+
+    <?php if (!$localBackups): ?>
+        <p class="text-muted"><?= e(admin_trans('utilities_local_backups_empty')) ?></p>
+    <?php else: ?>
+        <table class="admin-table">
+            <thead>
+                <tr>
+                    <th><?= e(admin_trans('utilities_local_backup_file')) ?></th>
+                    <th><?= e(admin_trans('utilities_local_backup_date')) ?></th>
+                    <th><?= e(admin_trans('utilities_local_backup_size')) ?></th>
+                    <th><?= e(admin_trans('common_actions')) ?></th>
+                </tr>
+            </thead>
+            <tbody>
+                <?php foreach ($localBackups as $backup): ?>
+                    <tr>
+                        <td><code><?= e($backup['name']) ?></code></td>
+                        <td><?= e(format_local_datetime((int) $backup['modified'], 'Y-m-d H:i')) ?></td>
+                        <td><?= e($humanBytes((int) $backup['size'])) ?></td>
+                        <td class="actions col-actions-icons">
+                            <form method="post" class="inline-form">
+                                <?= csrf_field() ?>
+                                <input type="hidden" name="utility_action" value="download_backup">
+                                <input type="hidden" name="backup_file" value="<?= e($backup['name']) ?>">
+                                <button type="submit" class="btn-small btn-icon"
+                                        title="<?= e(admin_trans('utilities_local_backup_download')) ?>"
+                                        aria-label="<?= e(admin_trans('utilities_local_backup_download')) ?>">
+                                    <?= icon('download', 16) ?>
+                                </button>
+                            </form>
+
+                            <form method="post" class="inline-form js-confirm-form"
+                                  data-confirm-title="<?= e(admin_trans('common_delete')) ?>"
+                                  data-confirm="<?= e(admin_trans('utilities_local_backup_delete_confirm', ['name' => $backup['name']])) ?>">
+                                <?= csrf_field() ?>
+                                <input type="hidden" name="utility_action" value="delete_backup">
+                                <input type="hidden" name="backup_file" value="<?= e($backup['name']) ?>">
+                                <button type="submit" class="btn-delete btn-small btn-icon"
+                                        title="<?= e(admin_trans('common_delete')) ?>"
+                                        aria-label="<?= e(admin_trans('common_delete')) ?>">
+                                    <?= icon('trash', 16) ?>
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                <?php endforeach; ?>
+            </tbody>
+        </table>
+    <?php endif; ?>
+</fieldset>
+
+<?php $restoreOpen = $restorePreview !== null || $restoreError !== ''; ?>
+<div id="restore-data" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="restore-data-title"<?= $restoreOpen ? ' style="display:flex"' : ' hidden' ?>>
+    <div class="modal modal-lg" tabindex="-1">
+        <div class="modal-header">
+            <h3 id="restore-data-title"><?= e(admin_trans('utilities_restore_title')) ?></h3>
+            <button type="button" class="close-modal" aria-label="<?= e(admin_trans('common_close')) ?>">&times;</button>
+        </div>
+
+        <div class="modal-body">
+            <?php if ($restoreError !== ''): ?>
+                <div class="notice notice-error">
+                    <p><strong><?= e(admin_trans('utilities_restore_failed')) ?></strong></p>
+                    <p><?= e($restoreError) ?></p>
+                </div>
+            <?php endif; ?>
+
+            <?php if ($restorePreview === null): ?>
+                <p><?= e(admin_trans('utilities_restore_intro')) ?></p>
+
+                <form method="post" enctype="multipart/form-data">
+                    <?= csrf_field() ?>
+                    <input type="hidden" name="utility_action" value="restore_preview">
+
+                    <div class="field">
+                        <label class="field-label" for="restore-local"><?= e(admin_trans('utilities_restore_local')) ?></label>
+                        <select class="field-input" id="restore-local" name="restore_local">
+                            <option value=""><?= e(admin_trans('utilities_restore_choose_placeholder')) ?></option>
+                            <?php foreach ($localBackups as $backup): ?>
+                                <option value="<?= e($backup['name']) ?>"<?= $restoreLocalChoice === $backup['name'] ? ' selected' : '' ?>>
+                                    <?= e($backup['name'] . ' — ' . format_local_datetime((int) $backup['modified'], 'Y-m-d H:i')) ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                        <small><?= e(admin_trans('utilities_restore_local_help')) ?></small>
+                        <?php if (!$localBackups): ?>
+                            <p class="field-note"><?= e(admin_trans('utilities_restore_no_local')) ?></p>
+                        <?php endif; ?>
+                    </div>
+
+                    <div class="field">
+                        <label class="field-label" for="restore-file"><?= e(admin_trans('utilities_restore_upload')) ?></label>
+                        <input class="field-input" type="file" id="restore-file" name="restore_file" accept=".zip,application/zip">
+                        <small><?= e(admin_trans('utilities_restore_upload_help')) ?></small>
+                    </div>
+
+                    <div class="form-actions">
+                        <button type="submit" class="btn-primary"><?= e(admin_trans('utilities_restore_review')) ?></button>
+                    </div>
+                </form>
+            <?php else: ?>
+                <p><strong><?= e(admin_trans('utilities_restore_source')) ?>:</strong> <?= e($restorePreview['name']) ?></p>
+
+                <div class="notice notice-warning">
+                    <p><strong><?= e(admin_trans('utilities_restore_confirm_title')) ?></strong></p>
+                    <p><strong><?= e(admin_trans('utilities_restore_replaces')) ?></strong></p>
+                    <ul>
+                        <li><?= e(admin_trans('utilities_restore_replace_database')) ?></li>
+                        <li><?= e(admin_trans('utilities_restore_replace_media')) ?></li>
+                        <li><?= e(admin_trans('utilities_restore_replace_sitemap')) ?></li>
+                        <li><?= e(admin_trans('utilities_restore_replace_marker')) ?></li>
+                    </ul>
+                    <p><strong><?= e(admin_trans('utilities_restore_keeps')) ?></strong></p>
+                    <ul>
+                        <li><?= e(admin_trans('utilities_restore_keep_code')) ?></li>
+                        <li><?= e(admin_trans('utilities_restore_keep_config')) ?></li>
+                        <li><?= e(admin_trans('utilities_restore_keep_backups')) ?></li>
+                    </ul>
+                    <p><?= e(admin_trans('utilities_restore_signout')) ?></p>
+                </div>
+
+                <form method="post" action="<?= e(url('admin/utilities')) ?>">
+                    <?= csrf_field() ?>
+                    <input type="hidden" name="utility_action" value="restore_apply">
+                    <input type="hidden" name="restore_source" value="<?= e($restorePreview['source']) ?>">
+                    <?php if ($restorePreview['source'] === 'local'): ?>
+                        <input type="hidden" name="restore_local" value="<?= e($restorePreview['local']) ?>">
+                    <?php endif; ?>
+                    <?php if ($restorePreview['source'] === 'upload'): ?>
+                        <input type="hidden" name="restore_token" value="<?= e($restorePreview['token']) ?>">
+                    <?php endif; ?>
+
+                    <div class="form-actions">
+                        <button type="submit" class="btn-danger"><?= e(admin_trans('utilities_restore_confirm_button')) ?></button>
+                        <a class="btn btn-muted" href="<?= e(url('admin/utilities')) ?>"><?= e(admin_trans('common_cancel')) ?></a>
+                    </div>
+                </form>
+            <?php endif; ?>
+        </div>
+    </div>
+</div>
 
 <?php /* The content package is two cards, each opening a dialog: what to
          include, and where a package comes from, are decisions for the dialog
@@ -855,6 +1178,8 @@ ob_start();
 <ul>
     <li><?= e(admin_trans('utilities_help_cache')) ?></li>
     <li><?= e(admin_trans('utilities_help_migrations')) ?></li>
+    <li><?= e(admin_trans('utilities_help_backups')) ?></li>
+    <li><?= e(admin_trans('utilities_help_restore')) ?></li>
 </ul>
 <?php
 $pageHelp = ob_get_clean();

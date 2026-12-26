@@ -27,16 +27,14 @@ function db(): PDO
         exit;
     }
 
-    // important, static = same the entire request, avoids repeated db connection.
-    static $pdo = null;
-    static $connectedPath = null;
-
-    // Reconnects when the storage path changes (test processes / fresh fixtures).
-    if ($pdo instanceof PDO && $connectedPath === $dbPath) {
-        return $pdo;
+    // One connection per request, kept in a global so a restore can drop it
+    // before replacing the database file and the next call can reconnect.
+    if (isset($GLOBALS['cms_db'])
+        && $GLOBALS['cms_db'] instanceof PDO
+        && ($GLOBALS['cms_db_path'] ?? null) === $dbPath
+    ) {
+        return $GLOBALS['cms_db'];
     }
-
-    $connectedPath = $dbPath;
 
     $pdo = new PDO('sqlite:' . $dbPath);
     $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
@@ -80,5 +78,18 @@ function db(): PDO
         debug_log('db() self-heal skipped: ' . $exception->getMessage());
     }
 
+    $GLOBALS['cms_db']      = $pdo;
+    $GLOBALS['cms_db_path'] = $dbPath;
+
     return $pdo;
+}
+
+
+/**
+ * Drop the request's connection so the database file can be replaced.
+ */
+function db_disconnect(): void
+{
+    $GLOBALS['cms_db']      = null;
+    $GLOBALS['cms_db_path'] = null;
 }

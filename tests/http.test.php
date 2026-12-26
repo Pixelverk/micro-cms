@@ -1372,6 +1372,35 @@ function http_settings_form_fields(string $html): array
     return $fields;
 }
 
+/**
+ * Build a local backup in a child process.
+ *
+ * backup_build() reads the site origin into a per-request static cache. The
+ * HTTP suite later sets site_url and calls save_sitemap() in this process, so
+ * keep backup creation out of it.
+ */
+function http_local_backup(int $timestamp): string
+{
+    [$output, $exitCode] = test_php([
+        '$name = backup_local_create(' . $timestamp . ');',
+        'echo $name, "\n";',
+    ]);
+
+    if ($exitCode !== 0) {
+        throw new RuntimeException('local backup child failed: ' . implode("\n", $output));
+    }
+
+    foreach ($output as $line) {
+        $line = trim($line);
+
+        if (preg_match('/^site-backup-\d{8}-\d{6}\.zip$/', $line)) {
+            return $line;
+        }
+    }
+
+    throw new RuntimeException('local backup child returned no filename: ' . implode("\n", $output));
+}
+
 t('bulk actions require a valid session', function () use ($base) {
     $id = http_seed_content('bulk-anon', 'draft');
 
@@ -2616,6 +2645,289 @@ t('the utilities scans report orphaned media and dead links', function () use ($
     db()->prepare('DELETE FROM content WHERE id = :id')->execute(['id' => $id]);
 });
 
+t('the utilities page lists, downloads and deletes local backups', function () use ($base) {
+    $timestamp = strtotime('2026-12-26 12:34:56 UTC');
+    $name      = backup_local_filename($timestamp);
+    $path      = backup_directory() . '/' . $name;
+    $payload   = 'local-backup-payload';
+    $outside   = STORAGE_PATH . '/backup-outside-test.txt';
+    $editor    = 'backup-http-editor';
+
+    @mkdir(backup_directory(), 0775, true);
+    file_put_contents($path, $payload);
+    touch($path, $timestamp);
+    file_put_contents($outside, 'outside-secret');
+
+    try {
+        http_login($base);
+
+        [$status, $page] = http('GET', $base . '/admin/utilities', true);
+        assert_eq(200, $status);
+        assert_contains($name, $page, 'the local backup is listed');
+        assert_contains(format_local_datetime($timestamp, 'Y-m-d H:i'), $page, 'its date is shown');
+        assert_contains(strlen($payload) . ' B', $page, 'its size is shown');
+        assert_contains('name="backup_file" value="' . e($name) . '"', $page, 'the row posts the basename');
+
+        [$status] = http('GET', $base . '/storage/backups/' . $name, false);
+        assert_eq(403, $status, 'local backups are not publicly served');
+
+        $token = http_csrf_token($base, '/admin/utilities');
+
+        [$status, $body, $headers] = http('POST', $base . '/admin/utilities', true, [
+            '_token'         => $token,
+            'utility_action' => 'download_backup',
+            'backup_file'    => $name,
+        ]);
+        assert_eq(200, $status, 'a local backup downloads');
+        assert_contains('Content-Disposition: attachment; filename="' . $name . '"', $headers);
+        assert_contains('Content-Type: application/zip', $headers);
+        assert_eq($payload, $body, 'the download contains the stored file');
+
+        // A posted path is never followed; only a generated basename resolves.
+        $token = http_csrf_token($base, '/admin/utilities');
+        [$status, $body] = http('POST', $base . '/admin/utilities', true, [
+            '_token'         => $token,
+            'utility_action' => 'download_backup',
+            'backup_file'    => '../' . basename($outside),
+        ]);
+        assert_eq(302, $status, 'a traversal download is refused');
+        assert_not_contains('outside-secret', $body);
+        assert_true(is_file($outside), 'the traversal target is untouched');
+
+        [$status] = http('POST', $base . '/admin/utilities', true, [
+            '_token'         => $token,
+            'utility_action' => 'delete_backup',
+            'backup_file'    => '../' . basename($outside),
+        ]);
+        assert_eq(302, $status, 'a traversal delete is refused');
+        assert_true(is_file($outside), 'the traversal target survives');
+
+        $token = http_csrf_token($base, '/admin/utilities');
+        [$status] = http('POST', $base . '/admin/utilities', true, [
+            '_token'         => $token,
+            'utility_action' => 'delete_backup',
+            'backup_file'    => $name,
+        ]);
+        assert_eq(302, $status, 'deleting a local backup redirects back');
+        assert_false(is_file($path), 'the local backup is deleted');
+
+        // An editor may manage media but not Utilities, so neither action runs.
+        file_put_contents($path, $payload);
+        db()->prepare("
+            INSERT OR IGNORE INTO users (username, email, password_hash, role, created_at)
+            VALUES (:username, 'backup-http-editor@example.com', :hash, 'editor', :now)
+        ")->execute([
+            'username' => $editor,
+            'hash'     => password_hash('backup-editor-pass', PASSWORD_DEFAULT),
+            'now'      => time(),
+        ]);
+
+        http_login($base, $editor, 'backup-editor-pass');
+        $token = http_csrf_token($base, '/admin/content?type=page');
+
+        [$status] = http('POST', $base . '/admin/utilities', true, [
+            '_token'         => $token,
+            'utility_action' => 'download_backup',
+            'backup_file'    => $name,
+        ]);
+        assert_eq(403, $status, 'an editor cannot download a local backup');
+        assert_true(is_file($path), 'the refused download keeps the file');
+
+        [$status] = http('POST', $base . '/admin/utilities', true, [
+            '_token'         => $token,
+            'utility_action' => 'delete_backup',
+            'backup_file'    => $name,
+        ]);
+        assert_eq(403, $status, 'an editor cannot delete a local backup');
+        assert_true(is_file($path), 'the refused delete keeps the file');
+    } finally {
+        http_login($base);
+        @unlink($path);
+        @unlink($outside);
+        db()->prepare('DELETE FROM users WHERE username = :username')->execute(['username' => $editor]);
+    }
+});
+
+t('the utilities restore flow restores data and signs the administrator out', function () use ($base) {
+    if (!zip_available()) {
+        return;
+    }
+
+    $oldKeep      = get_setting('backup_keep');
+    $beforeNames  = array_column(backup_local_list(), 'name');
+    $contentId    = 0;
+    $mediaPath    = STORAGE_PATH . '/media/restore-http.jpg';
+    $backupPath   = '';
+    $slug         = 'restore-http-' . bin2hex(random_bytes(4));
+
+    try {
+        save_settings(['backup_keep' => 50]);
+
+        $contentId = seed_content([
+            'slug'         => $slug,
+            'title'        => 'Restore HTTP original',
+            'status'       => 'published',
+            'published_at' => time() - 10,
+        ]);
+        file_put_contents($mediaPath, 'original-http-media');
+
+        $backupTs   = time() + random_int(100000, 900000);
+        $backupName = http_local_backup($backupTs);
+        $backupPath = backup_local_path($backupName);
+
+        assert_true($backupPath !== null, 'the source backup exists');
+
+        db()->prepare('UPDATE content SET title = ? WHERE id = ?')
+            ->execute(['Changed HTTP title', $contentId]);
+        file_put_contents($mediaPath, 'changed-http-media');
+
+        http_login($base);
+
+        [$status, $page] = http('GET', $base . '/admin/utilities', true);
+        assert_eq(200, $status);
+        assert_contains('data-modal="restore-data"', $page, 'the restore dialog has an opener');
+        assert_contains('id="restore-data"', $page, 'the restore dialog is rendered');
+
+        $token = http_csrf_token($base, '/admin/utilities');
+        [$status, $preview] = http('POST', $base . '/admin/utilities', true, [
+            '_token'         => $token,
+            'utility_action' => 'restore_preview',
+            'restore_local'  => $backupName,
+        ]);
+
+        assert_eq(200, $status, 'the preview renders in the dialog');
+        assert_contains(admin_trans('utilities_restore_confirm_title'), $preview, 'the confirmation is shown');
+        assert_contains('value="restore_apply"', $preview, 'the confirmation posts the apply action');
+        assert_contains('value="' . e($backupName) . '"', $preview, 'the selected backup travels in the form');
+        assert_eq(
+            'Changed HTTP title',
+            db()->query('SELECT title FROM content WHERE id = ' . (int) $contentId)->fetchColumn(),
+            'the preview changes nothing'
+        );
+
+        // Drop the test process connection before another process swaps the file.
+        db_disconnect();
+
+        $token = http_csrf_token($base, '/admin/utilities');
+        [$status, , $headers] = http('POST', $base . '/admin/utilities', true, [
+            '_token'         => $token,
+            'utility_action' => 'restore_apply',
+            'restore_source' => 'local',
+            'restore_local'  => $backupName,
+        ]);
+
+        assert_eq(302, $status, 'the restore redirects to login');
+        assert_contains('Location: ' . url('admin/login'), $headers, 'the redirect goes to the login page');
+
+        [$status, $loginPage] = http('GET', $base . '/admin/login', true);
+        assert_eq(200, $status, 'the login page loads after the restore');
+        assert_contains(
+            admin_trans('utilities_restore_done'),
+            $loginPage,
+            'the success toast is delivered to the login page'
+        );
+
+        [$status, , $headers] = http('GET', $base . '/admin/utilities', true);
+        assert_eq(302, $status, 'the administrator is signed out');
+        assert_contains('Location: ' . url('admin/login'), $headers);
+
+        assert_eq(
+            'Restore HTTP original',
+            db()->query('SELECT title FROM content WHERE id = ' . (int) $contentId)->fetchColumn(),
+            'the database returns to the backup'
+        );
+        assert_eq('original-http-media', file_get_contents($mediaPath), 'the media file returns');
+
+        $afterNames = array_column(backup_local_list(), 'name');
+        assert_true(
+            count(array_diff($afterNames, $beforeNames)) >= 2,
+            'the source and safety backups are in the local list'
+        );
+    } finally {
+        http_login($base);
+        db_disconnect();
+
+        try {
+            if ($contentId > 0) {
+                db()->prepare('DELETE FROM content WHERE id = ?')->execute([$contentId]);
+            }
+        } catch (Throwable $exception) {
+        }
+
+        if ($oldKeep === null) {
+            try {
+                db()->prepare("DELETE FROM settings WHERE `key` = 'backup_keep'")->execute();
+            } catch (Throwable $exception) {
+            }
+        } else {
+            set_setting('backup_keep', $oldKeep);
+        }
+
+        load_settings(true);
+        @unlink($mediaPath);
+        @unlink(restore_lock_path());
+        @unlink(backup_state_path());
+
+        foreach (backup_local_list() as $backup) {
+            if (!in_array($backup['name'], $beforeNames, true)) {
+                @unlink($backup['path']);
+            }
+        }
+    }
+});
+
+t('the utilities restore accepts an uploaded backup archive', function () use ($base) {
+    if (!class_exists('ZipArchive') || !zip_available()) {
+        return;
+    }
+
+    $beforeNames = array_column(backup_local_list(), 'name');
+    $backupPath  = '';
+    $token       = '';
+
+    try {
+        $backupTs   = time() + random_int(100000, 900000);
+        $backupName = http_local_backup($backupTs);
+        $backupPath = backup_local_path($backupName);
+
+        assert_true($backupPath !== null, 'the source backup exists');
+
+        http_login($base);
+        $token = http_csrf_token($base, '/admin/utilities');
+        [$status, $preview] = http('POST', $base . '/admin/utilities', true, [
+            '_token'         => $token,
+            'utility_action' => 'restore_preview',
+            'restore_file'   => new CURLFile($backupPath, 'application/zip', 'restore-upload.zip'),
+        ]);
+
+        assert_eq(200, $status, 'the upload preview renders in the dialog');
+        assert_contains(admin_trans('utilities_restore_confirm_title'), $preview, 'the confirmation is shown');
+        assert_contains('restore-upload.zip', $preview, 'the uploaded name is shown');
+
+        if (!preg_match('/name="restore_token" value="([a-f0-9]{24})"/', $preview, $matches)) {
+            throw new RuntimeException('the upload confirmation did not include a restore token');
+        }
+
+        $token = $matches[1];
+        assert_true(restore_stash_path($token) !== null, 'the uploaded archive waits for confirmation');
+        assert_contains('value="upload"', $preview, 'the confirmation posts the upload source');
+    } finally {
+        if ($token !== '') {
+            restore_stash_forget($token);
+        }
+
+        if ($backupPath !== '') {
+            @unlink($backupPath);
+        }
+
+        foreach (backup_local_list() as $backup) {
+            if (!in_array($backup['name'], $beforeNames, true)) {
+                @unlink($backup['path']);
+            }
+        }
+    }
+});
+
 t('the editor saves an item\'s taxonomy terms', function () use ($base) {
     http_login($base);
 
@@ -3527,6 +3839,42 @@ t('the settings form saves a localized content-type prefix', function () use ($b
         locale_set_current($oldLocale);
         load_settings(true);
         test_clear_cache_files();
+    }
+});
+
+t('the settings page saves the backup schedule and retention', function () use ($base) {
+    $oldSchedule = get_setting('backup_schedule');
+    $oldKeep     = get_setting('backup_keep');
+
+    try {
+        http_login($base);
+
+        [$status, $page] = http('GET', $base . '/admin/settings', true);
+        assert_eq(200, $status);
+        assert_contains('name="backup_schedule"', $page, 'the backup schedule field is rendered');
+        assert_contains('name="backup_keep"', $page, 'the backup retention field is rendered');
+        assert_contains(admin_trans('settings_group_backups'), $page, 'the backups group is in the settings form');
+
+        $fields = http_settings_form_fields($page);
+        $fields['backup_schedule'] = 'daily';
+        $fields['backup_keep']     = '3';
+
+        [$status] = http('POST', $base . '/admin/settings', true, $fields);
+        assert_eq(302, $status, 'saving the settings redirects');
+
+        load_settings(true);
+        assert_eq('daily', get_setting('backup_schedule'));
+        assert_eq(3, get_setting('backup_keep'));
+    } finally {
+        foreach (['backup_schedule' => $oldSchedule, 'backup_keep' => $oldKeep] as $key => $value) {
+            if ($value === null) {
+                db()->prepare("DELETE FROM settings WHERE `key` = :key")->execute(['key' => $key]);
+            } else {
+                set_setting($key, $value);
+            }
+        }
+
+        load_settings(true);
     }
 });
 

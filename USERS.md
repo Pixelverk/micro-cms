@@ -391,8 +391,8 @@ signs out any session opened with the old password.
 ## 16. Settings
 
 **Settings** is grouped by what you are changing: Site, Email, Languages, Site
-title and SEO, Editor account, Layout, SEO and social, Media uploads, Custom
-code, Maintenance, and URL prefixes (content types and taxonomies, with
+title and SEO, Editor account, Layout, SEO and social, Media uploads, Backups,
+Custom code, Maintenance, and URL prefixes (content types and taxonomies, with
 per-language overrides). Related fields sit side by side, with the Save button
 at the top right. Saving settings clears the page cache.
 
@@ -425,6 +425,10 @@ at the top right. Saving settings clears the page cache.
 * **Maintenance mode** closes the public site (a 503 for visitors) while
   signed-in editors keep working, so the site can be finished or fixed while it
   is down.
+* **Backups** — choose a local backup schedule (`off`, `daily` or `weekly`) and
+  how many local backups to keep. Backups run when the site receives public
+  traffic, so a busy site triggers them and a dormant site waits for a request;
+  there is no cron requirement. Only the newest configured number are kept.
 
 ---
 
@@ -455,6 +459,14 @@ cannot be brought back.
   zip, for static hosting.
 * *Download Full Backup* — downloads the whole site (code, database, media
   library, sitemap) as a zip, for moving to another server.
+* *Local backups* — scheduled copies saved on this server, listed with their
+  date and size. Download one to keep it off-site, or delete it from this
+  server. Configure the schedule and retention in Settings → Backups.
+* *Restore Data* — restores the database, media library, sitemap and migration
+  marker from a local backup or an uploaded backup archive. Code, theme and
+  `config.php` are never replaced. The archive is validated first, a full
+  safety backup is created, and you are signed out afterwards. If code or
+  config must change, use the deployment path.
 * *Run Migrations* — applies schema updates after upgrading the code.
 * *Content package → Export/Import* — moves content between sites: a
   `content.json` (pages, posts, portfolio items, taxonomy terms, menus and
@@ -464,16 +476,21 @@ cannot be brought back.
 
 Export and system actions need the PHP `zip` extension; without it the CMS
 falls back to Phar, and if neither is available those buttons are disabled.
+Scheduled backups and Restore Data need the same support; Health reports a
+failed scheduled attempt.
 
 ### Moving the site to another server
 
 Unzip the backup into the new host's web root, make `storage/` writable by the
 web server user, then in `config.php` set `url` to the site's address (empty for
 a domain root), `env` to `production`, and leave `setup_completed` true. The
-archive's `BACKUP-README.txt` repeats these steps. There is deliberately no
-upload-and-restore button: a wrong database would brick the site, so restore is
-a step you take yourself. To move content rather than an installation, use the
-content package.
+archive's `BACKUP-README.txt` repeats these steps. Local backups under
+`storage/backups/` are not included; download any you want to keep separately.
+Utilities → Restore Data can restore the data from a local backup or an
+uploaded backup archive. It replaces only the database, media, sitemap and
+migration marker; code, theme and `config.php` stay with the deployment, and
+the current administrator is signed out after the safety backup is made. To
+move content rather than an installation, use the content package.
 
 ---
 

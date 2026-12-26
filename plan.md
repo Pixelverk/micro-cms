@@ -523,7 +523,7 @@ photo-heavy; preparing every crop before upload is an avoidable chore.
 
 # Track P — Backup restore and scheduled backups
 
-**Status:** planned.
+**Status:** P1 and P2 shipped.
 
 ## Why
 

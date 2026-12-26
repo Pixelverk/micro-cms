@@ -86,7 +86,7 @@ core/
     forms/                definitions.php (registry/validation), submissions.php,
                           submit.php, token.php (endpoints)
     admin/                admin.php (asset stamping, 403), nav.php, media-usage.php
-    operations/           export.php, backup.php, content-package.php, health.php
+    operations/           export.php, backup.php, restore.php, content-package.php, health.php
 
 admin/                    server-rendered admin area (see §8)
   partials/               layout.php, header.php, sidebar.php, pickers, templates
@@ -101,7 +101,7 @@ theme/                    the active theme (see §7)
 theme/demo/               content.json + settings.json imported on install
 
 tests/                    dependency-free harness (see §10)
-storage/                  SQLite DB, cache, logs, sessions, media, sitemap (gitignored)
+storage/                  SQLite DB, cache, logs, sessions, media, imports, backups, sitemap (gitignored)
 ```
 
 ### Modules only depend downward
@@ -184,6 +184,9 @@ which mirrors both production contracts.
    `serve_fresh()`.
    `serve_fresh()` resolves a redirect first, then routes, renders, writes the
    cache when allowed, and records the view.
+   Both `serve_cached()` and `serve_fresh()` register shutdown housekeeping:
+   scheduled publishing, trash cleanup and the request-triggered local backup
+   schedule.
 
 ### `bootstrap_core()`
 
@@ -600,7 +603,8 @@ mode and returns `no-store`, `noindex` HTML.
   memoise for the request; `set_setting()`/`save_settings()` clear that cache
   and call `invalidate_cache()`. Arrays are stored as JSON. Some keys control
   the site (homepage, prefixes, timezone, date format, logo, favicon, custom
-  CSS, header/footer scripts, maintenance, media quality/sizes, admin language).
+  CSS, header/footer scripts, maintenance, media quality/sizes, backup
+  schedule/retention, admin language).
 * **Mail** (`platform/mail.php`) — one `mail_send()` helper for form
   notifications, password resets and the Settings test message. The `mail`
   transport uses PHP `mail()` (non-production installs log it to
@@ -659,6 +663,27 @@ mode and returns `no-store`, `noindex` HTML.
 * **Sitemap / robots / manifest** (`seo/`) — `sitemap.xml` is generated into
   storage; `robots.txt` and `site.webmanifest` are virtual routes.
 * **Migrations** (`platform/migrate.php`) — see §5.
+* **Backups** (`operations/backup.php`) — `backup_build()` writes the whole-site
+  zip to the manual download path by default, or to a supplied path.
+  `backup_schedule_check()` runs after public requests (at most once a minute
+  via `storage/.backup-check`) and creates a timestamped archive under
+  `storage/backups/` when `backup_schedule` is `daily` or `weekly` and the last
+  attempt is old enough. `backup_keep` bounds the retained files;
+  `storage/backups/.last-attempt.json` records success or failure for Health.
+  Utilities resolves download/delete requests by generated basename only, via
+  `backup_local_path()`. Local backups are excluded from a full backup.
+* **Restore** (`operations/restore.php`) — `restore_archive_entries()` reads the
+  zip central directory itself, so traversal, symlinks, encrypted entries and
+  unsupported compression are refused before extraction. Extracted entries are
+  checked against the archive's recorded CRC and size, and the preview step
+  validates every data entry. Only data entries are extracted; code/theme/config
+  entries are ignored. `restore_apply()` takes
+  `storage/.restore.lock`, extracts to a temporary workspace, validates the
+  SQLite snapshot, builds a safety local backup, drops the request connection
+  with `db_disconnect()`, then swaps the database, media, sitemap and migration
+  marker with rollback on failure. It clears the page cache and session files;
+  the Utilities action then signs the administrator out. Uploaded restore
+  archives are stashed under `storage/imports/<token>/restore.zip`.
 
 ### Security model
 

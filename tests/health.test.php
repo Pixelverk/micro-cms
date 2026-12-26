@@ -38,6 +38,7 @@ t('the required extensions and writable storage are reported as ok', function ()
     assert_eq('ok', $byLabel['Database'] ?? null, 'the test database is writable');
     assert_eq('ok', $byLabel['storage/'] ?? null, 'the test storage is writable');
     assert_eq('ok', $byLabel['storage/cache/'] ?? null, 'the test cache is writable');
+    assert_eq('ok', $byLabel['storage/backups/'] ?? null, 'the local backup directory is writable');
 });
 
 t('the theme manifest is reported as healthy', function () {
@@ -113,6 +114,75 @@ t('a read-only storage directory is reported as a problem', function () {
         assert_eq('fail', $status, 'an unwritable cache directory is a failure');
     } finally {
         chmod($directory, $original);
+    }
+});
+
+t('health reports the last scheduled backup attempt', function () {
+    $oldSchedule = get_setting('backup_schedule');
+    $statePath   = backup_state_path();
+    $oldState    = is_file($statePath) ? file_get_contents($statePath) : null;
+
+    @unlink($statePath);
+
+    $backupCheck = static function (): ?array {
+        foreach (health_checks() as $check) {
+            if ($check['label'] === admin_trans('health_backup')) {
+                return $check;
+            }
+        }
+
+        return null;
+    };
+
+    try {
+        set_setting('backup_schedule', 'off');
+        $check = $backupCheck();
+        assert_true($check !== null, 'the backup check is part of the report');
+        assert_eq('ok', $check['status'] ?? null, 'off with no attempt is not a problem');
+        assert_contains(admin_trans('health_backup_off'), (string) ($check['detail'] ?? ''));
+
+        set_setting('backup_schedule', 'daily');
+        $check = $backupCheck();
+        assert_eq('warn', $check['status'] ?? null, 'an enabled schedule with no attempt warns');
+        assert_contains(admin_trans('health_backup_none'), (string) ($check['detail'] ?? ''));
+
+        $successAt = strtotime('2026-01-02 03:04:05 UTC');
+        $file      = 'site-backup-20260102-030405.zip';
+
+        backup_state_write([
+            'attempt_at' => $successAt,
+            'ok'         => true,
+            'file'       => $file,
+            'error'      => '',
+        ]);
+        $check = $backupCheck();
+        assert_eq('ok', $check['status'] ?? null);
+        assert_contains($file, (string) ($check['detail'] ?? ''));
+        assert_contains(format_local_datetime($successAt, 'Y-m-d H:i'), (string) ($check['detail'] ?? ''));
+
+        backup_state_write([
+            'attempt_at' => $successAt + 60,
+            'ok'         => false,
+            'file'       => '',
+            'error'      => 'disk full',
+        ]);
+        $check = $backupCheck();
+        assert_eq('warn', $check['status'] ?? null);
+        assert_contains('disk full', (string) ($check['detail'] ?? ''));
+    } finally {
+        if ($oldSchedule === null) {
+            db()->prepare("DELETE FROM settings WHERE `key` = 'backup_schedule'")->execute();
+        } else {
+            set_setting('backup_schedule', $oldSchedule);
+        }
+
+        load_settings(true);
+
+        if ($oldState === null) {
+            @unlink($statePath);
+        } else {
+            file_put_contents($statePath, $oldState);
+        }
     }
 });
 

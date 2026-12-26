@@ -64,9 +64,10 @@ function check_cache($request, $config)
 
 function serve_cached($file, $config)
 {
-    // check for scheduled content items after request is done
+    // Housekeeping after the response: scheduled content and local backups.
     register_shutdown_function('publishing_check');
     register_shutdown_function('content_maybe_purge_trash');
+    register_shutdown_function('backup_schedule_check');
 
     // check_cache() already validated the method, the file and its age.
     header('Content-Type: text/html; charset=utf-8');
@@ -85,9 +86,10 @@ function serve_fresh($request)
     require CORE_PATH . '/modules/render/render.php';
     require CORE_PATH . '/router.php';
 
-    // check for scheduled content items after request is done
+    // Housekeeping after the response: scheduled content and local backups.
     register_shutdown_function('publishing_check');
     register_shutdown_function('content_maybe_purge_trash');
+    register_shutdown_function('backup_schedule_check');
 
     // A redirect wins before routing, so an old URL never falls through to a
     // 404. Saving a redirect clears that path's cache file, so it also beats the

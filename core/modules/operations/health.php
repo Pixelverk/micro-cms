@@ -604,6 +604,7 @@ function health_checks(): array
         'storage/logs/'    => STORAGE_PATH . '/logs',
         // Only used while an uploaded content package waits for confirmation.
         'storage/imports/' => STORAGE_PATH . '/imports',
+        'storage/backups/' => STORAGE_PATH . '/backups',
     ];
 
     foreach ($directories as $label => $directory) {
@@ -767,6 +768,48 @@ function health_checks(): array
         $https ? 'This request is encrypted.' : 'This request is not HTTPS.',
         $https ? '' : 'Install a TLS certificate.'
     );
+
+    // ------------------------------------------------------------- backups
+    $backupSchedule = backup_schedule_setting();
+    $backupState    = backup_state_read();
+    $backupAttempt  = (int) ($backupState['attempt_at'] ?? 0);
+
+    if ($backupAttempt <= 0) {
+        if ($backupSchedule === 'off') {
+            $checks[] = health_result(admin_trans('health_backup'), 'ok', admin_trans('health_backup_off'));
+        } else {
+            $checks[] = health_result(
+                admin_trans('health_backup'),
+                'warn',
+                admin_trans('health_backup_none'),
+                admin_trans('health_backup_none_fix')
+            );
+        }
+    } else {
+        $when = format_local_datetime($backupAttempt, 'Y-m-d H:i');
+
+        if (!empty($backupState['ok'])) {
+            $file = trim((string) ($backupState['file'] ?? ''));
+            $checks[] = health_result(
+                admin_trans('health_backup'),
+                'ok',
+                $file !== ''
+                    ? admin_trans('health_backup_ok', ['date' => $when, 'file' => $file])
+                    : admin_trans('health_backup_ok_no_file', ['date' => $when])
+            );
+        } else {
+            $error = trim((string) ($backupState['error'] ?? ''));
+            $checks[] = health_result(
+                admin_trans('health_backup'),
+                'warn',
+                admin_trans('health_backup_failed', [
+                    'date'  => $when,
+                    'error' => $error !== '' ? $error : admin_trans('health_backup_unknown_error'),
+                ]),
+                admin_trans('health_backup_failed_fix')
+            );
+        }
+    }
 
     // ---------------------------------------------------------------- disk
     $free = @disk_free_space(STORAGE_PATH);

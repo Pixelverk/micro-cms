@@ -674,7 +674,7 @@ function setup_install(array $profile): array
 
     umask(0002);
 
-    foreach (['', '/cache', '/media', '/logs', '/sessions', '/imports'] as $dir) {
+    foreach (['', '/cache', '/media', '/logs', '/sessions', '/imports', '/backups'] as $dir) {
         $full = STORAGE_PATH . $dir;
 
         if (!is_dir($full) && !mkdir($full, 0775, true) && !is_dir($full)) {

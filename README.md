@@ -296,9 +296,11 @@ the normal password login remains the fallback. The exact token format is in
 * HTML page cache, minified in production
 * Admin-managed forms with typed fields, help text, options, per-form notification toggles and recipients, a searchable submissions inbox, and notification delivery state with resend
 * Bulk actions on the content list
-* Utilities page: clear or warm the cache, reset analytics, regenerate sitemap, publish due content, run migrations
+* Utilities page: clear or warm the cache, reset analytics, regenerate sitemap, publish due content, run migrations, restore data
 * Static-site export: download the cached pages, theme assets and media as a zip
 * Full backup download: the whole site — code, database, media library and sitemap — as a zip, for moving it to another server
+* Scheduled local backups with retention, listed under Utilities with download and delete, plus Health reporting of the last attempt
+* Restore Data from a local backup or uploaded archive, with archive validation, a safety backup, a restore lock and a forced sign-out
 * Headless CLI installer with the theme-demo, `--empty` and `--demo` profiles, plus two fleet accounts
 * Prepared releases, `bin/upgrade.sh` and the `site_url` cutover command
 * Optional POST SSO for existing accounts, with a single-use HMAC token and local passwords as the fallback
