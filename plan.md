@@ -607,7 +607,7 @@ rollback, but a content mistake or a lost database needs a quick, safe restore.
 
 # Track Q — Consent-aware scripts
 
-**Status:** Q1 shipped; Q2 planned.
+**Status:** Q1 and Q2 shipped.
 
 ## Why
 
@@ -672,16 +672,18 @@ says accepted. No optional snippet is ever present in the HTML before consent.
 
 * Add a **Cookie settings** link/button (theme helper/partial; shipped theme
   footer) that reopens the bar so a visitor can change their choice. Changing it
-  updates the cookie and reloads; no account is involved.
+  updates the cookie and reloads; no account is involved. Its label is a
+  Settings value alongside the other consent wording.
 * Add the theme CSS for the consent bar and theme docs for the partial and the
   policy link. The banner wording is in Settings. Add the consent and privacy
   settings to `USERS.md`; the admin guide describes what belongs in each script
   field.
 * Health reports whether consent gating is active and warns that the
   unconditional fields are still emitted before consent.
-* Verify: consent tests for the preferences link, theme partial/fallback and
-  language keys; manual browser check of first visit, accept, refresh, decline,
-  reopen, withdraw, and the no-gated-scripts case; `php tests/run.php`.
+* Verify: consent tests for the preferences link, its label, the theme
+  partial/fallback and Health; manual browser check of first visit, accept,
+  refresh, decline, reopen, withdraw, and the no-gated-scripts case;
+  `php tests/run.php`.
 
 ## Non-goals
 

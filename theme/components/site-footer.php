@@ -82,6 +82,7 @@ CSS,
     $year = date('Y');
     extract($props, EXTR_SKIP);
     $menu = get_menu_for_location((string) ($props['menu'] ?? 'footer'));
+    $consentPreferences = empty($page['editor']) ? consent_preferences_button() : '';
 
     ?>
     <footer id="<?= $id ?>" class="bg-dark py-4 mt-auto">
@@ -104,6 +105,10 @@ CSS,
                                <?php if (!empty($item['current'])): ?>aria-current="page"<?php endif; ?>><?= e($item['label'] ?? '') ?></a>
                         <?php endif; ?>
                     <?php endforeach; ?>
+                    <?php if ($consentPreferences !== ''): ?>
+                        <?php if ($menu['items']): ?><span class="text-white mx-1">&middot;</span><?php endif; ?>
+                        <span class="link-light small"><?= $consentPreferences ?></span>
+                    <?php endif; ?>
                 </div>
             </div>
         </div>

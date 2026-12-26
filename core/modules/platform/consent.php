@@ -79,7 +79,7 @@ function consent_candidate_variant(): string
 
 function consent_default_banner_text(): string
 {
-    return 'This site uses optional scripts. You can accept or decline them.';
+    return 'This site uses optional cookies. You can accept or decline them.';
 }
 
 
@@ -98,6 +98,12 @@ function consent_default_decline_label(): string
 function consent_default_policy_label(): string
 {
     return 'Privacy policy';
+}
+
+
+function consent_default_settings_label(): string
+{
+    return 'Cookie settings';
 }
 
 
@@ -130,6 +136,14 @@ function consent_policy_label(): string
     $value = trim((string) get_setting('consent_policy_label', ''));
 
     return $value !== '' ? $value : consent_default_policy_label();
+}
+
+
+function consent_settings_label(): string
+{
+    $value = trim((string) get_setting('consent_settings_label', ''));
+
+    return $value !== '' ? $value : consent_default_settings_label();
 }
 
 

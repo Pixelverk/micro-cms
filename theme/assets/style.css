@@ -161,3 +161,15 @@ img { max-width: 100%; }
 [dir="rtl"] .rtl-flip {
     transform: scaleX(-1);
 }
+
+/* Consent bar. Core ships the functional bar and its fallback; the theme
+   aligns it with the dark footer and styles the footer's reopen control. */
+body .cms-consent-bar {
+    background: var(--theme-dark);
+    border-top: 1px solid rgba(255, 255, 255, 0.12);
+    padding-block: 1rem;
+}
+.cms-consent-bar__accept:hover { filter: brightness(0.92); }
+.cms-consent-bar__decline:hover { background: rgba(255, 255, 255, 0.12); }
+.cms-consent-preferences:hover,
+.cms-consent-preferences:focus-visible { color: #fff; }

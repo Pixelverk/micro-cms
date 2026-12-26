@@ -646,7 +646,40 @@ manifest deliberately uses the default language.
 
 ---
 
-## 17. Right-to-left locales
+## 17. Consent bar and preferences link
+
+When consent gating is active (Settings → Consent has a gated script and Show
+consent bar is on), `render_page()` renders a consent bar on public pages after
+the layout. The bar markup is part of both cache variants; the core script shows
+it when no `cms_consent` cookie exists and hides it once a choice is stored. The
+optional scripts themselves are inserted server-side only after acceptance.
+
+The shipped theme overrides the bar in `theme/partials/consent-bar.php`; core
+falls back to a minimal bar when the file is missing. The partial receives:
+
+* `$bannerText`, `$acceptLabel`, `$declineLabel`, `$policyLabel` — Settings →
+  Consent wording.
+* `$policyUrl` — the configured policy link, empty when none is set.
+
+Keep the root's `data-cms-consent-bar`, its `hidden` attribute and the two
+`data-consent-choice="accepted"` / `"declined"` buttons; the core script uses
+them. Extra classes and wrappers are fine. The bar's CSS ships from core; the
+shipped theme's adjustments live in `theme/assets/style.css`. The partial is
+included before the head is assembled, so it may call `collect_css()` or
+`collect_js()` with the in-scope arrays if it needs extra assets.
+
+The footer's Cookie settings opener comes from `consent_preferences_button()`.
+It returns an empty string while gating is inactive and a button with
+`data-cms-consent-open` otherwise; the core script reopens the bar without
+changing the choice. The shipped footer skips it in the editor preview from
+`$page['editor']`.
+
+All consent-bar wording, button labels and the policy link are Settings values,
+not theme language strings.
+
+---
+
+## 18. Right-to-left locales
 
 `language_direction()` maps common right-to-left language codes (Arabic,
 Hebrew, Persian, Urdu, Pashto, Sindhi, Uyghur, Yiddish, Dhivehi and others) to

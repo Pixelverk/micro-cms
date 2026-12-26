@@ -44,6 +44,20 @@ function render_consent_bar(array $page, array &$collectedJs = [], array &$colle
 
 
 /**
+ * A theme-facing button that reopens the consent bar.
+ */
+function consent_preferences_button(): string
+{
+    if (!consent_gating_active()) {
+        return '';
+    }
+
+    return '<button type="button" class="cms-consent-preferences" data-cms-consent-open>'
+        . e(consent_settings_label()) . '</button>';
+}
+
+
+/**
  * The minimal fallback for themes without a consent-bar partial.
  */
 function consent_bar_fallback(
@@ -133,6 +147,15 @@ function consent_bar_css(): string
     color: #fff;
     text-decoration: underline;
 }
+.cms-consent-preferences {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+}
 CSS;
 }
 
@@ -170,6 +193,24 @@ function consent_bar_js(): string
     if (choice() === '') {
         bar.hidden = false;
     }
+
+    document.addEventListener('click', function (event) {
+        var target = event.target;
+        var opener = target && target.closest ? target.closest('[data-cms-consent-open]') : null;
+
+        if (!opener) {
+            return;
+        }
+
+        event.preventDefault();
+        bar.hidden = false;
+
+        var first = bar.querySelector('[data-consent-choice]');
+
+        if (first) {
+            first.focus();
+        }
+    });
 
     bar.addEventListener('click', function (event) {
         var target = event.target;

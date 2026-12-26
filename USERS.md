@@ -392,9 +392,9 @@ signs out any session opened with the old password.
 
 **Settings** is grouped by what you are changing: Site, Email, Languages, Site
 title and SEO, Editor account, Layout, SEO and social, Media uploads, Backups,
-Custom code, Maintenance, and URL prefixes (content types and taxonomies, with
-per-language overrides). Related fields sit side by side, with the Save button
-at the top right. Saving settings clears the page cache.
+Custom code, Consent, Maintenance, and URL prefixes (content types and
+taxonomies, with per-language overrides). Related fields sit side by side, with
+the Save button at the top right. Saving settings clears the page cache.
 
 * **Site URL** matters most: set it to the site's real address so canonical
   URLs, the sitemap and social sharing are correct. Leave it blank and the CMS
@@ -422,6 +422,16 @@ at the top right. Saving settings clears the page cache.
   while these overrides exist.
 * **Custom code and custom CSS** are written into every public page exactly as
   typed, so treat them as trusted-administrator-only input.
+* **Consent** — the second pair of script fields loads only after a visitor
+  accepts the consent bar. Put third-party tracking or marketing there; the
+  Header and Footer scripts above still load unconditionally. The rest of the
+  group holds the bar's message, Accept and Decline labels, policy link text
+  and URL, the Cookie settings link label, and the Show consent bar switch. The
+  bar is active only when a gated field is non-empty and the switch is on;
+  turning it off stops those scripts loading. Accept and Decline set a
+  one-year first-party cookie, the bar appears when no choice has been made,
+  and the footer's Cookie settings link reopens it so a visitor can change
+  their mind. All of this wording is shared by the site languages.
 * **Maintenance mode** closes the public site (a 503 for visitors) while
   signed-in editors keep working, so the site can be finished or fixed while it
   is down.
@@ -536,5 +546,8 @@ theme) and this file.
 * **Required component fields block publishing**; the checklist says which.
 * **Preview links are safe to share** — they are not cached or indexed — but
   they need a signed-in editor with the matching token.
+* **Third-party tracking belongs in Consent** — the Header and Footer scripts
+  load for every visitor before any acceptance; the Consent-gated scripts wait
+  for the visitor's choice.
 * **Right-to-left languages** mirror the public theme and the admin layout,
   including the sidebar, drawers and form controls.

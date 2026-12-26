@@ -769,6 +769,52 @@ function health_checks(): array
         $https ? '' : 'Install a TLS certificate.'
     );
 
+    // --------------------------------------------------------------- consent
+    $consentGated = consent_gating_configured();
+    $consentActive = consent_gating_active();
+    $unconditional = trim((string) get_setting('header_scripts', '')) !== ''
+        || trim((string) get_setting('footer_scripts', '')) !== '';
+
+    if ($consentActive) {
+        if ($unconditional) {
+            $checks[] = health_result(
+                admin_trans('health_consent'),
+                'warn',
+                admin_trans('health_consent_unconditional_warn'),
+                admin_trans('health_consent_fix_unconditional')
+            );
+        } else {
+            $checks[] = health_result(
+                admin_trans('health_consent'),
+                'ok',
+                admin_trans('health_consent_active_ok')
+            );
+        }
+    } elseif ($consentGated) {
+        $detail = admin_trans('health_consent_disabled_warn');
+        $fix = admin_trans('health_consent_fix_disabled');
+
+        if ($unconditional) {
+            $detail .= ' ' . admin_trans('health_consent_unconditional_warn');
+            $fix .= ' ' . admin_trans('health_consent_fix_unconditional');
+        }
+
+        $checks[] = health_result(admin_trans('health_consent'), 'warn', $detail, $fix);
+    } elseif ($unconditional) {
+        $checks[] = health_result(
+            admin_trans('health_consent'),
+            'warn',
+            admin_trans('health_consent_off_unconditional_warn'),
+            admin_trans('health_consent_fix_unconditional')
+        );
+    } else {
+        $checks[] = health_result(
+            admin_trans('health_consent'),
+            'ok',
+            admin_trans('health_consent_off_ok')
+        );
+    }
+
     // ------------------------------------------------------------- backups
     $backupSchedule = backup_schedule_setting();
     $backupState    = backup_state_read();

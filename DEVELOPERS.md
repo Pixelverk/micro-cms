@@ -70,7 +70,7 @@ core/
     setup.php             first-run schema + demo import (source of truth)
   components/             fallback components (404, quill-editor, sample)
   modules/
-    platform/             foundation: bootstrap, http, db, settings, cache, auth,
+    platform/             foundation: bootstrap, http, db, settings, cache, consent, auth,
                           sso, access (capabilities), i18n, preview, migrate,
                           validate, throttle, csrf, activity, analytics,
                           pagination, maintenance, theme, taxonomies
@@ -82,7 +82,7 @@ core/
                           (schemas/rich-text), meta.php, checklist.php,
                           versions.php, publishing.php, search.php,
                           redirects.php, menus.php
-    render/               render.php, images.php, theme.php (logo/favicon), icons.php
+    render/               render.php, consent.php, images.php, theme.php (logo/favicon), icons.php
     forms/                definitions.php (registry/validation), submissions.php,
                           submit.php, token.php (endpoints)
     admin/                admin.php (asset stamping, 403), nav.php, media-usage.php
@@ -168,8 +168,11 @@ which mirrors both production contracts.
 3. **Cache firebreak.** An anonymous `GET` with no session cookie, no
    `?preview`, not `/admin` or `/media`, not search, page ≤ 1, and no publish
    check due is served straight from `storage/cache/<path>.html` if it is
-   fresh. This branch intentionally loads only `cache.php` + `analytics.php` so
-   a hit is cheap.
+   fresh. The consent candidate is chosen from the `cms_consent` cookie so an
+   accepted visitor can use the `.consent-accepted.html` variant. This branch
+   intentionally avoids `bootstrap_core()` and loads only `cache.php`,
+   `consent.php`, the platform helper file and `analytics.php` so a hit is
+   cheap.
 4. **`/media`** → `core/bootstrap/media.php`. Serves a file under
    `storage/media/`, rejecting `..`.
 5. **`/admin`** → `core/bootstrap/admin.php`: `session_boot()`,
@@ -619,7 +622,18 @@ mode and returns `no-store`, `noindex` HTML.
   `storage/cache/`. `invalidate_cache()` clears one page (or all). Only
   anonymous, non-preview GETs of published 200 pages are cached; search and
   paged listings never are. HTML is minified only in `production`. Any write
-  path that changes public output must call `invalidate_cache()`.
+  path that changes public output must call `invalidate_cache()`. While consent
+  gating is active, an accepted cookie uses a `.consent-accepted.html` variant;
+  lookup, write and the firebreak choose it, and invalidation removes both.
+* **Consent** (`platform/consent.php`, `render/consent.php`) — the
+  `cms_consent` cookie holds `accepted` or `declined`. `consent_gating_active()`
+  requires a non-empty consent-gated header/footer script and the Show consent
+  bar setting. `inject_site_scripts()` adds the gated code after the
+  unconditional code only when accepted. `render_page()` renders the bar after
+  the layout through `theme/partials/consent-bar.php` or a core fallback; the
+  footer's `consent_preferences_button()` reopens it. Health warns when
+  unconditional scripts bypass the gate. Cache warming and static export
+  render the base variant without the admin's consent cookie.
 * **Preview** (`platform/preview.php`) — signing in changes nothing on its own.
   Only `?preview=<token>` with the matching `cms_preview` cookie relaxes
   visibility and disables caching. The token is issued on login.

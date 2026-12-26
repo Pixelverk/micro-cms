@@ -54,6 +54,82 @@ t('the theme manifest is reported as healthy', function () {
     }
 });
 
+t('health reports consent gating and unconditional script exposure', function () {
+    $keys = [
+        'header_scripts',
+        'footer_scripts',
+        'consent_header_scripts',
+        'consent_footer_scripts',
+        'consent_bar_enabled',
+    ];
+    $old = [];
+
+    foreach ($keys as $key) {
+        $old[$key] = get_setting($key);
+    }
+
+    $consentCheck = static function (): ?array {
+        foreach (health_checks() as $check) {
+            if ($check['label'] === admin_trans('health_consent')) {
+                return $check;
+            }
+        }
+
+        return null;
+    };
+
+    try {
+        set_setting('header_scripts', '');
+        set_setting('footer_scripts', '');
+        set_setting('consent_header_scripts', '');
+        set_setting('consent_footer_scripts', '');
+        set_setting('consent_bar_enabled', true);
+
+        $check = $consentCheck();
+        assert_true($check !== null, 'the consent check is part of the report');
+        assert_eq('ok', $check['status'] ?? null, 'no scripts is ok');
+        assert_contains(admin_trans('health_consent_off_ok'), (string) ($check['detail'] ?? ''));
+
+        set_setting('header_scripts', '<script>window.unconditional = true;</script>');
+        $check = $consentCheck();
+        assert_eq('warn', $check['status'] ?? null, 'unconditional code without a consent gate warns');
+        assert_contains(admin_trans('health_consent_off_unconditional_warn'), (string) ($check['detail'] ?? ''));
+
+        set_setting('header_scripts', '');
+        set_setting('consent_header_scripts', '<script>window.gated = true;</script>');
+        $check = $consentCheck();
+        assert_eq('ok', $check['status'] ?? null, 'active gating is ok without unconditional scripts');
+        assert_contains(admin_trans('health_consent_active_ok'), (string) ($check['detail'] ?? ''));
+
+        set_setting('header_scripts', '<script>window.unconditional = true;</script>');
+        $check = $consentCheck();
+        assert_eq('warn', $check['status'] ?? null, 'unconditional code beside active gating warns');
+        assert_contains(admin_trans('health_consent_unconditional_warn'), (string) ($check['detail'] ?? ''));
+
+        set_setting('consent_bar_enabled', false);
+        $check = $consentCheck();
+        assert_eq('warn', $check['status'] ?? null, 'gated code with the bar off warns');
+        assert_contains(admin_trans('health_consent_disabled_warn'), (string) ($check['detail'] ?? ''));
+        assert_contains(admin_trans('health_consent_unconditional_warn'), (string) ($check['detail'] ?? ''));
+
+        set_setting('header_scripts', '');
+        $check = $consentCheck();
+        assert_eq('warn', $check['status'] ?? null, 'gated code with the bar off still warns');
+        assert_contains(admin_trans('health_consent_disabled_warn'), (string) ($check['detail'] ?? ''));
+        assert_not_contains(admin_trans('health_consent_unconditional_warn'), (string) ($check['detail'] ?? ''));
+    } finally {
+        foreach ($old as $key => $value) {
+            if ($value === null) {
+                db()->prepare('DELETE FROM settings WHERE `key` = :key')->execute(['key' => $key]);
+            } else {
+                set_setting($key, $value);
+            }
+        }
+
+        load_settings(true);
+    }
+});
+
 t('the Languages check reports a broken locale list', function () {
     $old = get_setting('locales');
     $oldLanguage = get_setting('site_language');

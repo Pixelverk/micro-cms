@@ -351,6 +351,12 @@ $settingFields = [
         'help'    => 'settings_consent_policy_url_help',
         'default' => '',
     ],
+    'consent_settings_label' => [
+        'type'    => 'text',
+        'label'   => 'settings_consent_settings_label',
+        'help'    => 'settings_consent_settings_label_help',
+        'default' => consent_default_settings_label(),
+    ],
     'consent_bar_enabled' => [
         'type'    => 'checkbox',
         'label'   => 'settings_consent_bar_enabled',
@@ -463,6 +469,7 @@ $settingGroups = [
             'consent_decline_label',
             'consent_policy_label',
             'consent_policy_url',
+            'consent_settings_label',
             'consent_bar_enabled',
         ],
     ],

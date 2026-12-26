@@ -114,12 +114,13 @@ function docs_content(): array
                     ]],
                 ],
                 'Settings' => [
-                    ['p' => 'Settings is grouped by what you are changing: Site, Email, Languages, Site title and SEO, Editor account, Layout, SEO and social, Media uploads, Backups, Custom code, Maintenance, and URL prefixes for content types and taxonomies. With more than one language, the URL prefix fields use language tabs and can differ by language. Related fields sit side by side, and a Save button for the whole page is at the top right.'],
+                    ['p' => 'Settings is grouped by what you are changing: Site, Email, Languages, Site title and SEO, Editor account, Layout, SEO and social, Media uploads, Backups, Custom code, Consent, Maintenance, and URL prefixes for content types and taxonomies. With more than one language, the URL prefix fields use language tabs and can differ by language. Related fields sit side by side, and a Save button for the whole page is at the top right.'],
                     ['p' => 'Site URL matters most: set it to the site\'s real address so canonical URLs, the sitemap and social sharing are correct. Leave it blank and the CMS works it out from the request.'],
                     ['p' => 'Change a URL prefix only on a site that is not yet public, or with redirects ready: existing links to the old paths will break.'],
                     ['p' => 'Email chooses between the host\'s PHP mail() and SMTP. The SMTP password is stored in the database and is included in a full backup, so keep backups safely. Send test email uses the saved settings.'],
                     ['p' => 'Backups sets a local backup schedule (off, daily or weekly) and how many to keep. Backups run on public requests, so a busy site triggers them and a dormant site waits; only the newest configured number are kept.'],
                     ['p' => 'Custom code and custom CSS are written into every public page exactly as typed, so treat them as trusted-admin-only input. Saving settings clears the page cache.'],
+                    ['p' => 'Consent holds the scripts that load only after a visitor accepts, plus the bar message, Accept and Decline labels, policy link text and URL, Cookie settings link label, and the Show consent bar switch. Put third-party tracking or marketing in the consent-gated Header and Footer fields; the unconditional Header and Footer scripts above still load for everyone. The bar is active when a gated script exists and the switch is on. Accept and Decline set a one-year first-party cookie, and the footer Cookie settings link reopens the bar. The wording is shared by all site languages.'],
                 ],
                 'SEO and sharing' => [
                     ['p' => 'The SEO & Social panel on each item controls the browser title, the description search engines show, the canonical URL, and the image and text used when the page is shared. Leave a field blank to inherit a sensible default.'],
@@ -239,6 +240,11 @@ function docs_content(): array
                     ['code' => "<?php\n// theme/lang/en.php\nreturn [\n    'pager_next' => 'Next',\n    'pager_page_of' => 'Page :page of :pages',\n];"],
                     ['p' => 'Manifest labels can be localized with content_type_<type>_label, form_<formType>_<field>_label and form_<formType>_<field>_<option>_label; a content type falls back to its manifest label, and a form field or option falls back to its saved admin label. The search results layout and shared form partial use these keys.'],
                     ['p' => 'The shipped header renders a language switcher with page_locale_alternates($page) when more than one locale is enabled. Labels come from Settings; a locale without a translation still links to its fallback URL. Content pages, the locale home, taxonomy archives, search results and 404 pages all get the switcher; search links keep the query and filters.'],
+                ],
+                'Consent bar' => [
+                    ['p' => 'When consent gating is active, core renders a consent bar on public pages after the layout. The markup is part of both cache variants; the core script shows it when no valid choice is stored, and the optional scripts are inserted server-side only after acceptance.'],
+                    ['p' => 'The shipped theme overrides the bar in theme/partials/consent-bar.php; core falls back to a minimal bar when the partial is missing. The partial receives $bannerText, $acceptLabel, $declineLabel, $policyLabel and $policyUrl from Settings. Keep data-cms-consent-bar, the hidden attribute and the data-consent-choice buttons; the core script uses them.'],
+                    ['p' => 'The footer opener comes from consent_preferences_button(). It returns a button with data-cms-consent-open while gating is active and nothing otherwise; the core script reopens the bar. The shipped footer skips it in the editor preview. Bar CSS ships from core; the shipped theme adjustments are in theme/assets/style.css. Wording and labels are Settings values, not theme language strings.'],
                 ],
                 'Layouts' => [
                     ['p' => 'A layout receives $page, $headerComponent, $footerComponent and the CSS/JS arrays by reference. It renders the header, the main content, then the footer:'],
