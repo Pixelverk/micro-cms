@@ -402,6 +402,72 @@ t('a submission reports the notification outcome it stores', function () {
     assert_true(form_submission_notification_label('sent') !== '');
 });
 
+t('an auto-reply goes to the first email field with a value', function () {
+    $definition = [
+        'fields' => [
+            'name'   => ['type' => 'text', 'label' => 'Name'],
+            'email'  => ['type' => 'email', 'label' => 'Email'],
+            'email2' => ['type' => 'email', 'label' => 'Alt email'],
+        ],
+    ];
+
+    assert_eq(
+        'ada@example.com',
+        form_auto_reply_address($definition, ['email' => 'ada@example.com', 'email2' => 'bob@example.com'])
+    );
+    assert_eq(
+        'bob@example.com',
+        form_auto_reply_address($definition, ['email' => '', 'email2' => 'bob@example.com']),
+        'a blank email field falls through to the next'
+    );
+    assert_eq('', form_auto_reply_address($definition, ['email' => 'not-an-address']));
+    assert_eq('', form_auto_reply_address(['fields' => ['name' => ['type' => 'text']]], ['name' => 'Ada']));
+});
+
+t('the auto-reply message comes from the form definition', function () {
+    $definition = [
+        'notification_emails'   => 'site@example.com',
+        'notifications_enabled' => true,
+        'auto_reply_enabled'    => true,
+        'auto_reply_subject'    => 'Thanks for your message',
+        'auto_reply_body'       => "We received it and will reply soon.\n\n- The team",
+    ];
+
+    $message = form_auto_reply_message($definition);
+
+    assert_eq('Thanks for your message', $message['subject']);
+    assert_contains('We received it and will reply soon.', $message['body']);
+    assert_contains('Reply-To: site@example.com', implode("\n", $message['headers']));
+
+    $withoutNotifications = ['notifications_enabled' => false] + $definition;
+    $message = form_auto_reply_message($withoutNotifications);
+
+    assert_contains(
+        'Reply-To: site@example.com',
+        implode("\n", $message['headers']),
+        'the reply address still points at the notification address'
+    );
+});
+
+t('auto-reply sending skips disabled forms, missing addresses and invalid addresses', function () {
+    $logFile = STORAGE_PATH . '/logs/forms.log';
+    @unlink($logFile);
+
+    $definition = [
+        'fields'                => ['email' => ['type' => 'email']],
+        'notification_emails'   => 'site@example.com',
+        'notifications_enabled' => true,
+        'auto_reply_enabled'    => true,
+        'auto_reply_subject'    => 'Thanks',
+        'auto_reply_body'       => 'We received it.',
+    ];
+
+    assert_eq(null, form_auto_reply_send(['auto_reply_enabled' => false] + $definition, ['email' => 'ada@example.com']));
+    assert_eq(null, form_auto_reply_send(['fields' => ['name' => ['type' => 'text']]] + $definition, ['name' => 'Ada']));
+    assert_eq(null, form_auto_reply_send($definition, ['email' => 'not-an-address']));
+    assert_false(is_file($logFile), 'nothing was sent');
+});
+
 t('the submission search treats % and _ literally', function () {
     seed_submission('contact', ['name' => 'One Hundred 100% Certain']);
 

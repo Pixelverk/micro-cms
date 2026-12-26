@@ -206,6 +206,8 @@ function setup_schema(PDO $pdo): void
         status TEXT NOT NULL DEFAULT 'new',
         notification_sent_at INTEGER NULL,
         notification_error TEXT NULL,
+        auto_reply_sent_at INTEGER NULL,
+        auto_reply_error TEXT NULL,
         ip_address TEXT NULL,
         user_agent TEXT NULL,
         created_at INTEGER NOT NULL,
@@ -221,6 +223,9 @@ function setup_schema(PDO $pdo): void
         notification_emails TEXT NULL,
         notifications_enabled INTEGER NOT NULL DEFAULT 1,
         store_submission INTEGER NOT NULL DEFAULT 1,
+        auto_reply_enabled INTEGER NOT NULL DEFAULT 0,
+        auto_reply_subject TEXT NULL,
+        auto_reply_body TEXT NULL,
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL
     );
@@ -445,9 +450,11 @@ function setup_forms(PDO $pdo): void
     $now  = time();
     $stmt = $pdo->prepare("
         INSERT INTO form_definitions
-            (slug, label, fields, notification_emails, notifications_enabled, store_submission, created_at, updated_at)
+            (slug, label, fields, notification_emails, notifications_enabled, store_submission,
+             auto_reply_enabled, auto_reply_subject, auto_reply_body, created_at, updated_at)
         VALUES
-            (:slug, :label, :fields, NULL, :notifications_enabled, :store_submission, :created_at, :updated_at)
+            (:slug, :label, :fields, NULL, :notifications_enabled, :store_submission,
+             :auto_reply_enabled, :auto_reply_subject, :auto_reply_body, :created_at, :updated_at)
         ON CONFLICT(slug) DO NOTHING
     ");
 
@@ -470,6 +477,7 @@ function setup_forms(PDO $pdo): void
         $notificationsEnabled = array_key_exists('notifications_enabled', $definition)
             ? (bool) $definition['notifications_enabled']
             : true;
+        $autoReplyEnabled = !empty($definition['auto_reply_enabled']);
 
         $stmt->execute([
             'slug'                  => $slug,
@@ -477,6 +485,9 @@ function setup_forms(PDO $pdo): void
             'fields'                => json_encode($definition['fields'], JSON_THROW_ON_ERROR),
             'notifications_enabled' => $notificationsEnabled ? 1 : 0,
             'store_submission'      => $storeSubmission ? 1 : 0,
+            'auto_reply_enabled'    => $autoReplyEnabled ? 1 : 0,
+            'auto_reply_subject'    => trim((string) ($definition['auto_reply_subject'] ?? '')),
+            'auto_reply_body'       => trim((string) ($definition['auto_reply_body'] ?? '')),
             'created_at'            => $now,
             'updated_at'            => $now,
         ]);

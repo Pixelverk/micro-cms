@@ -55,6 +55,7 @@ t('a fresh install seeds the theme forms into the database', function () {
     assert_eq('Email address', $definitions['contact']['fields']['email']['label'] ?? null);
     assert_true(($definitions['contact']['notifications_enabled'] ?? false) === true, 'the contact form sends notifications by default');
     assert_true(($definitions['contact']['store_submission'] ?? false) === true, 'the contact form stores submissions');
+    assert_true(($definitions['contact']['auto_reply_enabled'] ?? true) === false, 'auto-replies are off by default');
 
     $options = form_type_options();
     assert_eq('Contact', $options['contact'] ?? null);
@@ -156,6 +157,23 @@ t('form definition validation catches malformed slugs, fields and options', func
     assert_contains("field 'reply' has an invalid option", $problems);
     assert_contains("field 'empty' has no label", $problems);
     assert_contains('invalid notification address list', $problems);
+
+    $problems = implode(' | ', form_definition_problems('contact', $good + [
+        'auto_reply_enabled' => true,
+        'auto_reply_subject' => '',
+        'auto_reply_body'    => '',
+    ]));
+
+    assert_contains('no auto-reply subject', $problems);
+    assert_contains('no auto-reply message', $problems);
+
+    $problems = implode(' | ', form_definition_problems('contact', $good + [
+        'auto_reply_enabled' => true,
+        'auto_reply_subject' => "Thanks\nBcc: someone@example.com",
+        'auto_reply_body'    => 'Thanks for your message.',
+    ]));
+
+    assert_contains('auto-reply subject with a line break', $problems);
 });
 
 t('Health reports a malformed saved form definition', function () {

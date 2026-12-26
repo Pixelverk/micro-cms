@@ -708,7 +708,7 @@ says accepted. No optional snippet is ever present in the HTML before consent.
 
 # Track R — Remaining expectations
 
-**Status:** planned.
+**Status:** R1 shipped; R2–R4 planned.
 
 ## Why
 

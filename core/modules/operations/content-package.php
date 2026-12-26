@@ -356,7 +356,8 @@ function content_package_export_content(): array
     $forms = [];
 
     $formRows = db()->query("
-        SELECT slug, label, fields, notification_emails, notifications_enabled, store_submission, created_at, updated_at
+        SELECT slug, label, fields, notification_emails, notifications_enabled, store_submission,
+               auto_reply_enabled, auto_reply_subject, auto_reply_body, created_at, updated_at
         FROM form_definitions
         ORDER BY created_at ASC, slug ASC
     ")->fetchAll();
@@ -373,6 +374,9 @@ function content_package_export_content(): array
                 : null,
             'notifications_enabled' => (bool) $form['notifications_enabled'],
             'store_submission'      => (bool) $form['store_submission'],
+            'auto_reply_enabled'    => (bool) $form['auto_reply_enabled'],
+            'auto_reply_subject'    => (string) ($form['auto_reply_subject'] ?? ''),
+            'auto_reply_body'       => (string) ($form['auto_reply_body'] ?? ''),
             'created_at'            => (int) $form['created_at'],
             'updated_at'            => (int) $form['updated_at'],
         ];
@@ -690,6 +694,9 @@ function content_package_plan(array $package): array
                     'notification_emails'   => $form['notification_emails'] ?? '',
                     'notifications_enabled' => $form['notifications_enabled'] ?? true,
                     'store_submission'      => $form['store_submission'] ?? true,
+                    'auto_reply_enabled'    => $form['auto_reply_enabled'] ?? false,
+                    'auto_reply_subject'    => $form['auto_reply_subject'] ?? '',
+                    'auto_reply_body'       => $form['auto_reply_body'] ?? '',
                 ];
 
                 foreach (form_definition_problems($formSlug, $definition) as $problem) {
@@ -1786,9 +1793,11 @@ function content_package_import(array $package, array $options = []): array
             if (!empty($package['has_forms'])) {
                 $insertForm = $pdo->prepare("
                     INSERT INTO form_definitions
-                        (slug, label, fields, notification_emails, notifications_enabled, store_submission, created_at, updated_at)
+                        (slug, label, fields, notification_emails, notifications_enabled, store_submission,
+                         auto_reply_enabled, auto_reply_subject, auto_reply_body, created_at, updated_at)
                     VALUES
-                        (:slug, :label, :fields, :notification_emails, :notifications_enabled, :store_submission, :created_at, :updated_at)
+                        (:slug, :label, :fields, :notification_emails, :notifications_enabled, :store_submission,
+                         :auto_reply_enabled, :auto_reply_subject, :auto_reply_body, :created_at, :updated_at)
                 ");
 
                 foreach ((array) ($package['forms'] ?? []) as $form) {
@@ -1802,6 +1811,9 @@ function content_package_import(array $package, array $options = []): array
                         'notification_emails'   => is_string($notification) ? $notification : null,
                         'notifications_enabled' => ($form['notifications_enabled'] ?? true) ? 1 : 0,
                         'store_submission'      => !empty($form['store_submission']) ? 1 : 0,
+                        'auto_reply_enabled'    => !empty($form['auto_reply_enabled']) ? 1 : 0,
+                        'auto_reply_subject'    => (string) ($form['auto_reply_subject'] ?? ''),
+                        'auto_reply_body'       => (string) ($form['auto_reply_body'] ?? ''),
                         'created_at'            => isset($form['created_at']) ? (int) $form['created_at'] : $now,
                         'updated_at'            => isset($form['updated_at']) ? (int) $form['updated_at'] : $now,
                     ]);

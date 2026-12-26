@@ -26,13 +26,18 @@ function export_package_form_insert(
     bool $storeSubmission,
     int $createdAt,
     int $updatedAt,
-    bool $notificationsEnabled = true
+    bool $notificationsEnabled = true,
+    bool $autoReplyEnabled = false,
+    string $autoReplySubject = '',
+    string $autoReplyBody = ''
 ): void {
     db()->prepare("
         INSERT INTO form_definitions
-            (slug, label, fields, notification_emails, notifications_enabled, store_submission, created_at, updated_at)
+            (slug, label, fields, notification_emails, notifications_enabled, store_submission,
+             auto_reply_enabled, auto_reply_subject, auto_reply_body, created_at, updated_at)
         VALUES
-            (:slug, :label, :fields, :notification_emails, :notifications_enabled, :store_submission, :created_at, :updated_at)
+            (:slug, :label, :fields, :notification_emails, :notifications_enabled, :store_submission,
+             :auto_reply_enabled, :auto_reply_subject, :auto_reply_body, :created_at, :updated_at)
     ")->execute([
         'slug'                  => $slug,
         'label'                 => $label,
@@ -40,6 +45,9 @@ function export_package_form_insert(
         'notification_emails'   => $notificationEmails,
         'notifications_enabled' => $notificationsEnabled ? 1 : 0,
         'store_submission'      => $storeSubmission ? 1 : 0,
+        'auto_reply_enabled'    => $autoReplyEnabled ? 1 : 0,
+        'auto_reply_subject'    => $autoReplySubject,
+        'auto_reply_body'       => $autoReplyBody,
         'created_at'            => $createdAt,
         'updated_at'            => $updatedAt,
     ]);
@@ -61,7 +69,10 @@ function export_package_restore_forms(array $forms): void
             !empty($form['store_submission']),
             (int) ($form['created_at'] ?? time()),
             (int) ($form['updated_at'] ?? time()),
-            (bool) ($form['notifications_enabled'] ?? true)
+            (bool) ($form['notifications_enabled'] ?? true),
+            !empty($form['auto_reply_enabled']),
+            (string) ($form['auto_reply_subject'] ?? ''),
+            (string) ($form['auto_reply_body'] ?? '')
         );
     }
 }
@@ -1424,7 +1435,10 @@ t('a content package carries forms and removing one keeps its submissions', func
             false,
             1700000101,
             1700000102,
-            false
+            false,
+            true,
+            'Thanks for writing',
+            'We received your message.'
         );
 
         $before = content_package_export_content();
@@ -1441,6 +1455,9 @@ t('a content package carries forms and removing one keeps its submissions', func
         assert_eq('forms@example.com', $exported['notification_emails'] ?? null);
         assert_eq(false, $exported['notifications_enabled'] ?? null);
         assert_eq(false, $exported['store_submission'] ?? null);
+        assert_eq(true, $exported['auto_reply_enabled'] ?? null);
+        assert_eq('Thanks for writing', $exported['auto_reply_subject'] ?? null);
+        assert_eq('We received your message.', $exported['auto_reply_body'] ?? null);
         assert_eq(1700000101, $exported['created_at'] ?? null);
         assert_eq(1700000102, $exported['updated_at'] ?? null);
         assert_eq('We will reply.', $exported['fields']['email']['help'] ?? null);
@@ -1457,6 +1474,9 @@ t('a content package carries forms and removing one keeps its submissions', func
         assert_eq('forms@example.com', $imported['notification_emails'] ?? null);
         assert_true(($imported['notifications_enabled'] ?? true) === false, 'the notification flag survives');
         assert_true(($imported['store_submission'] ?? true) === false, 'the store flag survives');
+        assert_true(($imported['auto_reply_enabled'] ?? false) === true, 'the auto-reply flag survives');
+        assert_eq('Thanks for writing', $imported['auto_reply_subject'] ?? null);
+        assert_eq('We received your message.', $imported['auto_reply_body'] ?? null);
         assert_eq('We will reply.', $imported['fields']['email']['help'] ?? null);
         assert_eq(['a' => 'A', 'b' => 'B'], $imported['fields']['topic']['options'] ?? null);
         assert_eq(

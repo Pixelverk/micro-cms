@@ -52,6 +52,18 @@ if ($notifications !== '' && !validate_email_list($notifications)) {
     $fail('forms_manage_error_notifications');
 }
 
+$autoReplyEnabled = !empty($_POST['auto_reply_enabled']);
+$autoReplySubject = trim((string) ($_POST['auto_reply_subject'] ?? ''));
+$autoReplyBody    = trim((string) ($_POST['auto_reply_body'] ?? ''));
+
+if ($autoReplyEnabled && (
+    $autoReplySubject === ''
+    || $autoReplyBody === ''
+    || strpbrk($autoReplySubject, "\r\n") !== false
+)) {
+    $fail('forms_manage_error_auto_reply');
+}
+
 $postedFields = $_POST['fields'] ?? [];
 
 if (!is_array($postedFields)) {
@@ -139,6 +151,9 @@ $definition = [
     'notification_emails'   => $notifications,
     'notifications_enabled' => $notificationsEnabled,
     'store_submission'      => $storeSubmission,
+    'auto_reply_enabled'    => $autoReplyEnabled,
+    'auto_reply_subject'    => $autoReplySubject,
+    'auto_reply_body'       => $autoReplyBody,
 ];
 
 if (form_definition_problems($slug, $definition) !== []) {
@@ -156,6 +171,9 @@ if ($isEdit) {
             notification_emails = :notification_emails,
             notifications_enabled = :notifications_enabled,
             store_submission = :store_submission,
+            auto_reply_enabled = :auto_reply_enabled,
+            auto_reply_subject = :auto_reply_subject,
+            auto_reply_body = :auto_reply_body,
             updated_at = :updated_at
         WHERE slug = :slug
     ")->execute([
@@ -164,15 +182,20 @@ if ($isEdit) {
         'notification_emails'   => $notifications !== '' ? $notifications : null,
         'notifications_enabled' => $notificationsEnabled ? 1 : 0,
         'store_submission'      => $storeSubmission ? 1 : 0,
+        'auto_reply_enabled'    => $autoReplyEnabled ? 1 : 0,
+        'auto_reply_subject'    => $autoReplySubject,
+        'auto_reply_body'       => $autoReplyBody,
         'updated_at'            => $now,
         'slug'                  => $slug,
     ]);
 } else {
     $pdo->prepare("
         INSERT INTO form_definitions
-            (slug, label, fields, notification_emails, notifications_enabled, store_submission, created_at, updated_at)
+            (slug, label, fields, notification_emails, notifications_enabled, store_submission,
+             auto_reply_enabled, auto_reply_subject, auto_reply_body, created_at, updated_at)
         VALUES
-            (:slug, :label, :fields, :notification_emails, :notifications_enabled, :store_submission, :created_at, :updated_at)
+            (:slug, :label, :fields, :notification_emails, :notifications_enabled, :store_submission,
+             :auto_reply_enabled, :auto_reply_subject, :auto_reply_body, :created_at, :updated_at)
     ")->execute([
         'slug'                  => $slug,
         'label'                 => $label,
@@ -180,6 +203,9 @@ if ($isEdit) {
         'notification_emails'   => $notifications !== '' ? $notifications : null,
         'notifications_enabled' => $notificationsEnabled ? 1 : 0,
         'store_submission'      => $storeSubmission ? 1 : 0,
+        'auto_reply_enabled'    => $autoReplyEnabled ? 1 : 0,
+        'auto_reply_subject'    => $autoReplySubject,
+        'auto_reply_body'       => $autoReplyBody,
         'created_at'            => $now,
         'updated_at'            => $now,
     ]);

@@ -619,6 +619,129 @@ function form_notification_send(array $definition, array $data, int $submissionI
 }
 
 /**
+ * The first submitted email address a form auto-reply can go to.
+ *
+ * A form with no email field, a blank email field, or a value that is not an
+ * address gets no auto-reply.
+ *
+ * @param array<string, mixed> $definition
+ * @param array<string, mixed> $data
+ */
+function form_auto_reply_address(array $definition, array $data): string
+{
+    foreach (($definition['fields'] ?? []) as $fieldName => $rules) {
+        if (!is_array($rules)) {
+            continue;
+        }
+
+        $type = (string) ($rules['type'] ?? (!empty($rules['email']) ? 'email' : 'text'));
+
+        if ($type !== 'email') {
+            continue;
+        }
+
+        $value = $data[(string) $fieldName] ?? '';
+        $value = is_string($value) ? trim($value) : '';
+
+        if ($value === '') {
+            continue;
+        }
+
+        return validate_email($value) ? $value : '';
+    }
+
+    return '';
+}
+
+/**
+ * The address an auto-reply's Reply-To points at: the form's notification
+ * address, falling back to the contact email in Settings.
+ *
+ * @param array<string, mixed> $definition
+ */
+function form_auto_reply_reply_to(array $definition): string
+{
+    $recipients = form_notification_recipients((string) ($definition['notification_emails'] ?? ''));
+
+    if (!$recipients) {
+        $settings   = load_settings();
+        $recipients = form_notification_recipients((string) ($settings['contact_email'] ?? ''));
+    }
+
+    return $recipients[0] ?? '';
+}
+
+/**
+ * The subject, plain-text body and headers for a form's auto-reply.
+ *
+ * @param array<string, mixed> $definition
+ * @return array{subject: string, body: string, headers: list<string>}
+ */
+function form_auto_reply_message(array $definition): array
+{
+    $headers = [
+        'Content-Type: text/plain; charset=UTF-8',
+    ];
+
+    $replyTo = form_auto_reply_reply_to($definition);
+
+    if ($replyTo !== '') {
+        $headers[] = 'Reply-To: ' . $replyTo;
+    }
+
+    return [
+        'subject' => (string) ($definition['auto_reply_subject'] ?? ''),
+        'body'    => (string) ($definition['auto_reply_body'] ?? ''),
+        'headers' => $headers,
+    ];
+}
+
+/**
+ * Send a form's auto-reply and record the outcome on the submission.
+ *
+ * Returns null when auto-replies are off, the submission has no usable email
+ * address, or the message was accepted. The error text is returned otherwise.
+ *
+ * @param array<string, mixed> $definition
+ * @param array<string, mixed> $data
+ */
+function form_auto_reply_send(array $definition, array $data, int $submissionId = 0): ?string
+{
+    if (empty($definition['auto_reply_enabled'])) {
+        return null;
+    }
+
+    $address = form_auto_reply_address($definition, $data);
+
+    if ($address === '') {
+        return null;
+    }
+
+    $message = form_auto_reply_message($definition);
+    $error   = mail_send($address, $message['subject'], $message['body'], $message['headers'])
+        ? null
+        : mail_last_error();
+
+    if ($submissionId > 0) {
+        if ($error === null) {
+            db()->prepare("
+                UPDATE form_submissions
+                SET auto_reply_sent_at = :now, auto_reply_error = NULL, updated_at = :now
+                WHERE id = :id
+            ")->execute(['now' => time(), 'id' => $submissionId]);
+        } else {
+            db()->prepare("
+                UPDATE form_submissions
+                SET auto_reply_error = :error, updated_at = :now
+                WHERE id = :id
+            ")->execute(['error' => $error, 'now' => time(), 'id' => $submissionId]);
+        }
+    }
+
+    return $error;
+}
+
+/**
  * The notification outcome stored on a submission: sent, failed or none.
  *
  * @param array<string, mixed> $submission

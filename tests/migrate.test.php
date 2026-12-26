@@ -105,6 +105,9 @@ t('a fresh install already has every migrated schema feature', function () {
     assert_true(in_array('notifications_enabled', form_definition_columns(), true), 'form notification opt-out exists');
     assert_true(in_array('notification_sent_at', form_submission_columns(), true), 'form notification outcome exists');
     assert_true(in_array('notification_error', form_submission_columns(), true), 'form notification error exists');
+    assert_true(in_array('auto_reply_enabled', form_definition_columns(), true), 'form auto-reply switch exists');
+    assert_true(in_array('auto_reply_sent_at', form_submission_columns(), true), 'form auto-reply outcome exists');
+    assert_true(in_array('auto_reply_error', form_submission_columns(), true), 'form auto-reply error exists');
 });
 
 t('the runner records every registry entry and skips work via its marker', function () {
@@ -148,6 +151,33 @@ t('the form notification outcome migration adds its columns to an existing table
     assert_true(in_array('2026_12_25_000025_form_notification_outcome', $ran, true), 'the migration runs');
     assert_true(in_array('notification_sent_at', form_submission_columns(), true), 'the sent column is restored');
     assert_true(in_array('notification_error', form_submission_columns(), true), 'the error column is restored');
+});
+
+t('the form auto-reply migration adds its columns to both tables', function () {
+    foreach (['auto_reply_enabled', 'auto_reply_subject', 'auto_reply_body'] as $column) {
+        db()->exec("ALTER TABLE form_definitions DROP COLUMN {$column}");
+    }
+
+    foreach (['auto_reply_sent_at', 'auto_reply_error'] as $column) {
+        db()->exec("ALTER TABLE form_submissions DROP COLUMN {$column}");
+    }
+
+    db()->exec("DELETE FROM migrations WHERE id = '2026_12_26_000028_form_auto_reply'");
+    migrate_reset_marker();
+
+    $ran = migrate_run();
+
+    assert_true(in_array('2026_12_26_000028_form_auto_reply', $ran, true), 'the migration runs');
+    assert_true(in_array('auto_reply_enabled', form_definition_columns(), true), 'the auto-reply switch is restored');
+    assert_true(in_array('auto_reply_subject', form_definition_columns(), true), 'the auto-reply subject is restored');
+    assert_true(in_array('auto_reply_body', form_definition_columns(), true), 'the auto-reply body is restored');
+    assert_true(in_array('auto_reply_sent_at', form_submission_columns(), true), 'the auto-reply outcome is restored');
+    assert_true(in_array('auto_reply_error', form_submission_columns(), true), 'the auto-reply error is restored');
+    assert_eq(
+        0,
+        (int) db()->query("SELECT auto_reply_enabled FROM form_definitions WHERE slug = 'contact'")->fetchColumn(),
+        'existing forms keep auto-replies off'
+    );
 });
 
 t('the media source and transform migration adds its columns to an existing table', function () {

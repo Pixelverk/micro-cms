@@ -213,6 +213,54 @@ function inbox_mail_fail(): void
     ]);
 }
 
+/**
+ * Turn on a form's auto-reply and return the definition values to restore.
+ *
+ * @return array<string, mixed>
+ */
+function inbox_auto_reply_enable(string $slug, string $subject, string $body): array
+{
+    $stmt = db()->prepare(
+        "SELECT notifications_enabled, auto_reply_enabled, auto_reply_subject, auto_reply_body
+         FROM form_definitions
+         WHERE slug = :slug"
+    );
+    $stmt->execute(['slug' => $slug]);
+    $original = $stmt->fetch(PDO::FETCH_ASSOC);
+
+    db()->prepare("
+        UPDATE form_definitions
+        SET notifications_enabled = 1,
+            auto_reply_enabled = 1,
+            auto_reply_subject = :subject,
+            auto_reply_body = :body
+        WHERE slug = :slug
+    ")->execute(['subject' => $subject, 'body' => $body, 'slug' => $slug]);
+
+    return is_array($original) ? $original : [];
+}
+
+/**
+ * @param array<string, mixed> $original
+ */
+function inbox_auto_reply_restore(string $slug, array $original): void
+{
+    db()->prepare("
+        UPDATE form_definitions
+        SET notifications_enabled = :notifications_enabled,
+            auto_reply_enabled = :auto_reply_enabled,
+            auto_reply_subject = :auto_reply_subject,
+            auto_reply_body = :auto_reply_body
+        WHERE slug = :slug
+    ")->execute([
+        'notifications_enabled' => $original['notifications_enabled'] ?? 1,
+        'auto_reply_enabled'    => $original['auto_reply_enabled'] ?? 0,
+        'auto_reply_subject'    => $original['auto_reply_subject'] ?? null,
+        'auto_reply_body'       => $original['auto_reply_body'] ?? null,
+        'slug'                  => $slug,
+    ]);
+}
+
 // Wait for the server.
 $ready = false;
 for ($i = 0; $i < 60; $i++) {
@@ -611,6 +659,170 @@ t('a notification goes to every configured address', function () use ($base) {
     save_settings(['contact_email' => 'test-admin@domain.com']);
 });
 
+t('a form auto-reply goes to the submitter and records success', function () use ($base) {
+    $mail     = inbox_mail_snapshot();
+    $original = inbox_auto_reply_enable('contact', 'We received your message', "Thanks for contacting us.\nWe will reply soon.");
+    $before   = (int) db()->query('SELECT COALESCE(MAX(id), 0) FROM form_submissions')->fetchColumn();
+    $logFile  = STORAGE_PATH . '/logs/forms.log';
+
+    save_settings(['contact_email' => 'inbox@example.com']);
+    @unlink($logFile);
+
+    try {
+        [$status, $body] = inbox_http('POST', $base . '/form-submit', false, [
+            'form_type'   => 'contact',
+            '_form_token' => inbox_form_token($base, 'contact'),
+            'name'        => 'Ada',
+            'email'       => 'ada@example.com',
+            'phone'       => '555',
+            'message'     => 'Hi',
+        ]);
+
+        assert_eq(200, $status, $body);
+        assert_contains('"success":true', $body);
+
+        $row = db()->query("
+            SELECT auto_reply_sent_at, auto_reply_error
+            FROM form_submissions
+            WHERE id > {$before}
+            ORDER BY id DESC
+            LIMIT 1
+        ")->fetch(PDO::FETCH_ASSOC);
+
+        assert_true(is_array($row), 'the submission was stored');
+        assert_true(!empty($row['auto_reply_sent_at']), 'the sent auto-reply is recorded');
+        assert_eq(null, $row['auto_reply_error'], 'and the error stays empty');
+
+        $entries = [];
+        $log     = (string) @file_get_contents($logFile);
+
+        foreach (preg_split('/\n\n+/', trim($log)) ?: [] as $block) {
+            $entry = json_decode($block, true);
+
+            if (is_array($entry)) {
+                $entries[] = $entry;
+            }
+        }
+
+        $autoReply    = null;
+        $notification = null;
+
+        foreach ($entries as $entry) {
+            if (($entry['to'] ?? '') === 'ada@example.com') {
+                $autoReply = $entry;
+            }
+
+            if (($entry['to'] ?? '') === 'inbox@example.com') {
+                $notification = $entry;
+            }
+        }
+
+        assert_true(is_array($autoReply), 'the auto-reply is logged');
+        assert_eq('We received your message', $autoReply['subject'] ?? null);
+        assert_contains('Thanks for contacting us.', (string) ($autoReply['body'] ?? ''));
+        assert_contains(
+            'Reply-To: inbox@example.com',
+            implode("\n", (array) ($autoReply['headers'] ?? [])),
+            'replies go to the notification address'
+        );
+        assert_true(is_array($notification), 'the site notification is still sent');
+    } finally {
+        inbox_auto_reply_restore('contact', $original);
+        db()->prepare('DELETE FROM form_submissions WHERE id > :id')->execute(['id' => $before]);
+        inbox_mail_restore($mail);
+        @unlink($logFile);
+    }
+});
+
+t('a failed auto-reply is recorded without failing the stored submission', function () use ($base) {
+    $mail     = inbox_mail_snapshot();
+    $original = inbox_auto_reply_enable('contact', 'We received your message', 'Thanks for contacting us.');
+    $before   = (int) db()->query('SELECT COALESCE(MAX(id), 0) FROM form_submissions')->fetchColumn();
+    $logFile  = STORAGE_PATH . '/logs/forms.log';
+
+    save_settings(['contact_email' => 'inbox@example.com']);
+    inbox_mail_fail();
+    @unlink($logFile);
+
+    try {
+        [$status, $body] = inbox_http('POST', $base . '/form-submit', false, [
+            'form_type'   => 'contact',
+            '_form_token' => inbox_form_token($base, 'contact'),
+            'name'        => 'Ada',
+            'email'       => 'ada@example.com',
+            'phone'       => '555',
+            'message'     => 'Hi',
+        ]);
+
+        assert_eq(200, $status, 'the stored submission is still a success');
+        assert_contains('"success":true', $body);
+
+        $row = db()->query("
+            SELECT auto_reply_sent_at, auto_reply_error
+            FROM form_submissions
+            WHERE id > {$before}
+            ORDER BY id DESC
+            LIMIT 1
+        ")->fetch(PDO::FETCH_ASSOC);
+
+        assert_true(is_array($row), 'the submission was stored');
+        assert_eq(null, $row['auto_reply_sent_at'], 'the failed auto-reply is not marked sent');
+        assert_contains('Invalid mail configuration', (string) $row['auto_reply_error']);
+    } finally {
+        inbox_auto_reply_restore('contact', $original);
+        db()->prepare('DELETE FROM form_submissions WHERE id > :id')->execute(['id' => $before]);
+        inbox_mail_restore($mail);
+        @unlink($logFile);
+    }
+});
+
+t('rejected and spam submissions get no auto-reply', function () use ($base) {
+    $mail     = inbox_mail_snapshot();
+    $original = inbox_auto_reply_enable('contact', 'We received your message', 'Thanks for contacting us.');
+    $before   = (int) db()->query('SELECT COALESCE(MAX(id), 0) FROM form_submissions')->fetchColumn();
+    $logFile  = STORAGE_PATH . '/logs/forms.log';
+
+    @unlink($logFile);
+
+    try {
+        [$status] = inbox_http('POST', $base . '/form-submit', false, [
+            'form_type'   => 'contact',
+            '_form_token' => inbox_form_token($base, 'contact'),
+            'name'        => 'Ada',
+            'email'       => 'not-an-email',
+            'phone'       => '555',
+            'message'     => 'Hi',
+        ]);
+
+        assert_eq(422, $status, 'an invalid submission is rejected');
+        assert_false(is_file($logFile), 'and gets no auto-reply');
+
+        [$status, $body] = inbox_http('POST', $base . '/form-submit', false, [
+            'form_type'   => 'contact',
+            '_form_token' => inbox_form_token($base, 'contact'),
+            'name'        => 'Bot',
+            'email'       => 'bot@example.com',
+            'phone'       => '555',
+            'message'     => 'Buy something',
+            'company'     => 'Bot Co',
+        ]);
+
+        assert_eq(200, $status);
+        assert_contains('"success":true', $body, 'the honeypot still pretends success');
+        assert_false(is_file($logFile), 'a spam submission gets no auto-reply');
+        assert_eq(
+            $before,
+            (int) db()->query('SELECT COALESCE(MAX(id), 0) FROM form_submissions')->fetchColumn(),
+            'neither submission was stored'
+        );
+    } finally {
+        inbox_auto_reply_restore('contact', $original);
+        db()->prepare('DELETE FROM form_submissions WHERE id > :id')->execute(['id' => $before]);
+        inbox_mail_restore($mail);
+        @unlink($logFile);
+    }
+});
+
 t('a form can override the site notification address', function () use ($base) {
     $original = db()->query("SELECT notification_emails FROM form_definitions WHERE slug = 'newsletter'")->fetchColumn();
     $before   = (int) db()->query('SELECT COALESCE(MAX(id), 0) FROM form_submissions')->fetchColumn();
@@ -966,6 +1178,9 @@ t('an admin can create, edit and delete a form', function () use ($base) {
             'notification_emails' => 'events@example.com',
             'notifications_enabled' => '1',
             'store_submission'    => '1',
+            'auto_reply_enabled'  => '1',
+            'auto_reply_subject'  => 'Thanks for signing up',
+            'auto_reply_body'     => "We'll reply soon.",
             'fields'              => [
                 ['name' => '', 'label' => 'Work email', 'type' => 'email', 'required' => '1', 'help' => 'We will send details.', 'options' => '', 'max' => ''],
                 ['name' => '', 'label' => 'Topic', 'type' => 'select', 'required' => '', 'help' => '', 'options' => "general: General question\ntravel: Travel plans", 'max' => ''],
@@ -994,6 +1209,9 @@ t('an admin can create, edit and delete a form', function () use ($base) {
         );
         assert_true(($definition['notifications_enabled'] ?? false) === true, 'email notifications are on');
         assert_true(($definition['store_submission'] ?? false) === true, 'the store flag is saved');
+        assert_true(($definition['auto_reply_enabled'] ?? false) === true, 'the auto-reply is saved');
+        assert_eq('Thanks for signing up', $definition['auto_reply_subject'] ?? null);
+        assert_eq("We'll reply soon.", $definition['auto_reply_body'] ?? null);
 
         [$status, $list] = inbox_http('GET', $base . '/admin/forms', true);
         assert_eq(200, $status);
@@ -1006,6 +1224,9 @@ t('an admin can create, edit and delete a form', function () use ($base) {
         assert_contains('Work email', $edit);
         assert_contains('general: General question', $edit);
         assert_contains('name="notifications_enabled"', $edit, 'the email notification checkbox is shown');
+        assert_contains('name="auto_reply_enabled"', $edit, 'the auto-reply checkbox is shown');
+        assert_contains('name="auto_reply_subject"', $edit, 'the auto-reply subject is shown');
+        assert_contains('name="auto_reply_body"', $edit, 'the auto-reply message is shown');
 
         [$status] = inbox_http('POST', $base . '/admin/forms/save', true, [
             '_token'        => $token,
@@ -1033,6 +1254,8 @@ t('an admin can create, edit and delete a form', function () use ($base) {
         assert_true(($definition['notifications_enabled'] ?? true) === false, 'unchecking email notifications turns them off');
         assert_true(($definition['store_submission'] ?? true) === false, 'unchecking the store flag turns it off');
         assert_eq('', $definition['notification_emails'] ?? null, 'clearing recipients removes them');
+        assert_true(($definition['auto_reply_enabled'] ?? true) === false, 'unchecking auto-reply turns it off');
+        assert_eq('', $definition['auto_reply_subject'] ?? null, 'clearing the auto-reply subject removes it');
 
         [$status] = inbox_http('POST', $base . '/admin/forms/save', true, [
             '_token' => $token,

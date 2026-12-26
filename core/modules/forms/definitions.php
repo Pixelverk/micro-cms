@@ -21,6 +21,9 @@ declare(strict_types=1);
 |       'notification_emails' => '',
 |       'notifications_enabled' => true,
 |       'store_submission' => true,
+|       'auto_reply_enabled' => false,
+|       'auto_reply_subject' => '',
+|       'auto_reply_body' => '',
 |   ]
 |
 */
@@ -28,12 +31,13 @@ declare(strict_types=1);
 /**
  * Every saved form definition, keyed by slug.
  *
- * @return array<string, array{label: string, fields: array<string, mixed>, notification_emails: string, notifications_enabled: bool, store_submission: bool}>
+ * @return array<string, array{label: string, fields: array<string, mixed>, notification_emails: string, notifications_enabled: bool, store_submission: bool, auto_reply_enabled: bool, auto_reply_subject: string, auto_reply_body: string}>
  */
 function form_definition_map(): array
 {
     $rows = db()->query(
-        'SELECT slug, label, fields, notification_emails, notifications_enabled, store_submission
+        'SELECT slug, label, fields, notification_emails, notifications_enabled, store_submission,
+                auto_reply_enabled, auto_reply_subject, auto_reply_body
          FROM form_definitions
          ORDER BY created_at ASC, slug ASC'
     )->fetchAll();
@@ -55,6 +59,9 @@ function form_definition_map(): array
             'notification_emails'   => (string) ($row['notification_emails'] ?? ''),
             'notifications_enabled' => (bool) ($row['notifications_enabled'] ?? true),
             'store_submission'      => (bool) ($row['store_submission'] ?? true),
+            'auto_reply_enabled'    => (bool) ($row['auto_reply_enabled'] ?? false),
+            'auto_reply_subject'    => (string) ($row['auto_reply_subject'] ?? ''),
+            'auto_reply_body'       => (string) ($row['auto_reply_body'] ?? ''),
         ];
     }
 
@@ -64,7 +71,7 @@ function form_definition_map(): array
 /**
  * One saved form definition, or null for an unknown slug.
  *
- * @return array{label: string, fields: array<string, mixed>, notification_emails: string, notifications_enabled: bool, store_submission: bool}|null
+ * @return array{label: string, fields: array<string, mixed>, notification_emails: string, notifications_enabled: bool, store_submission: bool, auto_reply_enabled: bool, auto_reply_subject: string, auto_reply_body: string}|null
  */
 function form_definition(string $slug): ?array
 {
@@ -316,6 +323,21 @@ function form_definition_problems(string $slug, array $definition): array
         $problems[] = "form '{$slug}' has an invalid notification address list";
     } elseif (is_string($notification) && trim($notification) !== '' && !validate_email_list($notification)) {
         $problems[] = "form '{$slug}' has an invalid notification address list";
+    }
+
+    if (!empty($definition['auto_reply_enabled'])) {
+        $autoReplySubject = $definition['auto_reply_subject'] ?? '';
+        $autoReplyBody    = $definition['auto_reply_body'] ?? '';
+
+        if (!is_string($autoReplySubject) || trim($autoReplySubject) === '') {
+            $problems[] = "form '{$slug}' has no auto-reply subject";
+        } elseif (strpbrk($autoReplySubject, "\r\n") !== false) {
+            $problems[] = "form '{$slug}' has an auto-reply subject with a line break";
+        }
+
+        if (!is_string($autoReplyBody) || trim($autoReplyBody) === '') {
+            $problems[] = "form '{$slug}' has no auto-reply message";
+        }
     }
 
     return $problems;

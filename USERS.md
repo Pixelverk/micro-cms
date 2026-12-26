@@ -301,6 +301,10 @@ with the theme's seed forms, and they can be edited like any other form.
   form. Leave it blank to use the contact email in Settings. These addresses are
   only used when email notifications are on.
 * **Store submissions** controls whether messages appear in the Forms inbox.
+* **Send an auto-reply** emails a confirmation to the first email address in a
+  valid submission. Set its subject and message per form; it is sent from the
+  site's from address and replies go to the form's notification address. The
+  outcome is recorded on the stored submission.
 * The theme still owns placement, layout, styling and success and error
   wording. A form section that offers a form selector lists every saved form.
   In the shipped theme, the contact section offers every saved form; the

@@ -432,6 +432,9 @@ editing the manifest does not change an installed form.
   back to the contact email in Settings. `notifications_enabled => false` turns
   email off for that form.
 * `store_submission => false` validates and emails without keeping the row.
+* `auto_reply_enabled`, `auto_reply_subject` and `auto_reply_body` seed the
+  confirmation email to the first submitted email address. Absent fields leave
+  it off.
 
 `theme/partials/form.php` resolves a slug with `form_definition($slug)` and
 renders the saved fields, help text, honeypot, token and submission handling.

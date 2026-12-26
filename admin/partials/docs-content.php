@@ -110,6 +110,7 @@ function docs_content(): array
                         'Field keys are generated from labels and stay fixed, so earlier submissions keep their data.',
                         'Email notifications can be turned off for a form. When it is on, Send notifications to sets the recipients; leave that blank to use the contact email in Settings.',
                         'Store submissions keeps messages in the Forms inbox. Deleting a form keeps its submissions.',
+                        'Send an auto-reply emails a confirmation to the first email address in a valid submission. Set its subject and message per form; replies go to the form\'s notification address.',
                         'The theme owns the form section and its layout. In the shipped theme the contact section lists every saved form; the newsletter signup uses the newsletter form.',
                     ]],
                 ],
@@ -233,6 +234,7 @@ function docs_content(): array
                         'max bounds a text or textarea value (500 and 5000 by default)',
                         'notification recipients are set per form in the admin; a blank list falls back to the contact email in Settings. notifications_enabled => false turns email off for that form',
                         'store_submission => false validates and emails without keeping the submission',
+                        'auto_reply_enabled, auto_reply_subject and auto_reply_body seed an auto-reply to the first submitted email address; absent fields leave it off',
                     ]],
                 ],
                 'Theme interface strings' => [

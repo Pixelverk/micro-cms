@@ -17,6 +17,9 @@ if ($form === null) {
         'notification_emails'   => '',
         'notifications_enabled' => true,
         'store_submission'      => true,
+        'auto_reply_enabled'    => false,
+        'auto_reply_subject'    => '',
+        'auto_reply_body'       => '',
     ];
 }
 
@@ -176,6 +179,25 @@ ob_start();
                     <?= !empty($form['store_submission']) ? 'checked' : '' ?>>
                 <label class="field-label" for="form-store"><?= e(admin_trans('forms_manage_store')) ?></label>
                 <small><?= e(admin_trans('forms_manage_store_help')) ?></small>
+            </div>
+
+            <div class="field field-check">
+                <input type="checkbox" id="form-auto-reply" name="auto_reply_enabled" value="1"
+                    <?= !empty($form['auto_reply_enabled']) ? 'checked' : '' ?>>
+                <label class="field-label" for="form-auto-reply"><?= e(admin_trans('forms_manage_auto_reply_enabled')) ?></label>
+                <small><?= e(admin_trans('forms_manage_auto_reply_enabled_help')) ?></small>
+            </div>
+
+            <div class="field field-span">
+                <label class="field-label" for="form-auto-reply-subject"><?= e(admin_trans('forms_manage_auto_reply_subject')) ?></label>
+                <input class="field-input" type="text" id="form-auto-reply-subject" name="auto_reply_subject"
+                       value="<?= e((string) ($form['auto_reply_subject'] ?? '')) ?>">
+            </div>
+
+            <div class="field field-span">
+                <label class="field-label" for="form-auto-reply-body"><?= e(admin_trans('forms_manage_auto_reply_body')) ?></label>
+                <textarea class="field-input" id="form-auto-reply-body" name="auto_reply_body" rows="4"><?= e((string) ($form['auto_reply_body'] ?? '')) ?></textarea>
+                <small><?= e(admin_trans('forms_manage_auto_reply_help')) ?></small>
             </div>
         </div>
     </fieldset>

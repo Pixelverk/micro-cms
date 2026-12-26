@@ -316,8 +316,8 @@ current, so a normal request does no migration work.
 | `users` | `username`, name, `email`, `password_hash`, `role`, `ui_language`. |
 | `settings` | Key/value; arrays are JSON-encoded. `localized_site_settings` holds per-locale site text overrides; `localized_default_og_images` holds per-locale default social images and stays site-local. |
 | `menus` | `slug`, `label`, `items` JSON. Item labels can carry a per-locale `labels` map. |
-| `form_definitions` | Site-managed forms: `slug`, `label`, `fields` JSON, optional notification addresses, notifications-enabled flag, store-submission flag and timestamps. Theme `form_types` seeds it on install. |
-| `form_submissions` | Public form entries plus workflow `status` and notification outcome (`notification_sent_at`, `notification_error`). |
+| `form_definitions` | Site-managed forms: `slug`, `label`, `fields` JSON, optional notification addresses, notification and store-submission flags, auto-reply switch, subject and body, and timestamps. Theme `form_types` seeds it on install. |
+| `form_submissions` | Public form entries plus workflow `status`, notification outcome (`notification_sent_at`, `notification_error`) and auto-reply outcome (`auto_reply_sent_at`, `auto_reply_error`). |
 | `media` | One row per upload: `base_path` (`YYYY/MM/random`), optional `source_path` for the untouched image, `transform_json` for crop/rotation/flip/focal, mime, dimensions, `formats_json` (variant paths), `sizes_json`, `lqip_base64`, shared alt text, description and caption. |
 | `media_translations` | Optional per-locale alt text, description and caption overrides; a blank field falls back to the shared media value. |
 | `taxonomy`, `taxonomy_translations`, `taxonomy_term_relationships` | Taxonomy terms (Categories and Tags by default), their per-locale name/description/slug rows, and their links to content. `taxonomy.content_type` is a retired column and is never read. |
@@ -661,6 +661,9 @@ mode and returns `no-store`, `noindex` HTML.
   submission is reported as successful even when its notification fails; the
   outcome is recorded on the row and can be resent from the inbox; a form that
   does not store submissions still treats a failed notification as an error;
+  an enabled auto-reply is sent to the first submitted email address after a
+  valid submission and its outcome is recorded the same way; rejected and
+  spam submissions never get an auto-reply;
   `token.php` refreshes the signed token that cached pages embed; there is a
   honeypot and a per-IP rate limit. Management is `admin/forms/`, the inbox is
   `admin/messages/`, and the theme renders fields through

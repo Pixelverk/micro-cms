@@ -352,6 +352,15 @@ function migrate_registry(): array
             migrate_add_column($pdo, 'media_translations', 'caption', 'TEXT NULL');
         },
 
+        // A per-form confirmation email and its recorded outcome.
+        '2026_12_26_000028_form_auto_reply' => function (PDO $pdo): void {
+            migrate_add_column($pdo, 'form_definitions', 'auto_reply_enabled', 'INTEGER NOT NULL DEFAULT 0');
+            migrate_add_column($pdo, 'form_definitions', 'auto_reply_subject', 'TEXT NULL');
+            migrate_add_column($pdo, 'form_definitions', 'auto_reply_body', 'TEXT NULL');
+            migrate_add_column($pdo, 'form_submissions', 'auto_reply_sent_at', 'INTEGER NULL');
+            migrate_add_column($pdo, 'form_submissions', 'auto_reply_error', 'TEXT NULL');
+        },
+
     ];
 }
 

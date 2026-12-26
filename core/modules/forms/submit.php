@@ -142,6 +142,10 @@ if ($notificationError !== null && $submissionId === null) {
     exit;
 }
 
+// The auto-reply confirms receipt to the visitor. Its outcome is recorded when
+// the submission is stored, but its failure never turns a success into an error.
+form_auto_reply_send($formConfig, $data, $submissionId ?? 0);
+
 // --------------------------------------------------
 // Success
 // --------------------------------------------------
