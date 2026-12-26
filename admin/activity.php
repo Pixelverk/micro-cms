@@ -52,7 +52,6 @@ ob_start();
 
 <div class="page-header">
     <div class="page-title">
-        <h2><?= e(admin_trans('nav_activity')) ?></h2>
         <p><?= (int) $total ?> <?= e(admin_trans('activity_entries')) ?></p>
     </div>
     <div class="page-actions">

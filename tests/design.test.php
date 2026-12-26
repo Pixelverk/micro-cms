@@ -219,6 +219,18 @@ t('the mobile navigation toggle is wired up in main.js', function () {
     assert_contains('Escape', $js, 'keyboard users must be able to close the drawer');
 });
 
+t('the phone content list hides its secondary columns', function () {
+    $css = admin_css();
+    $list = (string) file_get_contents(CMS_PATH . '/admin/content/index.php');
+
+    assert_contains('class="content-table content-list-table"', $list, 'the content list opts into the phone layout');
+
+    foreach (['col-select', 'col-languages', 'col-slug', 'col-published', 'col-scheduled', 'col-updated'] as $class) {
+        assert_contains('class="' . $class . '"', $list, "{$class} is on the mobile-hidden content columns");
+        assert_contains('.content-list-table .' . $class, $css, "{$class} is hidden on phones");
+    }
+});
+
 t('every admin_trans() key is defined in the language file', function () {
     // A missing key silently renders the raw key in the UI, which is how the
     // documentation tab shipped showing "docs" instead of "Documentation".

@@ -4820,6 +4820,77 @@ t('the updates page shows the installed version and previews an uploaded source 
     }
 });
 
+t('multi-link sidebar sections are collapsible and open the active group', function () use ($base) {
+    http_login($base);
+
+    $xpath = static function (string $html): DOMXPath {
+        $dom = new DOMDocument();
+        @$dom->loadHTML($html);
+
+        return new DOMXPath($dom);
+    };
+
+    [$status, $dashboard] = http('GET', $base . '/admin/dashboard');
+    assert_eq(200, $status);
+
+    $query = $xpath($dashboard);
+    $groups = $query->query('//nav[contains(@class,"sidebar")]//details[contains(@class,"sidebar-group")]');
+    assert_true($groups->length > 0, 'multi-link sidebar sections are details toggles');
+    assert_eq(0, $query->query('//nav[contains(@class,"sidebar")]//details[contains(@class,"sidebar-group") and @open]')->length, 'no group is open on the dashboard');
+    assert_eq(0, $query->query('//nav[contains(@class,"sidebar")]//details[contains(@class,"sidebar-group")]//a[contains(@class,"active")]')->length, 'the dashboard link stays in its single-link section');
+
+    [$status, $utilities] = http('GET', $base . '/admin/utilities');
+    assert_eq(200, $status);
+
+    $query = $xpath($utilities);
+    $active = $query->query('//nav[contains(@class,"sidebar")]//details[contains(@class,"sidebar-group") and @open]//a[contains(@class,"active")]')->item(0);
+
+    assert_true($active !== null, 'the active link sits in the open group');
+    assert_eq('Utilities', $active->getAttribute('data-label'), 'the active Utilities link is visible');
+});
+
+t('top-level admin pages do not repeat the top-bar title in the page body', function () use ($base) {
+    http_login($base);
+
+    foreach (['/admin/settings', '/admin/utilities', '/admin/media', '/admin/health', '/admin/updates'] as $path) {
+        [$status, $html] = http('GET', $base . $path);
+        assert_eq(200, $status, $path . ' opens');
+
+        $dom = new DOMDocument();
+        @$dom->loadHTML($html);
+        $xpath = new DOMXPath($dom);
+
+        assert_eq(0, $xpath->query('//div[contains(@class,"page-title")]/h2')->length, $path . ' does not repeat its top-bar title');
+    }
+
+    [$status, $list] = http('GET', $base . '/admin/content?type=page');
+    assert_eq(200, $status);
+
+    $dom = new DOMDocument();
+    @$dom->loadHTML($list);
+    $xpath = new DOMXPath($dom);
+
+    assert_eq(1, $xpath->query('//div[contains(@class,"page-title")]/h2')->length, 'the content list keeps its descriptive heading');
+});
+
+t('the editor supplies the page name to the mobile top bar', function () use ($base) {
+    http_login($base);
+
+    $row = db()->query("SELECT id, type, title FROM content WHERE deleted_at IS NULL AND TRIM(title) <> '' ORDER BY id LIMIT 1")->fetch(PDO::FETCH_ASSOC);
+    assert_true(is_array($row), 'there is content to edit');
+
+    [$status, $html] = http('GET', $base . '/admin/content/edit?type=' . urlencode((string) $row['type']) . '&id=' . (int) $row['id']);
+    assert_eq(200, $status);
+
+    $dom = new DOMDocument();
+    @$dom->loadHTML($html);
+    $xpath = new DOMXPath($dom);
+    $title = $xpath->query('//span[contains(@class,"header-title-mobile")]')->item(0);
+
+    assert_true($title !== null, 'the mobile title element is rendered');
+    assert_eq(trim((string) $row['title']), trim($title->textContent), 'the mobile title names the page');
+});
+
 // ---------------------------------------------------------------------------
 // Shut the server down
 // ---------------------------------------------------------------------------

@@ -17,6 +17,22 @@ if ($currentType === '') {
 }
 
 $formTypes = form_definition_map();
+$taxonomies = theme_taxonomies();
+
+$sidebarSectionOpen = static function (string $label, int $linkCount, bool $open): void {
+    if ($linkCount > 1) {
+        echo '<details class="sidebar-section sidebar-group"' . ($open ? ' open' : '') . '>';
+        echo '<summary class="sidebar-title">' . e($label) . '</summary>';
+
+        return;
+    }
+
+    echo '<div class="sidebar-section"><div class="sidebar-title">' . e($label) . '</div>';
+};
+
+$sidebarSectionClose = static function (int $linkCount): void {
+    echo $linkCount > 1 ? '</details>' : '</div>';
+};
 
 ?>
 
@@ -38,8 +54,11 @@ $formTypes = form_definition_map();
         </a>
     </div>
 
-    <div class="sidebar-section">
-        <div class="sidebar-title"><?= e(admin_trans('nav_content')) ?></div>
+    <?php
+    $contentLinkCount = count($contentTypes);
+    $contentOpen = in_array($currentPath, ['content', 'content/edit'], true);
+    $sidebarSectionOpen(admin_trans('nav_content'), $contentLinkCount, $contentOpen);
+    ?>
         <?php foreach ($contentTypes as $type => $config): ?>
             <a href="<?= url('admin/content') . '?type=' . $type ?>"
                class="sidebar-link <?= admin_nav_content_type_active($type, $currentPath, $currentType) ?>"
@@ -49,13 +68,16 @@ $formTypes = form_definition_map();
                <?= e($config['label'] ?? ucfirst($type)) . 's' ?>
             </a>
         <?php endforeach; ?>
-    </div>
+    <?php $sidebarSectionClose($contentLinkCount); ?>
 
-    <?php if (theme_taxonomies() && admin_can_open('taxonomy')): ?>
-    <div class="sidebar-section">
-        <div class="sidebar-title"><?= e(admin_trans('nav_collections')) ?></div>
+    <?php
+    if ($taxonomies && admin_can_open('taxonomy')):
+        $taxonomyLinkCount = count($taxonomies);
+        $taxonomyOpen = in_array($currentPath, ['taxonomy', 'taxonomy/edit'], true);
+        $sidebarSectionOpen(admin_trans('nav_collections'), $taxonomyLinkCount, $taxonomyOpen);
+    ?>
 
-        <?php foreach (theme_taxonomies() as $taxonomyName => $taxonomyConfig): ?>
+        <?php foreach ($taxonomies as $taxonomyName => $taxonomyConfig): ?>
         <a href="<?= url('admin/taxonomy') . '?type=' . urlencode($taxonomyName) ?>"
            class="sidebar-link <?= admin_nav_taxonomy_active($taxonomyName, $currentPath) ?>"
            data-label="<?= e(taxonomy_label($taxonomyName, true)) ?>">
@@ -64,12 +86,19 @@ $formTypes = form_definition_map();
         </a>
         <?php endforeach; ?>
 
-    </div>
-    <?php endif; ?>
+    <?php
+        $sidebarSectionClose($taxonomyLinkCount);
+    endif;
+    ?>
 
-    <?php if (admin_can_open('forms') || (!empty($formTypes) && admin_can_open('messages'))): ?>
-    <div class="sidebar-section">
-        <div class="sidebar-title"><?= e(admin_trans('nav_forms')) ?></div>
+    <?php
+    $formsLinkCount = (admin_can_open('forms') ? 1 : 0)
+        + (admin_can_open('messages') ? count($formTypes) : 0);
+
+    if ($formsLinkCount > 0):
+        $formsOpen = admin_nav_active('forms', $currentPath) === 'active' || $currentPath === 'messages';
+        $sidebarSectionOpen(admin_trans('nav_forms'), $formsLinkCount, $formsOpen);
+    ?>
 
         <?php if (admin_can_open('forms')): ?>
             <a href="<?= url('admin/forms') ?>"
@@ -92,12 +121,20 @@ $formTypes = form_definition_map();
             <?php endforeach; ?>
         <?php endif; ?>
 
-    </div>
-    <?php endif; ?>
+    <?php
+        $sidebarSectionClose($formsLinkCount);
+    endif;
+    ?>
 
-    <?php if (admin_can_open('media') || admin_can_open('menu') || admin_can_open('redirects')): ?>
-    <div class="sidebar-section">
-        <div class="sidebar-title"><?= e(admin_trans('nav_site')) ?></div>
+    <?php
+    $siteLinkCount = (int) admin_can_open('media')
+        + (int) admin_can_open('menu')
+        + (int) admin_can_open('redirects');
+
+    if ($siteLinkCount > 0):
+        $siteOpen = in_array($currentPath, ['media', 'menu', 'menu/edit', 'redirects'], true);
+        $sidebarSectionOpen(admin_trans('nav_site'), $siteLinkCount, $siteOpen);
+    ?>
 
         <?php if (admin_can_open('media')): ?>
         <a href="<?= url('admin/media') ?>" class="sidebar-link <?= admin_nav_active('media', $currentPath) ?>" data-label="Media">
@@ -119,11 +156,18 @@ $formTypes = form_definition_map();
             <?= e(admin_trans('nav_redirects')) ?>
         </a>
         <?php endif; ?>
-    </div>
-    <?php endif; ?>
+    <?php
+        $sidebarSectionClose($siteLinkCount);
+    endif;
+    ?>
 
-    <div class="sidebar-section">
-        <div class="sidebar-title"><?= e(admin_trans('nav_reports')) ?></div>
+    <?php
+    $reportsLinkCount = 1
+        + (int) admin_can_open('activity')
+        + (int) admin_can_open('health');
+    $reportsOpen = in_array($currentPath, ['analytics', 'activity', 'health'], true);
+    $sidebarSectionOpen(admin_trans('nav_reports'), $reportsLinkCount, $reportsOpen);
+    ?>
 
         <a href="<?= url('admin/analytics') ?>" class="sidebar-link <?= admin_nav_active('analytics', $currentPath) ?>" data-label="Analytics">
             <span class="sidebar-icon"><?= icon('clipboard-check', 20) ?></span>
@@ -143,11 +187,20 @@ $formTypes = form_definition_map();
             <?= e(admin_trans('nav_health')) ?>
         </a>
         <?php endif; ?>
-    </div>
+    <?php $sidebarSectionClose($reportsLinkCount); ?>
 
-    <?php if (admin_can_open('settings') || admin_can_open('user') || admin_can_open('utilities') || admin_can_open('updates') || admin_can_open('promote')): ?>
-    <div class="sidebar-section">
-        <div class="sidebar-title"><?= e(admin_trans('nav_system')) ?></div>
+    <?php
+    $systemLinkCount = (int) admin_can_open('settings')
+        + (int) admin_can_open('user')
+        + (int) admin_can_open('utilities')
+        + (int) admin_can_open('updates')
+        + (int) (admin_can_open('promote') && config('env') === 'local');
+
+    if ($systemLinkCount > 0):
+        $systemOpen = in_array($currentPath, ['settings', 'utilities', 'updates', 'promote'], true)
+            || admin_nav_active('user', $currentPath) === 'active';
+        $sidebarSectionOpen(admin_trans('nav_system'), $systemLinkCount, $systemOpen);
+    ?>
 
         <?php if (admin_can_open('settings')): ?>
         <a href="<?= url('admin/settings') ?>" class="sidebar-link <?= admin_nav_active('settings', $currentPath) ?>" data-label="Settings">
@@ -183,8 +236,10 @@ $formTypes = form_definition_map();
             <?= e(admin_trans('nav_go_live')) ?>
         </a>
         <?php endif; ?>
-    </div>
-    <?php endif; ?>
+    <?php
+        $sidebarSectionClose($systemLinkCount);
+    endif;
+    ?>
 
     <div class="sidebar-section">
         <div class="sidebar-title"><?= e(admin_trans('nav_help')) ?></div>

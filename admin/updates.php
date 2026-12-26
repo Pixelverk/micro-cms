@@ -65,7 +65,6 @@ ob_start();
 
 <div class="page-header">
     <div class="page-title">
-        <h2><?= e(admin_trans('nav_updates')) ?></h2>
         <p><?= e(admin_trans('updates_intro')) ?></p>
     </div>
 </div>

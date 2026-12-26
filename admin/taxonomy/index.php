@@ -80,7 +80,6 @@ ob_start();
 
 <div class="page-header">
     <div class="page-title">
-        <h2><?= e($typeLabels) ?></h2>
         <p><?= e(admin_trans('taxonomy_intro')) ?></p>
     </div>
 

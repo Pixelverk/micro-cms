@@ -120,7 +120,6 @@ ob_start();
 
 <div class="page-header">
     <div class="page-title">
-        <h2><?= e($pageTitle) ?></h2>
         <p><?= e(admin_trans('forms_manage_edit_intro')) ?></p>
     </div>
 

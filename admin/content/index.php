@@ -249,7 +249,7 @@ $tabs['trash'] = ['label' => admin_trans('trash_title'), 'count' => count($trash
         <?php endif; ?>
     </p>
 <?php else: ?>
-    <table class="content-table">
+    <table class="content-table content-list-table">
         <thead>
             <tr>
                 <?php if (admin_can('content.bulk')): ?>
@@ -259,13 +259,13 @@ $tabs['trash'] = ['label' => admin_trans('trash_title'), 'count' => count($trash
                 <?php endif; ?>
                 <th><?= e(admin_trans('content_title')) ?></th>
                 <?php if ($showLanguages): ?>
-                    <th><?= e(admin_trans('content_languages')) ?></th>
+                    <th class="col-languages"><?= e(admin_trans('content_languages')) ?></th>
                 <?php endif; ?>
-                <th><?= e(admin_trans('common_slug')) ?></th>
+                <th class="col-slug"><?= e(admin_trans('common_slug')) ?></th>
                 <th><?= e(admin_trans('common_status')) ?></th>
-                <th><?= e(admin_trans('status_published')) ?></th>
-                <th><?= e(admin_trans('status_scheduled')) ?></th>
-                <th><?= e(admin_trans('common_updated')) ?></th>
+                <th class="col-published"><?= e(admin_trans('status_published')) ?></th>
+                <th class="col-scheduled"><?= e(admin_trans('status_scheduled')) ?></th>
+                <th class="col-updated"><?= e(admin_trans('common_updated')) ?></th>
                 <th class="col-actions col-actions-icons"><?= e(admin_trans('common_actions')) ?></th>
             </tr>
         </thead>
@@ -292,7 +292,7 @@ $tabs['trash'] = ['label' => admin_trans('trash_title'), 'count' => count($trash
         ?>
             <tr data-content-id="<?= (int) $item['id'] ?>">
                 <?php if (admin_can('content.bulk')): ?>
-                    <td>
+                    <td class="col-select">
                         <input type="checkbox" class="bulk-row" name="ids[]" value="<?= (int) $item['id'] ?>"
                                form="bulk-form" aria-label="<?= e($item['title']) ?>">
                     </td>
@@ -314,7 +314,7 @@ $tabs['trash'] = ['label' => admin_trans('trash_title'), 'count' => count($trash
                 </td>
 
                 <?php if ($showLanguages): ?>
-                    <td>
+                    <td class="col-languages">
                         <div class="language-list">
                             <?php foreach ($siteLocales as $localeCode => $localeLabel): ?>
                                 <?php
@@ -345,7 +345,7 @@ $tabs['trash'] = ['label' => admin_trans('trash_title'), 'count' => count($trash
                     </td>
                 <?php endif; ?>
 
-                <td><code><?= e($fullSlug) ?></code></td>
+                <td class="col-slug"><code><?= e($fullSlug) ?></code></td>
 
                 <td>
                     <span class="status status-<?= e($itemStatus) ?>">
@@ -353,15 +353,15 @@ $tabs['trash'] = ['label' => admin_trans('trash_title'), 'count' => count($trash
                     </span>
                 </td>
 
-                <td>
+                <td class="col-published">
                     <?= format_local_datetime($item['published_at'], 'Y-m-d') ?>
                 </td>
 
-                <td>
+                <td class="col-scheduled">
                     <?= format_local_datetime($item['scheduled_at'], 'Y-m-d H:i') ?>
                 </td>
 
-                <td>
+                <td class="col-updated">
                     <?= format_local_datetime($item['updated_at'], 'Y-m-d') ?>
                 </td>
 

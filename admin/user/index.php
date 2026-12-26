@@ -62,7 +62,6 @@ ob_start();
 
 <div class="page-header">
     <div class="page-title">
-        <h2><?= e(admin_trans('nav_users')) ?></h2>
         <p><?= e(admin_trans('user_intro')) ?></p>
     </div>
     <div class="page-actions">

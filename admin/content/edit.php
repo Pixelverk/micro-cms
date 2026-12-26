@@ -158,6 +158,13 @@ $status          = $contentData['status'] ?? 'draft';
 $metaDescription = $contentData['meta']['description'] ?? '';
 $components      = $contentData['body'] ?? [];
 
+$headerMobileTitle = trim((string) $title);
+if ($headerMobileTitle === '') {
+    $headerMobileTitle = $isEdit
+        ? $typeLabel
+        : admin_trans('editor_create', ['type' => $typeLabel]);
+}
+
 // SEO panel: keep the existing meta array.
 $meta = is_array($contentData['meta'] ?? null) ? $contentData['meta'] : [];
 

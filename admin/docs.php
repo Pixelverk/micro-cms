@@ -73,7 +73,6 @@ ob_start();
 
 <div class="page-header">
     <div class="page-title">
-        <h2><?= e(admin_trans('nav_docs')) ?></h2>
         <p><?= e((string) $page['intro']) ?></p>
     </div>
     <div class="page-actions">

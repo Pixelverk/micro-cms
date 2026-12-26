@@ -413,7 +413,6 @@ ob_start();
 
 <div class="page-header">
     <div class="page-title">
-        <h2><?= e(admin_trans('nav_utilities')) ?></h2>
         <p><?= e(admin_trans('utilities_intro')) ?></p>
     </div>
 </div>

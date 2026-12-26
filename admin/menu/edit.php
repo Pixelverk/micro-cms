@@ -108,7 +108,6 @@ ob_start();
 
 <div class="page-header">
     <div class="page-title">
-        <h2><?= e(admin_trans('nav_menus')) ?></h2>
         <p><?= e(admin_trans('menu_edit_title')) ?></p>
     </div>
     <div class="page-actions">

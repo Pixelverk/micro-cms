@@ -134,7 +134,6 @@ ob_start();
 
 <div class="page-header">
     <div class="page-title">
-        <h2><?= e(admin_trans('nav_redirects')) ?></h2>
         <p><?= e(admin_trans('redirects_intro')) ?></p>
     </div>
     <div class="page-actions">

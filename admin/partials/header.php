@@ -14,6 +14,10 @@ $editorInitial = $editorName !== '' ? mb_strtoupper(mb_substr($editorName, 0, 1)
 // A page may provide its own top-bar actions. It is trusted markup built by
 // that page, not user input.
 $headerActions = $headerActions ?? '';
+
+// The editor can provide a page-specific title for small screens, where its
+// own panel is hidden behind the drawer toggle.
+$headerMobileTitle = $headerMobileTitle ?? '';
 ?>
 <header>
     <div class="header-left">
@@ -21,7 +25,12 @@ $headerActions = $headerActions ?? '';
         <button type="button" id="sidebar-expand" class="header-icon hide-on-mobile" aria-label="<?= e(admin_trans('nav_aria_expand')) ?>"><?= icon('sidebar-expand', 20) ?></button>
         <button type="button" id="mobile-menu" class="header-icon only-mobile" aria-label="<?= e(admin_trans('nav_aria_menu')) ?>"><?= icon('menu', 20) ?></button>
 
-        <h1 class="header-title"><?= e($pageTitle ?? admin_trans('nav_dashboard')) ?></h1>
+        <h1 class="header-title">
+            <span class="header-title-desktop"><?= e($pageTitle ?? admin_trans('nav_dashboard')) ?></span>
+            <?php if ($headerMobileTitle !== ''): ?>
+                <span class="header-title-mobile"><?= e($headerMobileTitle) ?></span>
+            <?php endif; ?>
+        </h1>
     </div>
 
     <div class="header-right">

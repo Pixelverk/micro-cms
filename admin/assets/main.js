@@ -53,6 +53,7 @@ const sideBarTitle = document.querySelector('.sidebar-header h1 a');
 const SIDEBAR_KEY = 'adminSidebarCollapsed';
 
 const sideBar = document.querySelector('.sidebar');
+const sidebarGroups = sideBar ? Array.from(sideBar.querySelectorAll('.sidebar-group')) : [];
 
 // The collapsed rail hides the labels, so a hovered link shows its label in a
 // floating tooltip. It cannot be a child of the link: the rail scrolls, and a
@@ -72,6 +73,13 @@ function setSidebar(collapsed) {
     if (shrinkBtn) shrinkBtn.style.display = collapsed ? 'none' : 'inline-flex';
     if (growBtn) growBtn.style.display = collapsed ? 'inline-flex' : 'none';
     if (sideBarTitle) sideBarTitle.textContent = collapsed ? 'CMS' : 'Micro CMS';
+
+    // An icon-only rail has no section headings to open a closed group. Show
+    // every link there; once the rail is expanded again, keep only the group
+    // that contains the current page open.
+    sidebarGroups.forEach(group => {
+        group.open = collapsed || group.querySelector('.sidebar-link.active') !== null;
+    });
 
     localStorage.setItem(SIDEBAR_KEY, collapsed ? '1' : '0');
     hideRailTooltip();

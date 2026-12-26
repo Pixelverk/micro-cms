@@ -547,6 +547,8 @@ header {
     text-overflow: ellipsis;
 }
 
+.header-title-mobile { display: none; }
+
 .header-left a {
     display: flex;
     align-items: center;
@@ -2602,6 +2604,44 @@ button.header-icon:hover { background: transparent; }
     opacity: 0.65;
 }
 
+/* A section with more than one link is a <details> toggle. The summary is the
+   same visual heading as a plain section, with a chevron and a larger hit area. */
+.sidebar-group > summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin: 0 0 0.25rem;
+    padding: 0.3rem 0.35rem 0.3rem 0.65rem;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    list-style: none;
+    user-select: none;
+}
+
+.sidebar-group > summary::-webkit-details-marker { display: none; }
+
+.sidebar-group > summary::after {
+    content: "";
+    flex: 0 0 auto;
+    width: 0.35rem;
+    height: 0.35rem;
+    margin-inline-end: 0.35rem;
+    border-inline-end: 1.5px solid currentColor;
+    border-block-end: 1.5px solid currentColor;
+    transform: rotate(45deg);
+    opacity: 0.8;
+}
+
+.sidebar-group[open] > summary::after { transform: rotate(-135deg); }
+
+.sidebar-group > summary:hover { background: var(--sidebar-hover-bg); opacity: 0.9; }
+
+.sidebar-group > summary:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+}
+
 .sidebar-link {
     display: flex;
     align-items: center;
@@ -3917,6 +3957,26 @@ body.sidebar-collapsed .sidebar-icon {
     }
 }
 
+/* On a phone the content list keeps only what it needs to pick and act on an
+   item. The hidden columns remain available by widening the window. */
+@media (max-width: 600px) {
+    .content-list-table .col-select,
+    .content-list-table .col-languages,
+    .content-list-table .col-slug,
+    .content-list-table .col-published,
+    .content-list-table .col-scheduled,
+    .content-list-table .col-updated {
+        display: none;
+    }
+
+    .content-list-table th,
+    .content-list-table td {
+        padding-inline: 0.55rem;
+    }
+
+    .content-list-table .actions { gap: 0.25rem; }
+}
+
 @media (max-width: 480px) {
     .main-container {
         padding: 1rem;
@@ -4612,8 +4672,8 @@ body.editor-shell .main-container {
     font-size: 0.75rem;
 }
 
-/* Keep the editor header usable on a phone: the shared header hides its title
-   and keeps only its own controls. */
+/* Keep the editor header usable on a phone: show the page title the drawer
+   would otherwise hide, and keep only the editor controls beside it. */
 @media (max-width: 700px) {
     body.editor-shell header {
         justify-content: flex-end;
@@ -4621,7 +4681,8 @@ body.editor-shell .main-container {
         padding: 0 0.6rem;
     }
 
-    body.editor-shell .header-left { display: none; }
+    body.editor-shell .header-title-desktop { display: none; }
+    body.editor-shell .header-title-mobile { display: inline; }
 }
 
 @media (pointer: coarse) {
