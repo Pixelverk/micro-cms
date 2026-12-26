@@ -452,6 +452,8 @@ return [
     'menu_link_broken' => 'Länken går inte längre att lösa — sidan saknas, är slängd eller opublicerad.',
     'menu_custom_url' => 'Egen URL:',
     'menu_items' => 'Menyobjekt',
+    'menu_empty_title' => 'Den här menyn har inga objekt än',
+    'menu_empty_help' => 'Använd Lägg till objekt för att lägga till sidor, inlägg, arkiv eller egna länkar och dra dem sedan i önskad ordning.',
     'menu_delete' => 'Ta bort meny',
     'menu_delete_confirm' => 'Vill du ta bort denna meny: :name',
     'menu_help' => 'Menyer byggs av ditt innehåll, arkiv och egna länkar och kan nästlas en nivå djupt. En länk till innehåll följer sidan när dess slug ändras; ett dolt objekt tar sina underobjekt med sig.',

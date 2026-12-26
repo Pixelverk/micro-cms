@@ -4950,6 +4950,39 @@ t('content and taxonomy translation delete actions remove the translation', func
     }
 });
 
+t('the menu editor shows an empty state until items are added', function () use ($base) {
+    http_login($base);
+
+    [$status, $emptyPage] = http('GET', $base . '/admin/menu/edit?new=1', true);
+    assert_eq(200, $status);
+    assert_contains('data-menu-empty>', $emptyPage, 'a new menu shows the empty state');
+    assert_not_contains('data-menu-empty hidden>', $emptyPage, 'the empty state is not hidden for a new menu');
+    assert_contains(admin_trans('menu_empty_title'), $emptyPage, 'the empty state has a title');
+    assert_contains(admin_trans('menu_empty_help'), $emptyPage, 'the empty state explains how to add items');
+
+    save_menu([
+        'label' => 'Empty state test',
+        'slug'  => 'empty-state-test',
+        'items' => [[
+            'type'     => 'url',
+            'label'    => 'Example',
+            'slug'     => '/example',
+            'children' => [],
+        ]],
+    ]);
+
+    try {
+        [$status, $menuPage] = http('GET', $base . '/admin/menu/edit?menu=empty-state-test', true);
+        assert_eq(200, $status);
+        assert_contains('data-menu-empty hidden>', $menuPage, 'a menu with items hides the empty state');
+    } finally {
+        delete_menu('empty-state-test');
+    }
+
+    $js = (string) file_get_contents(CMS_PATH . '/admin/assets/menu-editor.js');
+    assert_contains('data-menu-empty', $js, 'the editor toggles the empty state as items change');
+});
+
 t('the menu editor shows one label panel per language', function () use ($base) {
     $oldLocales = get_setting('locales');
     $oldLocale  = current_locale();

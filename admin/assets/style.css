@@ -1962,6 +1962,10 @@ html.dark .menu-item .remove {
 
 .empty-state p { margin: 0; max-width: 34rem; }
 
+/* The menu items list is filled by JavaScript; keep its empty state out of
+   the layout while the list has rows. */
+.menu-empty-state[hidden] { display: none; }
+
 /*   6.4 Header (top bar) */
 
 .header-icon, .sidebar-icon {

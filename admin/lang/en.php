@@ -452,6 +452,8 @@ return [
     'menu_link_broken' => 'This link no longer resolves — the page is missing, trashed or unpublished.',
     'menu_custom_url' => 'Custom URL:',
     'menu_items' => 'Menu Items',
+    'menu_empty_title' => 'This menu has no items yet',
+    'menu_empty_help' => 'Use Add Items to add pages, posts, archives or custom links, then drag them into order.',
     'menu_delete' => 'Delete menu',
     'menu_delete_confirm' => 'Do you want to remove this menu: :name',
     'menu_help' => 'Menus are built from your content, archives and custom links, and can be nested one level deep. A link to content follows the page when its slug changes; a hidden item takes its children with it.',

@@ -228,6 +228,11 @@ ob_start();
                 </div>
             <?php endif; ?>
             <div id="menu-items-container"></div>
+            <div class="empty-state menu-empty-state" data-menu-empty<?= $editorItems ? ' hidden' : '' ?>>
+                <span class="empty-state-icon" aria-hidden="true"><?= icon('menu', 24) ?></span>
+                <p class="empty-state-title"><?= e(admin_trans('menu_empty_title')) ?></p>
+                <p><?= e(admin_trans('menu_empty_help')) ?></p>
+            </div>
         </section>
     </div>
 </form>

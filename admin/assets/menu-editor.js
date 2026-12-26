@@ -5,6 +5,7 @@
 const t = (key, fallback) => window.adminTranslations?.[key] || fallback;
 
 const container = document.getElementById('menu-items-container');
+const menuEmptyState = document.querySelector('[data-menu-empty]');
 const template = document.getElementById('menu-item-template');
 const initialItems = window.initialMenuItems || [];
 const linkOptions = window.menuLinkOptions || {};
@@ -225,6 +226,12 @@ function refreshHiddenState() {
     walk(container, false);
 }
 
+function refreshEmptyState() {
+    if (!container || !menuEmptyState) return;
+
+    menuEmptyState.hidden = container.querySelector(':scope > .menu-item') !== null;
+}
+
 // ----------------------------
 // Load initial menu
 // ----------------------------
@@ -402,6 +409,7 @@ function extractMenuItemData(el) {
 function renumberMenuItems() {
     renumberContainer(container, '');
     refreshHiddenState();
+    refreshEmptyState();
 }
 
 function renumberContainer(parent, prefix) {
