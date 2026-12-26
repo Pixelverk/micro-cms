@@ -135,7 +135,7 @@ t('upgrade.sh replaces code but preserves config, storage and theme', function (
 
     assert_eq(0, $code, 'upgrade exits 0: ' . $output . ' / ' . $buildOutput);
     assert_contains('0.0.0', $output, 'the old version is printed');
-    assert_contains('0.1.0', $output, 'the new version is printed');
+    assert_contains(trim((string) file_get_contents($template . '/VERSION')), $output, 'the new version is printed');
 
     assert_eq((string) file_get_contents($template . '/index.php'), (string) file_get_contents($site . '/index.php'), 'code is replaced');
     assert_eq(trim((string) file_get_contents($template . '/VERSION')), trim((string) file_get_contents($site . '/VERSION')), 'VERSION is updated');

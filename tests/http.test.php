@@ -4757,6 +4757,69 @@ t('language tabs are omitted on a single-language site', function () use ($base)
     }
 });
 
+t('the updates page shows the installed version and previews an uploaded release', function () use ($base) {
+    http_login($base);
+
+    $versionBefore = trim((string) file_get_contents(CMS_PATH . '/VERSION'));
+    [$status, $page] = http('GET', $base . '/admin/updates');
+
+    assert_eq(200, $status);
+    assert_contains($versionBefore, $page, 'the installed version is shown');
+    assert_contains('name="update_file"', $page, 'the release file source is offered');
+    assert_contains('name="update_action" value="file_preview"', $page);
+    assert_contains('name="_token"', $page, 'the forms carry the CSRF token');
+
+    if (update_https_available()) {
+        assert_contains('name="update_action" value="github_check"', $page, 'GitHub is an explicit action');
+    } else {
+        assert_contains(admin_trans('updates_github_unavailable'), $page, 'the missing HTTPS client is explained');
+    }
+
+    $zipPath = test_tmp_root() . '/http-update-' . bin2hex(random_bytes(4)) . '.zip';
+    $zip     = new ZipArchive();
+
+    if ($zip->open($zipPath, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
+        throw new RuntimeException('could not create the update test release');
+    }
+
+    foreach ([
+        'index.php'           => "<?php\n",
+        'core/runtime.php'    => "<?php\n",
+        'admin/runtime.php'   => "<?php\n",
+        'bin/upgrade.sh'      => "#!/bin/sh\n",
+        'config.example.php'  => "<?php return [];\n",
+        'VERSION'             => "9.9.9\n",
+        '.htaccess'           => "RewriteEngine On\n",
+    ] as $name => $content) {
+        $zip->addFromString($name, $content);
+    }
+
+    $zip->close();
+
+    try {
+        [$status, $preview] = http('POST', $base . '/admin/updates', true, [
+            '_token'        => http_csrf_token($base, '/admin/updates'),
+            'update_action' => 'file_preview',
+            'update_file'   => new CURLFile($zipPath, 'application/zip', 'release.zip'),
+        ]);
+
+        assert_eq(200, $status);
+        assert_contains(admin_trans('updates_confirm_title'), $preview, 'the confirmation is shown');
+        assert_contains('9.9.9', $preview, 'the target version is named');
+        assert_contains('release.zip', $preview, 'the uploaded file is named');
+        assert_contains('name="update_action" value="apply"', $preview);
+        assert_contains('name="token" value="', $preview);
+
+        preg_match('/name="token" value="([a-f0-9]{24})"/', $preview, $matches);
+        assert_true(isset($matches[1]), 'the confirmation carries a stash token');
+        update_stash_forget((string) ($matches[1] ?? ''));
+
+        assert_eq($versionBefore, trim((string) file_get_contents(CMS_PATH . '/VERSION')), 'previewing did not update the site');
+    } finally {
+        @unlink($zipPath);
+    }
+});
+
 // ---------------------------------------------------------------------------
 // Shut the server down
 // ---------------------------------------------------------------------------

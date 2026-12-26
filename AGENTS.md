@@ -75,7 +75,7 @@ Never use those demo passwords on a public site.
 | `core/modules/render/` | Layout + component rendering, `<head>` assembly, images, icons |
 | `core/modules/forms/` | Form definition registry and validation, public submissions, and the `/form-submit` / `/form-token` endpoints |
 | `core/modules/admin/` | The admin shell: asset stamping, the 403 page, nav state, media-usage scan |
-| `core/modules/operations/` | Static export, backup, content package, Health |
+| `core/modules/operations/` | Static export, backup, restore, content package, manual updates, Health |
 | `core/modules/platform/bootstrap.php` | `bootstrap_core()` — the one loader for every module file |
 | `core/router.php` | Front-end routing, admin dispatch |
 | `core/bootstrap/` | Per-entry-point bootstraps (`front`, `admin`, `media`) and the installer (`setup.php`) |
@@ -300,6 +300,13 @@ block before including the layout.
 * `deploy/build-release.sh` copies only the runtime manifest and writes
   `VERSION`; `bin/upgrade.sh` preserves `config.php`, `storage/` and `theme/`
   and does not reload Caddy/PHP-FPM.
+* System → Updates is the self-hosted code-update path. It replaces only the
+  release-owned runtime paths, backs up and rolls back with the restore lock,
+  and never runs migrations or reloads. Fleet installs keep the control-plane
+  path. Publish a `vX.Y.Z` tag for each release; the GitHub source lists tags,
+  not the default branch. The PHP-FPM user needs write access to the site root
+  and the release-owned paths; an update that cannot write must leave the
+  runtime unchanged.
 * `site_url` is the canonical origin; `config.url` is only a path prefix.
   `bin/set-site-url.php` and Settings update the setting, clear the cache and
   regenerate the sitemap. The app updates its own `cms_url` at the same time;

@@ -145,7 +145,7 @@ $formTypes = form_definition_map();
         <?php endif; ?>
     </div>
 
-    <?php if (admin_can_open('settings') || admin_can_open('user') || admin_can_open('utilities')): ?>
+    <?php if (admin_can_open('settings') || admin_can_open('user') || admin_can_open('utilities') || admin_can_open('updates')): ?>
     <div class="sidebar-section">
         <div class="sidebar-title"><?= e(admin_trans('nav_system')) ?></div>
 
@@ -167,6 +167,13 @@ $formTypes = form_definition_map();
         <a href="<?= url('admin/utilities') ?>" class="sidebar-link <?= admin_nav_active('utilities', $currentPath) ?>" data-label="Utilities">
             <span class="sidebar-icon"><?= icon('wrench', 20) ?></span>
             <?= e(admin_trans('nav_utilities')) ?>
+        </a>
+        <?php endif; ?>
+
+        <?php if (admin_can_open('updates')): ?>
+        <a href="<?= url('admin/updates') ?>" class="sidebar-link <?= admin_nav_active('updates', $currentPath) ?>" data-label="Updates">
+            <span class="sidebar-icon"><?= icon('download', 20) ?></span>
+            <?= e(admin_trans('nav_updates')) ?>
         </a>
         <?php endif; ?>
     </div>

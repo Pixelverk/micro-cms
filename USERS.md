@@ -51,7 +51,7 @@ does not change any of this: the CMS account's stored role is used unchanged.
 The sidebar is the map of the admin: **Welcome**, **Content**, **Collections**
 (your taxonomies — Categories and Tags by default), **Forms**, **Site** (media,
 menus, redirects), **Reports** (analytics, activity, health), **System**
-(settings, users, utilities) and **Help** (documentation). Anything your role
+(settings, users, utilities, updates) and **Help** (documentation). Anything your role
 cannot use is hidden, and a group disappears when it has nothing to show.
 
 The top bar names the page you are on. On the right: a link to the live site,
@@ -446,7 +446,40 @@ the Save button at the top right. Saving settings clears the page cache.
 
 ---
 
-## 17. Utilities
+## 17. Updates
+
+**System → Updates** replaces the CMS code itself from a prepared release file
+or a version tag of the public GitHub repository. It is the self-hosted update
+path; fleet installs keep using the control-plane release path.
+
+* **Release file** — upload a release zip built by `deploy/build-release.sh`,
+  or a tagged repository archive. The release may sit at the archive root or
+  under one top-level folder.
+* **GitHub release** — **Check GitHub** lists the public repository's version
+  tags; choose one and download it for the same confirmation. Only version tags
+  are listed, the default branch is never followed, and no GitHub token is
+  used. If the host has no working HTTPS client, file updates still work.
+* The confirmation names the source, the installed and target `VERSION`, and
+  what is replaced and kept. Only `index.php`, `core/`, `admin/`, `bin/`,
+  `config.example.php`, `VERSION`, `.htaccess` and `deploy/caddy/` (when
+  present) are replaced. `config.php`, `storage/` (including the database and
+  media), `theme/` and unrelated root files stay. The database is not replaced
+  and migrations do not run during the update.
+* A full safety backup is written to **Utilities → Local backups** before the
+  swap. The site is briefly in maintenance mode while the code is replaced, and
+  **Restore Data** cannot run at the same time. A failed swap puts the old code
+  back.
+* Reload Caddy and PHP-FPM yourself when the update is done. Migrations run on
+  the next admin request or from **Utilities → Run Migrations**.
+* Each release must have a version tag (for example `v0.2.0`) to appear in the
+  GitHub list. The updater needs the PHP `zip` or `phar` extension; the GitHub
+  source also needs a working HTTPS client. The PHP user must be able to write
+  the site root and the release-owned paths; otherwise the update stops before
+  swapping.
+
+---
+
+## 18. Utilities
 
 Utilities groups its actions by what they touch. Red buttons act on data that
 cannot be brought back.
@@ -508,7 +541,7 @@ move content rather than an installation, use the content package.
 
 ---
 
-## 18. Reports
+## 19. Reports
 
 * **Analytics** shows page views, unique visitors and the share served from the
   HTML cache, each compared with the period before it. Switch the range between
@@ -524,7 +557,7 @@ move content rather than an installation, use the content package.
 
 ---
 
-## 19. Documentation
+## 20. Documentation
 
 **Help → Documentation** is the in-app guide, split into an **Editor guide**, a
 **Theme developer guide** and a **Reference** of statuses, roles and
@@ -534,7 +567,7 @@ theme) and this file.
 
 ---
 
-## 20. Things worth knowing
+## 21. Things worth knowing
 
 * **Nothing is public until it is Published** (or Scheduled and due).
 * **Delete means trash**, not gone — until you empty the trash.

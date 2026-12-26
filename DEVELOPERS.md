@@ -86,7 +86,8 @@ core/
     forms/                definitions.php (registry/validation), submissions.php,
                           submit.php, token.php (endpoints)
     admin/                admin.php (asset stamping, 403), nav.php, media-usage.php
-    operations/           export.php, backup.php, restore.php, content-package.php, health.php
+    operations/           export.php, backup.php, restore.php, update.php,
+                          content-package.php, health.php
 
 admin/                    server-rendered admin area (see §8)
   partials/               layout.php, header.php, sidebar.php, pickers, templates
@@ -248,6 +249,17 @@ fails if a required path is missing. `CMS_RELEASE_VERSION` may stamp the staged
 `bin/upgrade.sh` rsyncs the prepared release into the site with `--delete`,
 preserving `config.php`, `storage/` and `theme/`, prints the old/new VERSION and
 does not reload Caddy/PHP-FPM. The app reloads them and updates `cms_url`.
+
+The self-hosted **System → Updates** page (`admin/updates.php`) uses the same
+release-owned paths from an uploaded archive or a version tag of the public
+GitHub repository. `update_archive_plan()` validates the archive, accepts the
+release at the archive root or under one top-level folder, and ignores
+repository-only extras. `update_apply()` writes a local safety backup, shares
+`storage/.restore.lock` with Restore Data, briefly turns maintenance mode on,
+swaps the runtime paths with rollback on failure, clears the HTML cache and
+records the old and new `VERSION` in the activity log. It never touches the
+database, runs migrations or calls a shell. Publish a version tag for each
+release so the GitHub source can list it.
 
 The canonical origin is `site_url`; `config.url` remains the path prefix for a
 subfolder install. `bin/set-site-url.php` validates the origin, saves the
@@ -701,6 +713,18 @@ mode and returns `no-store`, `noindex` HTML.
   marker with rollback on failure. It clears the page cache and session files;
   the Utilities action then signs the administrator out. Uploaded restore
   archives are stashed under `storage/imports/<token>/restore.zip`.
+* **Updates** (`operations/update.php`) — `update_archive_plan()` validates a
+  release (required runtime paths, `VERSION`, safe entry names, no symlinks or
+  duplicates) and extracts it to a temporary workspace before reporting what
+  it would replace. `update_github_tags()` resolves version tags from the
+  public repository; nothing calls GitHub on a page load. `update_prepare_upload()`
+  and `update_prepare_github()` stash the archive under
+  `storage/imports/<token>/update.zip` between preview and confirmation.
+  `update_apply()` takes the restore lock, writes a safety backup, enables
+  maintenance mode for the swap, rolls back on a failed move, restores the
+  previous maintenance state, clears the cache and audits the installed and
+  target versions. Only `index.php`, `core/`, `admin/`, `bin/`,
+  `config.example.php`, `VERSION`, `.htaccess` and `deploy/caddy/` are replaced.
 
 ### Security model
 

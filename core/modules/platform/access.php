@@ -59,6 +59,7 @@ function admin_page_capabilities(): array
         'profile'     => 'profile.own',
         'activity'    => 'activity.view',
         'utilities'   => 'settings.manage',
+        'updates'     => 'settings.manage',
         'health'      => 'settings.manage',
         'menu'        => 'menu.manage',
         'redirects'   => 'redirects.manage',

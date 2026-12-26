@@ -273,6 +273,7 @@ function bootstrap_core(): void
     require_once CORE_PATH . '/modules/operations/export.php';
     require_once CORE_PATH . '/modules/operations/backup.php';
     require_once CORE_PATH . '/modules/operations/restore.php';
+    require_once CORE_PATH . '/modules/operations/update.php';
     require_once CORE_PATH . '/modules/operations/content-package.php';
     require_once CORE_PATH . '/modules/operations/health.php';
 

@@ -152,6 +152,10 @@ The output must be empty or new. `CMS_RELEASE_VERSION` can stamp a different
 `VERSION`, `.htaccess` and `deploy/caddy/`. Tests, `storage/`, `config.php`,
 docs, references, `.git` and the build script never enter the release.
 
+Tag every published release with its version (for example `v0.2.0`). The
+self-hosted **System → Updates** page lists those tags from the public
+repository; untagged commits and the default branch are never offered.
+
 Write the site's `config.php` from `config.example.php` (the app owns this,
 including both signing secrets), then run the installer with an absolute
 `CMS_CONFIG_FILE`:
@@ -200,6 +204,27 @@ The script rsyncs the prepared release into the site with `--delete`, keeping
 `config.php`, `storage/` and `theme/`, prints the old and new VERSION, and does
 **not** reload Caddy or PHP-FPM. Reload them from the app. If OPcache has
 `validate_timestamps=0`, reload FPM after writing config as well.
+
+### Self-hosted updates
+
+An administrator can install a release from **System → Updates** in the admin:
+upload a release zip (built by `deploy/build-release.sh`, or a tagged
+repository archive) or choose a version tag from the public GitHub repository.
+Every check, download and install is an explicit POST.
+
+The updater replaces only `index.php`, `core/`, `admin/`, `bin/`,
+`config.example.php`, `VERSION`, `.htaccess` and `deploy/caddy/` when present.
+It keeps `config.php`, `storage/` (including the database and media), `theme/`
+and unrelated root files, writes a full safety backup to Local backups, takes
+the restore lock, and puts the site into maintenance mode for the swap. It
+never touches the database, runs migrations or executes a shell command.
+Reload Caddy and PHP-FPM yourself; migrations run on the next admin request or
+from Utilities.
+
+This path needs the PHP `zip` or `phar` extension; the GitHub source also needs
+a working HTTPS client. The PHP user must be able to write the site root and
+the release-owned paths; if it cannot, the update fails before swapping.
+Fleet installs keep using the control-plane release path.
 
 ### Canonical origin
 
@@ -296,6 +321,7 @@ the normal password login remains the fallback. The exact token format is in
 * HTML page cache, minified in production
 * Consent-gated header/footer scripts with an editable Accept/Decline bar, a footer Cookie settings link, and consent-aware page cache variants
 * Admin-managed forms with typed fields, help text, options, per-form notification toggles and recipients, per-form auto-replies, a searchable submissions inbox, and notification delivery state with resend
+* Manual in-admin updates from a release file or a tagged GitHub release, with archive validation, a safety backup, a shared restore lock, maintenance mode and rollback
 * Bulk actions on the content list
 * Utilities page: clear or warm the cache, reset analytics, regenerate sitemap, publish due content, run migrations, restore data
 * Static-site export: download the cached pages, theme assets and media as a zip

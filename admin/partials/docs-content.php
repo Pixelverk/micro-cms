@@ -26,7 +26,7 @@ function docs_content(): array
             'intro' => 'Everything you need to publish content, without touching code.',
             'sections' => [
                 'Getting around' => [
-                    ['p' => 'The sidebar is the map of the admin: Welcome, Content, Collections (your taxonomies — Categories and Tags by default), Forms, Site (media, menus, redirects), Reports (analytics, activity, health), System (settings, users, utilities) and Help (documentation). Anything your role cannot use is hidden, and a group disappears when it has nothing left to show.'],
+                    ['p' => 'The sidebar is the map of the admin: Welcome, Content, Collections (your taxonomies — Categories and Tags by default), Forms, Site (media, menus, redirects), Reports (analytics, activity, health), System (settings, users, utilities, updates) and Help (documentation). Anything your role cannot use is hidden, and a group disappears when it has nothing left to show.'],
                     ['p' => 'The top bar names the page you are on. On the right are a link to the live site, the help button, the light/dark switch, and your account. In the content editor, Preview and Save sit at the top right of the canvas, above the preview.'],
                     ['p' => 'On a narrow screen the sidebar becomes a drawer: press Edit page above the canvas to open it. Device and zoom controls sit in the canvas bar.'],
                 ],
@@ -409,7 +409,14 @@ function docs_content(): array
                     ['p' => 'Utilities → Restore Data restores data from a local backup or uploaded archive, but deliberately keeps code, theme and config.php with the deployment path. To move an installation, still unzip the backup and update config.php as above. To move content rather than an installation, use the content package.'],
                 ],
                 'Upgrading' => [
-                    ['p' => 'Replace the code, then open Utilities and run the migrations. The database is upgraded in place; content, users and settings are preserved. The same happens automatically on the next admin request.'],
+                    ['p' => 'System → Updates replaces the CMS code from a release file or a version tag of the public GitHub repository. It is the self-hosted path; fleet installs keep using the control-plane release path.'],
+                    ['ul' => [
+                        'Check release file uploads a release zip built by deploy/build-release.sh, or a tagged repository archive. Check GitHub lists the repository\'s version tags. Both show a confirmation with the source, installed and target VERSION, and exactly what is replaced and kept.',
+                        'Only index.php, core/, admin/, bin/, config.example.php, VERSION, .htaccess and deploy/caddy/ are replaced. config.php, storage/ (database and media), theme/ and unrelated root files stay. The database is not replaced and migrations do not run during the update.',
+                        'A full safety backup is written to Local backups first, the site is briefly in maintenance mode, and Restore Data cannot run at the same time. A failed swap restores the old code.',
+                        'Reload Caddy and PHP-FPM yourself; then run migrations from Utilities or let the next admin request do it.',
+                    ]],
+                    ['p' => 'A release needs a version tag (for example v0.2.0) to appear in the GitHub list. The updater needs PHP zip or Phar; GitHub needs a working HTTPS client.'],
                 ],
             ],
         ],

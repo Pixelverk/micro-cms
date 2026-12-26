@@ -707,16 +707,15 @@ says accepted. No optional snippet is ever present in the HTML before consent.
 
 # Track R — Remaining expectations
 
-**Status:** R1 shipped; R2 not planned; R3–R4 planned.
+**Status:** R1 and R3 shipped; R2 not planned; R4 planned.
 
 ## Why
 
 The review also found lower-priority expectations: a contact form that never
 confirms receipt, no manual in-admin update path for self-hosted installs from
 a file or the public repository, and no way to bring a WordPress site's content
-across. These are the questions a migrating WordPress user asks first. R3 and
-R4 are larger than the rest of the round; confirm each scope before starting
-it.
+across. These are the questions a migrating WordPress user asks first. R4 is
+the largest remaining phase; confirm its scope before starting it.
 
 ## R1 — Per-form auto-reply
 
@@ -737,22 +736,23 @@ it.
 **Changes**
 
 * Add an administrator-only System → **Updates** page showing the installed
-  `VERSION` and two explicit sources: a release file or the public GitHub
-  repository. Every check, download and install is an explicit CSRF-checked
-  POST. Nothing checks GitHub, downloads a release or installs anything on page
-  load, on a schedule or without an administrator's confirmation. Fleet
-  installs keep the control-plane release path; this page is for self-hosted
-  sites.
-* File source: upload a release zip or choose one already in the import stash.
-  Accept a prepared release (a zip of the runtime template from
-  `deploy/build-release.sh`) or a tagged repository archive. GitHub source: on
+  `VERSION` and two explicit sources: a release file or the public
+  `Pixelverk/micro-cms` GitHub repository. Every check, download and install is
+  an explicit CSRF-checked POST. Nothing checks GitHub, downloads a release or
+  installs anything on page load, on a schedule or without an administrator's
+  confirmation. Fleet installs keep the control-plane release path; this page
+  is for self-hosted sites.
+* File source: upload a release zip. Accept a prepared release (a zip of the
+  runtime template from `deploy/build-release.sh`) or a tagged repository
+  archive. GitHub source: on
   an explicit **Check GitHub** action, list the public repository's version
   tags and download the selected tag's source archive. Do not track the default
   branch or arbitrary commits; no GitHub token is used. The release process
   must publish a version tag for each release. If the host has no working
   HTTPS client, say so and keep file updates available. Accept the release at
   the archive root or under one top-level GitHub-style folder, stripped before
-  validation.
+  validation. The uploaded or downloaded archive is stashed under
+  `storage/imports` between preview and confirmation.
 * Only the release-owned runtime paths are replaced: `index.php`, `core/`,
   `admin/`, `bin/`, `config.example.php`, `VERSION`, `.htaccess` and
   `deploy/caddy/` when present. Directories are replaced as a set so files
@@ -830,18 +830,16 @@ it.
   an untagged branch. No release signing or trust store in this round;
   provenance is the supplied file or the public repository.
 
-## Decisions to confirm
+## Decisions
 
 * R3 ships a manual System → Updates page for self-hosted sites while the fleet
-  control plane remains the path for fleet installs. Recommended: yes, with the
-  safety rules above; if it is not wanted, skip R3 and keep the documented
-  deploy path.
+  control plane remains the path for fleet installs. Confirmed.
 * The GitHub source uses version tags from the public repository, not the
-  default branch. Recommended: yes; file uploads cover untagged builds, and the
+  default branch. Confirmed; file uploads cover untagged builds, and the
   release process publishes a tag per version.
 * The apply step briefly switches maintenance mode on for the swap and restores
-  the previous state afterward. Recommended: yes; tag checks and downloads
-  never change maintenance mode. The updater replaces only release-owned runtime
+  the previous state afterward. Confirmed; tag checks and downloads never
+  change maintenance mode. The updater replaces only release-owned runtime
   paths and leaves unrelated root files in place.
 * R4 starts with content/taxonomy import and reports media/menus as not imported.
   Recommended: yes, followed by a media/menu phase if sites need it.

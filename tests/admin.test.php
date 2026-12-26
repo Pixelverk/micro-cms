@@ -125,6 +125,7 @@ t('the page-to-capability map resolves the longest prefix', function () {
     assert_eq('profile.own', $map['profile']);
     assert_eq('activity.view', $map['activity']);
     assert_eq('forms.manage', $map['forms']);
+    assert_eq('settings.manage', $map['updates']);
     assert_false(isset($map['dashboard']), 'unguarded pages stay open to any signed-in user');
 });
 
@@ -138,7 +139,7 @@ t('admin_can_open() answers with the same map the guard uses', function () {
     assert_true(admin_can_open('docs', $author));
 
     // Guarded pages follow the capability matrix.
-    foreach (['messages', 'forms', 'forms/edit', 'settings', 'user', 'utilities', 'health', 'menu/edit', 'redirects', 'taxonomy', 'media', 'activity'] as $page) {
+    foreach (['messages', 'forms', 'forms/edit', 'settings', 'user', 'utilities', 'updates', 'health', 'menu/edit', 'redirects', 'taxonomy', 'media', 'activity'] as $page) {
         assert_false(admin_can_open($page, $author), "an author must not open {$page}");
         assert_true(admin_can_open($page, $admin), "an admin opens {$page}");
     }

@@ -184,7 +184,7 @@ function restore_safe_entry_name(string $name, bool &$isDir): bool
  * central directory. Reading it directly lets restore reject traversal,
  * symlinks and unsupported entry types before either backend touches a file.
  *
- * @return list<array{name: string, is_dir: bool, is_link: bool, is_regular: bool, encrypted: bool, method: int, crc: int, size: int}>
+ * @return list<array{name: string, is_dir: bool, is_link: bool, is_regular: bool, encrypted: bool, method: int, crc: int, size: int, mode: int}>
  */
 function restore_archive_entries(string $archive): array
 {
@@ -357,6 +357,7 @@ function restore_archive_entries(string $archive): array
                 'method'     => (int) $header['method'],
                 'crc'        => (int) $header['crc'],
                 'size'       => (int) $header['uncompressed'],
+                'mode'       => (int) $mode,
             ];
         }
 
