@@ -143,6 +143,49 @@ img { max-width: 100%; }
     border: 0;
 }
 
+/* Breadcrumbs. Content layouts include this component above the page body;
+   the trail is omitted for the homepage, search and 404 pages. */
+.breadcrumbs {
+    padding-block-start: 1rem;
+}
+
+.breadcrumbs-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    color: var(--theme-muted);
+    font-size: 0.875rem;
+}
+
+.breadcrumbs-list li {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.breadcrumbs-list li + li::before {
+    content: "/";
+    color: var(--theme-border);
+}
+
+.breadcrumbs-list a {
+    color: var(--theme-muted);
+    text-decoration: none;
+}
+
+.breadcrumbs-list a:hover,
+.breadcrumbs-list a:focus-visible {
+    color: var(--theme-primary);
+    text-decoration: underline;
+}
+
+.breadcrumbs-list [aria-current="page"] {
+    color: #212529;
+}
+
 /* Right-to-left locales mirror form-control anatomy and directional icons. */
 [dir="rtl"] .form-check-input {
     float: right;

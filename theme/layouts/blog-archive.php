@@ -22,6 +22,7 @@ component($headerComponent, [], $page, $collectedJs, $collectedCss);
 
 // Main content
 echo '<main id="main-content" class="taxonomy-archive-page blog-archive-page">';
+component('breadcrumbs', [], $page, $collectedJs, $collectedCss);
 echo '<div class="inner flex-column">';
 
 $taxonomy = $page['taxonomy'] ?? null;

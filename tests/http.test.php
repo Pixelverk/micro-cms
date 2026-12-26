@@ -317,14 +317,14 @@ t('the navigation marks the current page and its section', function () use ($bas
         (bool) preg_match('/<a class="nav-link active"[^>]*>\s*About\s*</s', $about),
         'the current page is the active link'
     );
-    assert_eq(1, substr_count($about, 'aria-current="page"'), 'exactly one link is the current page');
+    assert_eq(1, preg_match_all('/<a\b[^>]*\baria-current="page"/i', $about), 'exactly one link is the current page');
     assert_not_contains('link.style.fontWeight', $about, 'the old inline-style script is gone');
 
     // The blog post marks itself and the section it sits in.
     [$status, $post] = http('GET', $base . '/blog/welcome-to-our-blog/', false);
 
     assert_eq(200, $status);
-    assert_eq(1, substr_count($post, 'aria-current="page"'), 'the post is the current page');
+    assert_eq(1, preg_match_all('/<a\b[^>]*\baria-current="page"/i', $post), 'the post is the current page');
     assert_true(
         (bool) preg_match('/<a class="nav-link active dropdown-toggle"/', $post),
         'and Blog, the section it belongs to, is active'

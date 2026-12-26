@@ -22,6 +22,8 @@ component($headerComponent, [], $page, $collectedJs, $collectedCss);
 // title is the one <h1>: the section components below it all render <h2>.
 echo('<main id="main-content">');
 
+component('breadcrumbs', [], $page, $collectedJs, $collectedCss);
+
 if (($page['title'] ?? '') !== '') {
     echo('<h1 class="visually-hidden">' . e((string) $page['title']) . '</h1>');
 }

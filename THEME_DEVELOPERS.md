@@ -219,6 +219,12 @@ require theme('partials/taxonomy-archive.css.php');
 Every layout must mark its `<main>` with `id="main-content"` — the skip link
 targets it, and the design test checks every layout for it.
 
+The stock layouts include `theme/components/breadcrumbs.php` at the top of
+`<main>`. It renders `theme_breadcrumb_trail($page)` — Home, a content type's
+landing page when one exists at its URL prefix, nested ancestors, then the
+current page — and contributes a matching `BreadcrumbList`. A theme that does
+not render the component emits no breadcrumb schema.
+
 ### The component contract
 
 `component($name, $props, $page, &$js, &$css)` resolves `theme/components/<name>.php`

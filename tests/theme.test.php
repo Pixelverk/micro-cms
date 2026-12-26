@@ -1286,4 +1286,90 @@ t('stock image figures show the resolved media caption', function () {
     }
 });
 
+t('breadcrumbs follow page hierarchy and content-type roots', function () {
+    $oldLocale = current_locale();
+    locale_set_current('en');
+    $suffix     = bin2hex(random_bytes(3));
+    $parentSlug = 'bc-parent-' . $suffix;
+    $childSlug  = 'bc-child-' . $suffix;
+    $now        = time();
+
+    $parentId = seed_content([
+        'type'         => 'page',
+        'slug'         => $parentSlug,
+        'title'        => 'Breadcrumb Parent',
+        'status'       => 'published',
+        'published_at' => $now - 20,
+    ]);
+    $childId = seed_content([
+        'type'         => 'page',
+        'slug'         => $childSlug,
+        'title'        => 'Breadcrumb Child',
+        'status'       => 'published',
+        'published_at' => $now - 10,
+        'parent_id'    => $parentId,
+    ]);
+
+    try {
+        $child = load_content_by_slug($parentSlug . '/' . $childSlug, 'page');
+        assert_true(is_array($child), 'the nested child loads');
+
+        $trail = theme_breadcrumb_trail($child);
+
+        assert_eq([theme_trans('site_home'), 'Breadcrumb Parent', 'Breadcrumb Child'], array_column($trail, 'name'));
+        assert_eq([false, false, true], array_column($trail, 'current'));
+        assert_contains($parentSlug, $trail[1]['url'], 'the parent links to its path');
+
+        $about = load_content_by_slug('about');
+        assert_true(is_array($about), 'the demo About page loads');
+        assert_eq([theme_trans('site_home'), 'About Us'], array_column(theme_breadcrumb_trail($about), 'name'));
+
+        $post = load_content_by_slug('blog/welcome-to-our-blog');
+        assert_true(is_array($post), 'the demo blog post loads');
+        assert_eq(
+            [theme_trans('site_home'), 'Company Blog', 'Welcome to our blog'],
+            array_column(theme_breadcrumb_trail($post), 'name'),
+            'the content-type prefix page is the post parent'
+        );
+
+        $archive = load_taxonomy_archive('category', 'news');
+        assert_eq(
+            [theme_trans('site_home'), 'News'],
+            array_column(theme_breadcrumb_trail($archive), 'name'),
+            'a taxonomy archive is Home then its term'
+        );
+    } finally {
+        db()->prepare('DELETE FROM content WHERE id IN (?, ?)')->execute([$parentId, $childId]);
+        locale_set_current($oldLocale);
+    }
+});
+
+t('the stock layouts render breadcrumbs with matching structured data', function () {
+    $about = load_content_by_slug('about');
+    assert_true(is_array($about), 'the demo About page loads');
+
+    $html = render_page($about)['body'];
+
+    assert_contains('<nav class="breadcrumbs"', $html);
+    assert_contains('aria-current="page">About Us</span>', $html);
+    assert_contains('"@type":"BreadcrumbList"', $html);
+    assert_contains('"@type":"ListItem"', $html);
+    assert_contains('"position":1', $html);
+
+    $home = load_content_by_slug('home');
+    assert_true(is_array($home), 'the demo homepage loads');
+    assert_not_contains(
+        '<nav class="breadcrumbs"',
+        render_page($home)['body'],
+        'the homepage has no breadcrumb trail'
+    );
+
+    $post = load_content_by_slug('blog/welcome-to-our-blog');
+    assert_true(is_array($post), 'the demo blog post loads');
+
+    $postHtml = render_page($post)['body'];
+    assert_contains('>Company Blog</a>', $postHtml, 'the post breadcrumb shows the blog landing page');
+    assert_contains('"@type":"BreadcrumbList"', $postHtml);
+});
+
 exit(test_summary());

@@ -4,6 +4,7 @@ declare(strict_types=1);
 return [
     // Shared navigation and footer.
     'site_home'                    => 'Home',
+    'breadcrumbs_label'            => 'Breadcrumb',
     'search_header_placeholder'    => 'Search…',
     'search_label'                 => 'Search this site',
     'toggle_navigation'            => 'Toggle navigation',

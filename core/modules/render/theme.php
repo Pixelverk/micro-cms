@@ -118,3 +118,132 @@ function site_favicon_url(): string
 
     return $fallback !== '' ? asset($fallback) : '';
 }
+
+
+/**
+ * The breadcrumb trail for a page or taxonomy archive, top-down.
+ *
+ * The last item is the current page. The homepage, search and 404 pages have
+ * no trail. A content type with a URL prefix gets its landing page as a parent
+ * when a published page exists at that path.
+ *
+ * @return list<array{name: string, url: string, current: bool}>
+ */
+function theme_breadcrumb_trail(array $page, ?string $locale = null): array
+{
+    $locale     = $locale ?? current_locale();
+    $settings   = load_settings();
+    $id         = (int) ($page['id'] ?? 0);
+    $homepageId = (int) ($settings['homepage_id'] ?? 0);
+    $status     = (string) ($page['status'] ?? '');
+    $type       = (string) ($page['type'] ?? '');
+
+    if ($status === '404' || $type === 'search') {
+        return [];
+    }
+
+    if ($id > 0 && $homepageId > 0 && $id === $homepageId) {
+        return [];
+    }
+
+    $currentUrl = url((string) ($page['path'] ?? ''));
+
+    if (isset($page['pagination']) && (int) ($page['pagination']['page'] ?? 1) > 1) {
+        $currentUrl = pagination_url($currentUrl, (int) $page['pagination']['page']);
+    }
+
+    $home = [
+        'name'    => theme_trans('site_home'),
+        'url'     => locale_home_url($locale),
+        'current' => false,
+    ];
+
+    if (!empty($page['taxonomy']['slug']) && !empty($page['taxonomy']['taxonomy_type'])) {
+        $term = trim((string) ($page['taxonomy']['name'] ?? $page['title'] ?? $page['taxonomy']['slug'] ?? ''));
+
+        return [
+            $home,
+            [
+                'name'    => $term !== '' ? $term : theme_trans('untitled'),
+                'url'     => $currentUrl,
+                'current' => true,
+            ],
+        ];
+    }
+
+    if ($id <= 0 || $type === '' || !isset(theme_config()['content_types'][$type])) {
+        return [];
+    }
+
+    $rows = content_path_rows($type, $locale);
+    $byId = [];
+
+    foreach ($rows as $row) {
+        $byId[(int) ($row['id'] ?? 0)] = $row;
+    }
+
+    $parentId  = (int) ($page['parent_id'] ?? 0);
+    $ancestors = [];
+    $seen      = [];
+
+    while ($parentId > 0 && !isset($seen[$parentId]) && isset($byId[$parentId])) {
+        $seen[$parentId] = true;
+        array_unshift($ancestors, $parentId);
+        $parentId = (int) ($byId[$parentId]['parent_id'] ?? 0);
+    }
+
+    $prefix = content_url_prefix($type, $locale);
+    $root   = null;
+
+    if ($prefix !== '') {
+        $candidate = load_content_by_slug($prefix, null, $locale);
+
+        if (is_array($candidate)
+            && (int) ($candidate['id'] ?? 0) !== $id
+            && !in_array((int) ($candidate['id'] ?? 0), $ancestors, true)) {
+            $root = $candidate;
+        }
+    }
+
+    $trail = [$home];
+
+    if ($root !== null) {
+        $name = trim((string) ($root['title'] ?? ''));
+        $trail[] = [
+            'name'    => $name !== '' ? $name : theme_trans('untitled'),
+            'url'     => url((string) ($root['path'] ?? '')),
+            'current' => false,
+        ];
+    }
+
+    foreach ($ancestors as $ancestorId) {
+        $ancestor = load_content_by_id($ancestorId, $locale);
+
+        if ($ancestor === null) {
+            continue;
+        }
+
+        $row  = $byId[$ancestorId];
+        $name = trim((string) ($ancestor['title'] ?? ''));
+        $trail[] = [
+            'name'    => $name !== '' ? $name : theme_trans('untitled'),
+            'url'     => url(content_path_for_locale([
+                'id'        => $ancestorId,
+                'type'      => $type,
+                'slug'      => (string) ($row['slug'] ?? ''),
+                'parent_id' => $row['parent_id'] ?? null,
+            ], $locale, $rows)),
+            'current' => false,
+        ];
+    }
+
+    $title = trim((string) ($page['title'] ?? ''));
+
+    $trail[] = [
+        'name'    => $title !== '' ? $title : theme_trans('untitled'),
+        'url'     => $currentUrl,
+        'current' => true,
+    ];
+
+    return $trail;
+}

@@ -201,6 +201,7 @@ function docs_content(): array
                     ['ul' => [
                         'returns one node, a list of nodes, or null; core adds @context and emits it with the page JSON-LD',
                         'runs only for components that render; editor previews never collect it',
+                        'the stock breadcrumbs component reads theme_breadcrumb_trail() and contributes a BreadcrumbList only on layouts that render it',
                         "only mark up visible content; reviews and ratings must be genuine, and Google does not show self-review snippets for a business's own Organization or LocalBusiness page",
                     ]],
                 ],
@@ -232,6 +233,7 @@ function docs_content(): array
                         'site_timezone()' => 'The timezone chosen in Settings',
                         'site_logo_url() / site_favicon_url()' => 'Logo and favicon: Settings value, then the theme manifest',
                         'component($name, $props, $page)' => 'Render one component',
+                        'theme_breadcrumb_trail($page)' => 'The breadcrumb trail for the current page or archive',
                         'locale_form_submit_url($locale = null)' => 'The public form endpoint for a locale',
                     ]],
                 ],

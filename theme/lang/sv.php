@@ -4,6 +4,7 @@ declare(strict_types=1);
 return [
     // Shared navigation and footer.
     'site_home'                    => 'Hem',
+    'breadcrumbs_label'            => 'Brödsmulor',
     'search_header_placeholder'    => 'Sök…',
     'search_label'                 => 'Sök på den här webbplatsen',
     'toggle_navigation'            => 'Växla navigering',
