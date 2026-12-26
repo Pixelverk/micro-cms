@@ -4060,10 +4060,11 @@ body.sidebar-collapsed .sidebar-icon {
 
 /* 10. Media Queries & Responsiveness */
 
-/* Table rows are wider than a phone; scroll them inside the card instead of
-   letting the whole page scroll sideways. `display: block` is what makes the
-   table a scroll container, so `width: 100%` keeps it filling its parent. */
 @media (max-width: 900px) {
+    /* Table rows are wider than a phone; scroll them inside the card instead
+       of letting the whole page scroll sideways. `display: block` is what
+       makes the table a scroll container, so `width: 100%` keeps it filling
+       its parent. */
     .content-table,
     .admin-table {
         display: block;
@@ -4131,9 +4132,9 @@ body.sidebar-collapsed .sidebar-icon {
     .page-actions { width: 100%; }
 }
 
-/* 10.1 Mobile navigation (off-canvas sidebar) */
+/* 10.1 Tablet and mobile navigation (off-canvas sidebar) */
 
-@media (max-width: 900px) {
+@media (max-width: 1100px) {
     .only-mobile { display: inline-flex; }
     .hide-on-mobile { display: none !important; }
 
@@ -4164,7 +4165,7 @@ body.sidebar-collapsed .sidebar-icon {
         z-index: calc(var(--z-modal) - 1);
     }
 
-    /* The collapsed rail makes no sense on a phone. */
+    /* The collapsed rail makes no sense on a tablet or phone. */
     body.sidebar-collapsed .sidebar { width: var(--sidebar-width); }
     body.sidebar-collapsed .sidebar-link { font-size: inherit; justify-content: flex-start; }
 }
@@ -5178,9 +5179,12 @@ body.editor-shell .main-container {
     transform-origin: top right;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1100px) {
     [dir="rtl"] .sidebar { transform: translateX(100%); }
     [dir="rtl"] body.mobile-nav-open .sidebar { transform: translateX(0); }
+}
+
+@media (max-width: 900px) {
     [dir="rtl"] .editor-panel { transform: translateX(100%); }
     [dir="rtl"] .editor-workspace.is-drawer-open .editor-panel { transform: translateX(0); }
 }

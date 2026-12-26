@@ -165,15 +165,15 @@ sidebarGroups.forEach(group => {
     });
 });
 
-// Show the hovered link's label while the rail is collapsed. On a phone the
-// rail is not collapsed, so the labels are already visible.
+// Show the hovered link's label while the rail is collapsed. On a narrow
+// screen the rail is not collapsed, so the labels are already visible.
 if (sideBar) {
     sideBar.addEventListener('mouseover', event => {
         const link = event.target.closest('.sidebar-link');
 
         if (!link
             || !document.body.classList.contains('sidebar-collapsed')
-            || window.matchMedia('(max-width: 900px)').matches) {
+            || window.matchMedia('(max-width: 1100px)').matches) {
             hideRailTooltip();
             return;
         }
@@ -231,7 +231,7 @@ document.addEventListener('keydown', event => {
 });
 
 window.addEventListener('resize', () => {
-    if (window.innerWidth > 900) setMobileNav(false);
+    if (window.innerWidth > 1100) setMobileNav(false);
 });
 
 
