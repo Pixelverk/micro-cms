@@ -121,6 +121,11 @@ such as Product, Review or Offer belong to the component that renders the data
 (§5). `false` or an omitted `schema` key emits no JSON-LD and ignores component
 builders.
 
+Article-like mapped types (`Article`, `BlogPosting`, `NewsArticle` and the
+other types listed in `seo_schema_is_article_type()`) also get `headline`,
+`publisher` with the site logo, `mainEntityOfPage`, author, dates,
+`articleSection` and `keywords` from core.
+
 The stock theme maps `blog_post` to `BlogPosting` and `portfolio_item` to
 `CreativeWork`. Its `team-member` component contributes `Person`, and its
 `services-section` contributes a `Service` for each child `feature-card`.

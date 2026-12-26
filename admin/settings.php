@@ -1720,6 +1720,7 @@ ob_start();
     <li><?= e(admin_trans('settings_help_languages')) ?></li>
     <li><?= e(admin_trans('settings_help_media')) ?></li>
     <li><?= e(admin_trans('settings_help_seo')) ?></li>
+    <li><?= e(admin_trans('settings_help_business')) ?></li>
     <li><?= e(admin_trans('settings_help_code')) ?></li>
     <li><?= e(admin_trans('settings_help_consent')) ?></li>
     <li><?= e(admin_trans('settings_help_maintenance')) ?></li>

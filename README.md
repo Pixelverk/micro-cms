@@ -316,11 +316,11 @@ the normal password login remains the fallback. The exact token format is in
 1. Deploy the CMS files (clone or source archive), then install from the
    browser wizard (choose **Production**) or the CLI. The theme demo is optional
    with either.
-2. Sign in and set up the site's Home/pages, media, menus and taxonomies,
-   replacing or extending the theme demo if it was installed. Publish the
-   homepage and confirm it in Settings.
-3. Check `/`, `/admin/login`, the menus, forms, `/sitemap.xml` and
-   `/robots.txt` on the staging origin.
+2. Sign in and set up the site's Home/pages, media, menus, taxonomies and
+   Business details, replacing or extending the theme demo if it was installed.
+   Publish the homepage and confirm it in Settings.
+3. Check `/`, `/admin/login`, the menus, forms, `/sitemap.xml`, `/robots.txt`
+   and the homepage JSON-LD on the staging origin.
 4. While still on staging, set the canonical origin with:
 
    ```bash
@@ -353,7 +353,7 @@ the normal password login remains the fallback. The exact token format is in
 * Media captions in the stock blog featured image and portfolio gallery where a caption is set
 * Theme image rendering (`render_image()`): media ids become responsive `<picture>` elements, while theme filenames and URLs stay plain images
 * Featured image and ordered gallery fields on the content types that render them, plus a media picker for the social image
-* Site settings (homepage, per-language content-type and taxonomy URL prefixes, timezone, per-language date format, site description, logo, favicon, custom CSS, image quality, admin language)
+* Site settings (homepage, per-language content-type and taxonomy URL prefixes, timezone, per-language date format, site description, logo, favicon, contact email, business phone/address/profile URLs/opening hours, custom CSS, image quality, admin language)
 * Outgoing email through the host's `mail()` or SMTP, configured in Settings with a test message
 * Per-language site title, description, SEO title suffix and default social image overrides
 * Per-language consent wording and policy URL, plus maintenance message overrides

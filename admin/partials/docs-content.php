@@ -197,6 +197,7 @@ function docs_content(): array
                 ],
                 'Structured data' => [
                     ['p' => 'theme/theme.php schema chooses the page-level types and the homepage entity type. A component adds embedded Product, Review, Offer, FAQ and similar markup by returning a structured_data closure from its component file.'],
+                    ['p' => 'Article-like mapped types (Article, BlogPosting, NewsArticle and similar) also get headline, publisher, mainEntityOfPage, author, dates, articleSection and keywords from core.'],
                     ['code' => "'structured_data' => function (array \$props, array \$page): ?array {\n    return [\n        '@type' => 'Product',\n        'name'  => (string) (\$props['name'] ?? ''),\n        'offers' => [\n            '@type'         => 'Offer',\n            'price'         => (string) (\$props['price'] ?? ''),\n            'priceCurrency' => 'SEK',\n        ],\n    ];\n},"],
                     ['ul' => [
                         'returns one node, a list of nodes, or null; core adds @context and emits it with the page JSON-LD',

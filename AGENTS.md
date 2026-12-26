@@ -170,6 +170,13 @@ injected after the theme stylesheets. Theme and admin asset URLs are stamped
 with the file's modification time (`asset()`, `admin_asset()`), so editing a
 stylesheet or script needs no version bump.
 
+### Structured data
+
+The manifest's `schema` key (a boolean or a map of site/content-type/layout
+types) selects page and site JSON-LD; component `structured_data` callbacks add
+embedded nodes. The homepage site entity reads the business details settings,
+and the stock breadcrumbs component uses `theme_breadcrumb_trail()`.
+
 ### Content model
 
 `theme/theme.php` decides which components each content type offers.

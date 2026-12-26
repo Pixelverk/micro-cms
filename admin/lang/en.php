@@ -730,6 +730,7 @@ return [
     'settings_help_languages' => 'The site languages and which one is the default.',
     'settings_help_media' => 'Upload limits, image sizes, WebP generation and SVG uploads.',
     'settings_help_seo' => 'Site URL, title suffix and the default social image.',
+    'settings_help_business' => 'Business contact, address, profile links and opening hours for search-engine structured data.',
     'settings_help_code' => 'Header and footer scripts and custom CSS are inserted raw into every public page — administrators only.',
     'settings_help_consent' => 'Consent-gated scripts load only after a visitor accepts. Third-party tracking belongs there, not in the unconditional Header and footer scripts.',
     'settings_help_maintenance' => 'Maintenance mode closes the public site while the admin stays open.',

@@ -730,6 +730,7 @@ return [
     'settings_help_languages' => 'Webbplatsens språk och vilket som är standardspråk.',
     'settings_help_media' => 'Uppladdningsgränser, bildstorlekar, WebP-generering och SVG-uppladdningar.',
     'settings_help_seo' => 'Webbplatsens URL, titelsuffix och standardbild för sociala medier.',
+    'settings_help_business' => 'Företagets kontaktuppgifter, adress, profillänkar och öppettider för strukturerad data till sökmotorer.',
     'settings_help_code' => 'Skript i sidhuvud och sidfot samt egen CSS infogas råa på varje publik sida — endast administratörer.',
     'settings_help_consent' => 'Samtyckesstyrda skript laddas först när en besökare godkänner. Tredjepartsspårning hör hemma där, inte i de ovillkorliga skripten i sidhuvud och sidfot.',
     'settings_help_maintenance' => 'Underhållsläget stänger den publika webbplatsen medan adminpanelen är öppen.',

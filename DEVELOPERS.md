@@ -417,6 +417,22 @@ Archives add `taxonomy`, `items`, `pagination`; search adds `query`, `filters`,
 4. In `production`, `minify_html()`; then header/footer snippets from Settings
    are injected **after** minification (they are code, not markup).
 
+### Structured data
+
+`seo_json_ld()` emits the page node, with the theme's content-type/layout
+mapping choosing its type. Article-like types also carry `headline`,
+`publisher`, `mainEntityOfPage`, author, dates, `articleSection` and `keywords`.
+On the homepage it adds a `WebSite` node and the site entity (`Organization` or
+the theme's `site_type`), filled from Settings: title, description, logo,
+contact email, business phone, postal address, profile URLs and — for a
+non-`Organization` type — opening hours.
+
+Component `structured_data` callbacks are collected during `render_page()` and
+emitted with the page's JSON-LD. The stock breadcrumbs component uses
+`theme_breadcrumb_trail()` in `render/theme.php` to build Home, a content type's
+prefix landing page when one exists, nested ancestors and the current page; its
+own callback contributes the matching `BreadcrumbList`.
+
 ### `render_layout()` and `component()`
 
 A layout is `theme/layouts/<name>.php` and receives `$page`,
@@ -651,7 +667,10 @@ mode and returns `no-store`, `noindex` HTML.
   and call `invalidate_cache()`. Arrays are stored as JSON. Some keys control
   the site (homepage, prefixes, timezone, date format, logo, favicon, custom
   CSS, header/footer scripts, maintenance, media quality/sizes, backup
-  schedule/retention, admin language).
+  schedule/retention, admin language). The structured-data business details
+  are `business_phone`, `business_street`, `business_locality`,
+  `business_region`, `business_postal_code`, `business_country`,
+  `business_same_as` and `business_opening_hours`.
 * **Mail** (`platform/mail.php`) — one `mail_send()` helper for form
   notifications, password resets and the Settings test message. The `mail`
   transport uses PHP `mail()` (non-production installs log it to

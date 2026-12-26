@@ -16,7 +16,7 @@ return [
     |--------------------------------------------------------------------------
     | Emit JSON-LD in <head> (core/modules/seo/seo.php). true uses the defaults;
     | an array can map the site entity, content types and layouts. The homepage
-    | also carries the site entity (Organization by default).
+    | also carries a WebSite node and the site entity (Organization by default).
     */
     'schema' => [
         'content_types' => [
