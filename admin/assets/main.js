@@ -54,6 +54,57 @@ const SIDEBAR_KEY = 'adminSidebarCollapsed';
 
 const sideBar = document.querySelector('.sidebar');
 const sidebarGroups = sideBar ? Array.from(sideBar.querySelectorAll('.sidebar-group')) : [];
+const SIDEBAR_GROUPS_KEY = 'adminSidebarOpenGroups';
+const SIDEBAR_GROUP_DEFAULTS = { content: true, collections: true };
+
+function readSidebarGroups() {
+    try {
+        const savedGroups = JSON.parse(localStorage.getItem(SIDEBAR_GROUPS_KEY) || '{}');
+
+        return savedGroups && typeof savedGroups === 'object' && !Array.isArray(savedGroups)
+            ? savedGroups
+            : {};
+    } catch (error) {
+        return {};
+    }
+}
+
+function applySidebarGroups() {
+    const savedGroups = readSidebarGroups();
+
+    sidebarGroups.forEach(group => {
+        const key = group.dataset.sidebarGroup || '';
+        const hasSavedState = Object.prototype.hasOwnProperty.call(savedGroups, key);
+
+        if (hasSavedState) {
+            group.open = savedGroups[key] === true;
+            return;
+        }
+
+        // Before a choice is saved, keep the defaults and the current section
+        // open. Once the user has saved a choice, it is always honoured.
+        group.open = SIDEBAR_GROUP_DEFAULTS[key] === true
+            || group.querySelector('.sidebar-link.active') !== null;
+    });
+}
+
+function saveSidebarGroups() {
+    const savedGroups = {};
+
+    sidebarGroups.forEach(group => {
+        const key = group.dataset.sidebarGroup;
+
+        if (key) {
+            savedGroups[key] = group.open;
+        }
+    });
+
+    try {
+        localStorage.setItem(SIDEBAR_GROUPS_KEY, JSON.stringify(savedGroups));
+    } catch (error) {
+        // Storage can be unavailable (private mode); the menu still works.
+    }
+}
 
 // The collapsed rail hides the labels, so a hovered link shows its label in a
 // floating tooltip. It cannot be a child of the link: the rail scrolls, and a
@@ -75,11 +126,12 @@ function setSidebar(collapsed) {
     if (sideBarTitle) sideBarTitle.textContent = collapsed ? 'CMS' : 'Micro CMS';
 
     // An icon-only rail has no section headings to open a closed group. Show
-    // every link there; once the rail is expanded again, keep only the group
-    // that contains the current page open.
-    sidebarGroups.forEach(group => {
-        group.open = collapsed || group.querySelector('.sidebar-link.active') !== null;
-    });
+    // every link there; expanding the rail restores the remembered groups.
+    if (collapsed) {
+        sidebarGroups.forEach(group => { group.open = true; });
+    } else {
+        applySidebarGroups();
+    }
 
     localStorage.setItem(SIDEBAR_KEY, collapsed ? '1' : '0');
     hideRailTooltip();
@@ -92,6 +144,14 @@ setSidebar(saved);
 // Click handlers
 shrinkBtn.addEventListener('click', () => setSidebar(true));
 growBtn.addEventListener('click',   () => setSidebar(false));
+
+// A summary click toggles the group natively; record the result after that
+// default action has happened.
+sidebarGroups.forEach(group => {
+    group.querySelector('summary')?.addEventListener('click', () => {
+        window.setTimeout(saveSidebarGroups, 0);
+    });
+});
 
 // Show the hovered link's label while the rail is collapsed. On a phone the
 // rail is not collapsed, so the labels are already visible.

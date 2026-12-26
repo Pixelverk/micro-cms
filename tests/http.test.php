@@ -4856,6 +4856,8 @@ t('multi-link sidebar sections are collapsible and open the active group', funct
     $query = $xpath($dashboard);
     $groups = $query->query('//nav[contains(@class,"sidebar")]//details[contains(@class,"sidebar-group")]');
     assert_true($groups->length > 0, 'multi-link sidebar sections are details toggles');
+    assert_eq(1, $query->query('//nav[contains(@class,"sidebar")]//details[@data-sidebar-group="content"]')->length, 'the content group has a stable state key');
+    assert_eq(1, $query->query('//nav[contains(@class,"sidebar")]//details[@data-sidebar-group="collections"]')->length, 'the collections group has a stable state key');
     assert_eq(0, $query->query('//nav[contains(@class,"sidebar")]//details[contains(@class,"sidebar-group") and @open]')->length, 'no group is open on the dashboard');
     assert_eq(0, $query->query('//nav[contains(@class,"sidebar")]//details[contains(@class,"sidebar-group")]//a[contains(@class,"active")]')->length, 'the dashboard link stays in its single-link section');
 

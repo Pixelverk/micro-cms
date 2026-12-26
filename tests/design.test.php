@@ -219,6 +219,15 @@ t('the mobile navigation toggle is wired up in main.js', function () {
     assert_contains('Escape', $js, 'keyboard users must be able to close the drawer');
 });
 
+t('the sidebar remembers expanded groups', function () {
+    $js = (string) file_get_contents(CMS_PATH . '/admin/assets/main.js');
+
+    assert_contains('adminSidebarOpenGroups', $js, 'the open groups have their own storage key');
+    assert_contains('{ content: true, collections: true }', $js, 'Content and Collections start open');
+    assert_contains('dataset.sidebarGroup', $js, 'the stored state follows the group keys');
+    assert_contains('localStorage.setItem(SIDEBAR_GROUPS_KEY', $js, 'the chosen groups are persisted');
+});
+
 t('the phone content list hides its secondary columns', function () {
     $css = admin_css();
     $list = (string) file_get_contents(CMS_PATH . '/admin/content/index.php');
